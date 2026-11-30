@@ -395,6 +395,46 @@ describe("clarification response end-to-end", () => {
     expect(pkg.canSubmit).toBe(false);
   });
 
+  it("recovers the decision question from the paused agent's latest turn", () => {
+    const decision = "Confirm the candidate environment and controlled archive.";
+    const run = {
+      id: "run-paused",
+      status: "waiting_for_human",
+      result: createResultEnvelope("needs_human"),
+    } as Parameters<typeof buildClarificationPackage>[0]["run"];
+    const approval = {
+      id: "approval-paused",
+      runId: run.id,
+      nodeId: "implement",
+      status: "requested",
+      message: "Human approval required",
+      requestedAt: nowIso(),
+      metadata: {},
+      context: {
+        kind: "agent_needs_human",
+        purpose: "approval",
+        sessionState: { nodeId: "implement", turnCount: 2 },
+        shortTermHistories: {
+          history: { entries: [
+            { id: "implement:1", output: { status: "needs_human", human_decision_required: "Old question" } },
+            { id: "implement:2", output: { status: "needs_human", human_decision_required: decision } },
+          ] },
+        },
+      },
+    } as Parameters<typeof buildClarificationPackage>[0]["approvals"][number];
+
+    expect(buildClarificationPackage({ run, approvals: [approval] })).toMatchObject({
+      status: "pending",
+      continuation: "resume",
+      canSubmit: true,
+      questions: [{ id: "human-decision", prompt: decision, required: true }],
+    });
+    expect(buildClarificationPackage({ run, approvals: [{
+      ...approval,
+      context: { ...approval.context, envelope: { needsHuman: { purpose: "approval" } } },
+    }] }).canSubmit).toBe(false);
+  });
+
   it("does not mark ordinary blocked runs as legacy-unavailable clarification", () => {
     const pkg = buildClarificationPackage({
       run: {

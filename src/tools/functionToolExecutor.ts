@@ -1,3 +1,4 @@
+import { executeVeloraDeliveryTask } from "./veloraDeliveryTask";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -46,6 +47,7 @@ export class FunctionToolExecutor implements ToolExecutor {
     if (kind === "repo-checks") {
       return runRepoChecks(tool.configuration, signal, this.workerRuntime);
     }
+    if (kind === "velora-delivery-task") return executeVeloraDeliveryTask(tool.configuration, input);
     if (kind === "delivery-plan-reader" || name === "delivery_plan_reader_tool") {
       return executeDeliveryPlanReader(tool.configuration, input);
     }

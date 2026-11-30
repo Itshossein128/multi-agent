@@ -123,6 +123,30 @@ describe("GraphRunner", () => {
       expect(eventTypes).toContain("run.completed");
     });
 
+    test("does not report success when an approval is open but the checkpoint has no next node", async () => {
+      const store = createMockStore();
+      jest.mocked(store.listApprovals).mockReturnValue([{
+        id: "approval-1",
+        runId: "run-1",
+        nodeId: "agent-1",
+        status: "requested",
+        message: "Review required",
+        requestedAt: "2026-01-01T00:00:00Z",
+        metadata: {},
+      }]);
+      const runner = new GraphRunner(store, new Map(), createMockCheckpointers());
+      const graph = {
+        streamEvents: async function* () {
+          yield { method: "values", params: { data: { output: {} } } };
+        },
+        getState: async () => ({ next: [] }),
+      };
+
+      await expect(runner.runGraph("run-1", { graph, agentByNode: new Map(), issues: [] },
+        {}, createMockWorkflow(), [], createMockApprovalManager())).rejects.toThrow("unresolved approval");
+      expect(store.state.eventLog.map(event => event.type)).not.toContain("run.completed");
+    });
+
     test("handles interrupt events and delegates to approval manager", async () => {
       const store = createMockStore();
       const pausedContext = new Map<string, PausedContext>();

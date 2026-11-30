@@ -7,7 +7,7 @@ import type { RunExecutor } from "../../runtime/runExecutor";
 import { replayRunEvents } from "../../runtime/replay";
 import { redact } from "../../adapters/langGraphEventAdapter";
 import { ApiError } from "../shared/http";
-import { buildClarificationPackage, fingerprintAnswers, validateClarificationAnswers } from "../clarification";
+import { buildClarificationPackage, fingerprintAnswers, recoverPendingApprovalClarification, validateClarificationAnswers } from "../clarification";
 import { assertApprovalDecisionAuthorized, extractGateAuthorization } from "./approvalAuthorization";
 
 export interface RunListQuery {
@@ -140,7 +140,11 @@ export class RunApiService {
       }
       // Per-viewer display capabilities are response-only. Always overwrite
       // stored/untrusted hints; write authorization never consumes these fields.
-      return { ...approval, metadata: { ...approval.metadata, canDecide: viewerAllowedDecisions.length > 0, viewerAllowedDecisions } };
+      const recoveredClarification = recoverPendingApprovalClarification(approval);
+      const context = recoveredClarification?.questions.length
+        ? { ...approval.context, purpose: "clarification" }
+        : approval.context;
+      return { ...approval, context, metadata: { ...approval.metadata, canDecide: viewerAllowedDecisions.length > 0, viewerAllowedDecisions } };
     }));
   }
 

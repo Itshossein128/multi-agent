@@ -14,6 +14,9 @@ import {
   type WorkflowDefinition,
   type WorkflowNode,
 } from "@multi-agent/types";
+import { configureVeloraA1Workflow, configureVeloraDeliveryAgent, createVeloraA1Continuation, createVeloraA1Reviewer } from "./veloraA1Delivery";
+
+import { configureVeloraDeliveryPlanWorkflow, deliveryTaskTools } from "./veloraDeliveryPlanWorkflow";
 
 export const AGENTIC_VELORA_ORG_ID = "4cc4a715-3ac8-42d4-84ad-83bbdc45f03a";
 export const AGENTIC_VELORA_ORG_SLUG = "agentic-velora";
@@ -76,6 +79,9 @@ export function createAgenticVeloraTools(): ToolRecord[] {
   });
 
   return [
+    ...deliveryTaskTools.map(tool => mkTool({
+      ...tool, name: tool.id, kind: "velora-delivery-task", impact: "read-only", configuration: { action: tool.action },
+    })),
     mkTool({
       id: "delivery_plan_reader_tool",
       name: "delivery_plan_reader_tool",
@@ -1286,18 +1292,24 @@ export interface AgenticVeloraOrgPackage {
 }
 
 export function buildAgenticVeloraPackage(): AgenticVeloraOrgPackage {
+  const agents = createAgenticVeloraAgents().map(configureVeloraDeliveryAgent);
+  const implementer = agents.find(agent => agent.id === "agent-velora-speckit-implementer");
+  if (!implementer) throw new Error("Missing Velora implementer");
+  agents.push(createVeloraA1Reviewer(implementer));
+  const master = configureVeloraA1Workflow(createAgenticVeloraMasterWorkflow());
   return {
     organizationId: AGENTIC_VELORA_ORG_ID,
     organizationSlug: AGENTIC_VELORA_ORG_SLUG,
     projectRoot: VELORA_PROJECT_ROOT,
     outputDir: VELORA_OUTPUT_DIR,
-    agents: createAgenticVeloraAgents(),
+    agents,
     tools: createAgenticVeloraTools(),
     workflows: [
-      createAgenticVeloraMasterWorkflow(),
-      createAgenticVeloraStage2To8Workflow(),
-      createAgenticVeloraStage3To8Workflow(),
+      configureVeloraDeliveryPlanWorkflow(master),
+      configureVeloraA1Workflow(createAgenticVeloraStage2To8Workflow()),
+      configureVeloraA1Workflow(createAgenticVeloraStage3To8Workflow()),
       createAgenticVeloraStage2OnlyWorkflow(),
+      createVeloraA1Continuation(master),
     ],
   };
 }

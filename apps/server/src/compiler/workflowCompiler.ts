@@ -1,3 +1,4 @@
+import { DELIVERY_TASK_NODES } from "../../../../src/tools/veloraDeliveryTask";
 import { Annotation, END, START, StateGraph, MemorySaver, Overwrite, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
 import {
   nowIso,
@@ -67,6 +68,7 @@ export interface RuntimeState {
   nodeOutcomes?: Record<string, NodeResultEnvelope>;
   nodeResults?: Record<string, unknown>;
   loopIterations?: Record<string, number>;
+  reapprovedLoopRoutes?: Record<string, true>;
   /** Active CLI/API session continuation state keyed by effective sessionKey. */
   agentSessions?: Record<string, AgentSessionState>;
   /** Sticky once a human approval gate records `approved` for this run. */
@@ -111,6 +113,10 @@ const State = Annotation.Root({
     default: () => ({}),
   }),
   loopIterations: Annotation<Record<string, number>>({
+    reducer: (current, next) => ({ ...current, ...next }),
+    default: () => ({}),
+  }),
+  reapprovedLoopRoutes: Annotation<Record<string, true>>({
     reducer: (current, next) => ({ ...current, ...next }),
     default: () => ({}),
   }),
@@ -178,6 +184,7 @@ export interface CompileOptions {
     sessionState?: AgentSessionState;
     shortTermHistories?: ShortTermHistories;
     isSubgraph?: boolean;
+    interruptDepth?: number;
   };
   /** Current subgraph nesting depth (0 = top-level workflow). */
   nestingDepth?: number;
@@ -397,10 +404,17 @@ export function compileWorkflow(
               const decision = typeof resume === "string" ? resume : resume?.decision;
               const response = typeof resume === "object" ? (resume?.response ?? resume?.decisionNotes) : undefined;
               const resumePayload = typeof resume === "object" ? resume : { decision };
+              const reopenedRoute = decision === "approved" && config.requireFreshApproval && archetype === "hierarchical-supervisor"
+                ? approvedLoopRoute(definition, node.id, state)
+                : undefined;
 
               result = {
                 branch: decision,
                 ...(decision === "approved" ? { approvedGateNodeId: node.id } : {}),
+                ...(reopenedRoute ? {
+                  loopIterations: { [reopenedRoute]: 0 },
+                  reapprovedLoopRoutes: { [reopenedRoute]: true },
+                } : {}),
                 humanApproval: decision === "approved" ? "approved" : decision === "needs_clarification" ? "needs_clarification" : state.humanApproval,
                 lastValue: {
                   ...resumePayload,
@@ -573,7 +587,10 @@ export function compileWorkflow(
               const currentTracked = isNodeScopedGuard
                 ? (state.loopIterations?.[matchedGuard.routeKey] ?? 0)
                 : (state.loopIterations?.[matchedGuard.routeKey] ?? state.loopIterations?.[targetBranch] ?? 0);
-              const reportedIteration = Number.isSafeInteger(explicitIteration) ? explicitIteration ?? 0 : 0;
+              // A resumed agent can report a cumulative count from its earlier session.
+              // After review, the runtime counts the newly authorized iterations itself.
+              const reportedIteration = !state.reapprovedLoopRoutes?.[matchedGuard.routeKey] && Number.isSafeInteger(explicitIteration)
+                ? explicitIteration ?? 0 : 0;
               iteration = Math.max(currentTracked + 1, reportedIteration);
               const maxIterations = matchedGuard.maxIterations ?? 3;
               limitExceeded = iteration >= maxIterations;
@@ -1112,10 +1129,19 @@ export function compileWorkflow(
               ? state.agentSessions?.[effectiveSessionKey]
               : undefined;
             const pendingHuman = options.pendingHuman?.nodeId === node.id ? options.pendingHuman : undefined;
+            const priorInterruptDepth = pendingHuman?.interruptDepth ?? 0;
             if (pendingHuman) {
               // LangGraph re-enters the node after resume. Replaying the provider
               // call would duplicate an external side effect unless reinvokeOnClarification
               // is explicitly opted in for clarification answers.
+              // When the same node pauses multiple times sequentially (e.g. FR-004 then FR-005),
+              // advance LangGraph's per-node interrupt cursor past already-resolved slots.
+              for (let replayIndex = 0; replayIndex < priorInterruptDepth; replayIndex++) {
+                interrupt({
+                  nodeId: node.id,
+                  replayedInterruptIndex: replayIndex,
+                });
+              }
               const decision = interrupt({
                 nodeId: node.id,
                 message: pendingHuman.envelope.needsHuman?.reason ?? "Human approval required",
@@ -1128,6 +1154,7 @@ export function compileWorkflow(
                   envelope: pendingHuman.envelope,
                   sessionState: pendingHuman.sessionState,
                   shortTermHistories: pendingHuman.shortTermHistories,
+                  interruptDepth: priorInterruptDepth,
                 },
               }) as { decision?: string; clarificationAnswers?: Array<{ questionId: string; value: string }> } | string;
               const approved = typeof decision === "string" ? decision === "approved" : decision?.decision === "approved";
@@ -1203,7 +1230,7 @@ export function compileWorkflow(
                       resolvedTools: resolveAgentToolsForRuntime(agent, options.tools, agentNodeConfig.activeTools),
                       nodeExecutionMode: agentNodeConfig.executionMode,
                       nodeMaxToolSteps: agentNodeConfig.maxToolSteps,
-                      taskInstruction: workPackageInstruction(state.workPackageProgress, stepTaskInstruction),
+                      taskInstruction: workPackageInstruction(state.workPackageProgress, deliveryTaskInstruction(state, stepTaskInstruction)),
                       modelSettingsOverride: agentNodeConfig.modelSettingsOverride,
                       activeTools: agentNodeConfig.activeTools,
                       sessionMode,
@@ -1259,7 +1286,7 @@ export function compileWorkflow(
                   resolvedTools: resolveAgentToolsForRuntime(agent, options.tools, agentNodeConfig.activeTools),
                   nodeExecutionMode: agentNodeConfig.executionMode,
                   nodeMaxToolSteps: agentNodeConfig.maxToolSteps,
-                  taskInstruction: workPackageInstruction(state.workPackageProgress, stepTaskInstruction),
+                  taskInstruction: workPackageInstruction(state.workPackageProgress, deliveryTaskInstruction(state, stepTaskInstruction)),
                   modelSettingsOverride: agentNodeConfig.modelSettingsOverride,
                   activeTools: agentNodeConfig.activeTools,
                   sessionMode,
@@ -1273,7 +1300,11 @@ export function compileWorkflow(
             // Deterministic result model: parse a structured result envelope
             // (including fenced JSON envelopes emitted by CLI agents) instead of
             // inferring decisions from free-form model text.
-            const parsedResult = parseResultEnvelope(extractStructuredResultEnvelope(value));
+            // An approved proposal can still carry the original needs-human payload.
+            // Its resolved outcome takes precedence over parsing that payload again.
+            const parsedResult = outcome
+              ? { kind: "valid" as const, envelope: outcome }
+              : parseResultEnvelope(extractStructuredResultEnvelope(value));
             const gapAuditor = isGapAuditorNode(node);
             if (parsedResult.kind === "malformed" || (gapAuditor && auditorOutcomeLacksEvidence(value))) {
               if (gapAuditor) {
@@ -1306,11 +1337,13 @@ export function compileWorkflow(
               // the exact bounded proposal, without replaying the agent call.
               if (envelope.status === "needs_human") {
                 const sessionToPersist = updatedSessionState ?? priorSession;
+                const nextInterruptDepth = pendingHuman ? priorInterruptDepth + 1 : 0;
                 options.pendingHuman = {
                   nodeId: node.id,
                   envelope,
                   sessionState: sessionToPersist,
                   shortTermHistories,
+                  interruptDepth: nextInterruptDepth,
                 };
                 interrupt({
                   nodeId: node.id,
@@ -1324,6 +1357,7 @@ export function compileWorkflow(
                     envelope,
                     sessionState: sessionToPersist,
                     shortTermHistories,
+                    interruptDepth: nextInterruptDepth,
                   },
                 });
                 throw new NodeOutcomeError(envelope, node.id);
@@ -1437,6 +1471,7 @@ export function compileWorkflow(
               ...result,
               memory: new Overwrite({}),
               loopIterations: new Overwrite({}),
+              reapprovedLoopRoutes: new Overwrite({}),
               handoffs: new Overwrite({}),
               workingMemory: new Overwrite({}),
               agentSessions: new Overwrite({}),
@@ -1583,6 +1618,12 @@ function advanceWorkPackages(state: RuntimeState, packages: WorkflowWorkPackage[
   };
 }
 
+function deliveryTaskInstruction(state: RuntimeState, instruction?: string): string | undefined {
+  const selection = state.nodeResults?.[DELIVERY_TASK_NODES.select] as Record<string, unknown> | undefined;
+  if (selection?.selectionStatus !== "selected") return instruction;
+  return [instruction, `Selected delivery-plan task: ${JSON.stringify(selection)}`].filter(Boolean).join("\n");
+}
+
 function workPackageInstruction(progress?: WorkPackageProgress, instruction?: string): string | undefined {
   if (!progress) return instruction;
   const { id, promptPath } = progress.current;
@@ -1670,6 +1711,31 @@ function enforceNodeInput(node: WorkflowNode, contract: NodeContract | undefined
 /** Raw branch-carrier field lookup (no prose inference; strings only upstream). */
 function branchCarrierField(value: Record<string, unknown>): unknown {
   return value.branch ?? value.branchKey ?? value.verdict ?? value.status ?? value.nextAction;
+}
+
+/** Identify the exhausted route that reached this gate, including checkpoints made before route resets. */
+function approvedLoopRoute(definition: WorkflowDefinition, gateId: string, state: RuntimeState): string | undefined {
+  const candidates = definition.archetypeConfig?.recursionGuards?.filter((guard) => {
+    if (!guard.routeKey.includes("->") || (state.loopIterations?.[guard.routeKey] ?? 0) < (guard.maxIterations ?? 3)) return false;
+    const parts = guard.routeKey.split("->").map((part) => part.trim());
+    const conditionId = parts[0];
+    const guardedBranch = parts[parts.length - 1];
+    const condition = definition.nodes.find((node) => node.id === conditionId && node.type === "condition");
+    const fallback = guard.fallbackBranch || "loop_limit_exceeded";
+    if (!condition || state.branch !== fallback || state.nodeOutcomes?.[conditionId]?.branch !== fallback) return false;
+    if (!definition.edges.some((edge) => edge.source === conditionId && edge.target === gateId
+      && edge.kind === "conditional" && edge.branchKey === fallback)) return false;
+
+    const config = condition.config as ConditionNodeConfig;
+    const value = coerceBranchCarrier(state.lastValue, config.valueField);
+    const carrier = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+    const fromValue = config.valueField ? carrier?.[config.valueField] : carrier && branchCarrierField(carrier);
+    const requested = config.valueSource === "last_value"
+      ? fromValue
+      : state.input.branch ?? state.input.condition ?? state.input.branchKey ?? state.input.nextAction ?? fromValue;
+    return requested === undefined || resolveBranchRoute(config, requested).branch === guardedBranch;
+  });
+  return candidates?.length === 1 ? candidates[0].routeKey : undefined;
 }
 
 export { coerceBranchCarrier } from "../runtime/execUtils";

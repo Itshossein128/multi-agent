@@ -73,6 +73,7 @@ export class GraphRunner {
               sessionState?: import("@multi-agent/types").AgentSessionState;
               shortTermHistories?: import("../../../../src/agents/runtime/shortTermMemory").ShortTermHistories;
               isSubgraph?: boolean;
+              interruptDepth?: number;
             };
           };
           if (payload.context?.kind === "agent_needs_human" && payload.nodeId && payload.context.envelope) {
@@ -82,6 +83,7 @@ export class GraphRunner {
               ...(payload.context.sessionState ? { sessionState: payload.context.sessionState } : {}),
               ...(payload.context.shortTermHistories ? { shortTermHistories: payload.context.shortTermHistories } : {}),
               ...(payload.context.isSubgraph ? { isSubgraph: true } : {}),
+              ...(typeof payload.context.interruptDepth === "number" ? { interruptDepth: payload.context.interruptDepth } : {}),
             };
           }
         }
@@ -107,11 +109,18 @@ export class GraphRunner {
     }
     this.store.signal(runId)?.throwIfAborted();
     const state = await compiled.graph.getState({ configurable: { thread_id: runId } } as never);
-    if ((state as { next: string[] }).next.length > 0) {
+    const stateSnapshot = state as { next?: string[]; tasks?: Array<{ interrupts?: unknown[] }> };
+    const hasPendingInterrupt = Boolean(
+      stateSnapshot.tasks?.some((task) => Array.isArray(task.interrupts) && task.interrupts.length > 0),
+    );
+    if ((stateSnapshot.next?.length ?? 0) > 0 || hasPendingInterrupt) {
       const context = { workflow, agents, tools, memoryAccess, stepBudget, ...(pendingHuman ? { pendingHuman } : {}) };
       this.pausedContext.set(runId, context);
       this.store.setPausedContext?.(runId, context);
       return;
+    }
+    if (this.store.listApprovals(runId).some(approval => approval.status === "requested")) {
+      throw new Error("Workflow ended with an unresolved approval and no resumable checkpoint.");
     }
     this.pausedContext.delete(runId);
     this.checkpointers.delete(runId);

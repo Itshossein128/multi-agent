@@ -140,6 +140,35 @@ export async function cloneCheckpointForRetry(params: {
         rerunReceiptProducer = true;
       }
     }
+    const deliveryVerifier = workflow.nodes.find((node) =>
+      node.id === "node-verify-delivery-completion" && node.type === "tool");
+    const capture = workflow.nodes.find((node) =>
+      node.id === "node-capture-delivery-completion" && node.type === "memory");
+    const producer = workflow.nodes.find((node) =>
+      node.id === "node-stage8-knowledge-sync" && node.type === "agent");
+    if (nextNodes.length === 1 && deliveryVerifier?.id === nextNodes[0] && capture && producer &&
+        workflow.edges.some((edge) => edge.source === producer.id && edge.target === capture.id && edge.kind === "normal") &&
+        workflow.edges.some((edge) => edge.source === capture.id && edge.target === deliveryVerifier.id && edge.kind === "normal")) {
+      // A completion check cannot repair an incomplete receipt. Replay its
+      // producer and the capture step, keeping the completed QA checkpoint.
+      let previous = tuple.parentConfig;
+      for (let depth = 0; depth < 4 && previous; depth++) {
+        const checkpointId = previous.configurable?.checkpoint_id;
+        if (typeof checkpointId !== "string") break;
+        const config = { configurable: { thread_id: sourceRunId, checkpoint_id: checkpointId } };
+        const candidate = await checkpointer.getTuple(config);
+        if (!candidate) break;
+        const pending = scheduledNodes(await compiledGraph.getState(config));
+        if (pending.length === 1 && pending[0] === producer.id) {
+          tuple = candidate;
+          nextNodes = pending;
+          rerunReceiptProducer = true;
+          break;
+        }
+        previous = candidate.parentConfig;
+      }
+    }
+
     if (nextNodes.length === 0) {
       return { resumed: false, reason: "no_pending_nodes" };
     }

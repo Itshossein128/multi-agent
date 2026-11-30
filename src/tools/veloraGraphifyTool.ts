@@ -101,7 +101,7 @@ export function executeVeloraGraphifyTool(
   }
 
   const env = graphifyEnv();
-  const timeoutMs = action === "label" || action === "extract" ? 300_000 : 120_000;
+  const timeoutMs = ["update", "label", "extract"].includes(action) ? 300_000 : 120_000;
   const proc = spawnSync("graphify", args, {
     cwd: projectRoot,
     encoding: "utf8",
@@ -230,7 +230,7 @@ export async function executeVeloraGraphifyToolAsync(
   }
 
   const env = graphifyEnv();
-  const timeoutMs = action === "label" || action === "extract" ? 300_000 : 120_000;
+  const timeoutMs = ["update", "label", "extract"].includes(action) ? 300_000 : 120_000;
   const proc = await spawnToolProcess("graphify", args, {
     cwd: projectRoot,
     timeoutMs,

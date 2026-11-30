@@ -2441,13 +2441,22 @@ describe("Agentic Velora Dual-Track Programmatic E2E Suite (F1–F10, F12, Tiers
       ]);
     });
 
-    it("F8-T5: speckit-converge exhausting maxIterations emits node.loop_limit_reached and exits via fallback", async () => {
+    it.each([false, true])("F8-T5: converge fallback preserves the loop guard (approval gate: %s)", async (withApproval) => {
       const store = new InMemoryRunStore();
       const implAgent = createCliAgent("f8-limit-impl", "codex", { filesystem: "read-write" });
       const convAgent = createCliAgent("f8-limit-conv", "codex");
+      let implementationPasses = 0;
+      let convergencePasses = 0;
 
       const { runtime } = createScriptableAgentRuntime((input) => {
-        if (input.agent.id === convAgent.id) return { verdict: "continue_implement" };
+        if (input.agent.id === convAgent.id) {
+          convergencePasses += 1;
+          return {
+            verdict: implementationPasses === 4 ? "converged" : "continue_implement",
+            ...(withApproval ? { iterationCount: convergencePasses } : {}),
+          };
+        }
+        implementationPasses += 1;
         return { implemented: true };
       });
 
@@ -2462,9 +2471,14 @@ describe("Agentic Velora Dual-Track Programmatic E2E Suite (F1–F10, F12, Tiers
         branches: [
           { key: "continue_implement", label: "Continue" },
           { key: "escalate", label: "Escalate" },
+          { key: "converged", label: "Converged" },
         ],
       });
       nGate.id = "conv-gate";
+      const nApproval = createNode("approval", { x: 400, y: 50 }, {
+        approvalType: "manual",
+        requireFreshApproval: true,
+      });
       const nOut = createNode("output", { x: 450, y: 0 });
 
       const wf: WorkflowDefinition = {
@@ -2474,24 +2488,36 @@ describe("Agentic Velora Dual-Track Programmatic E2E Suite (F1–F10, F12, Tiers
           humanApprovalGateRequired: false,
           recursionGuards: [createRecursionGuard("conv-gate->continue_implement", "escalate", 2)],
         }),
-        nodes: [nIn, nImpl, nConv, nGate, nOut],
+        nodes: [nIn, nImpl, nConv, nGate, nOut, ...(withApproval ? [nApproval] : [])],
         edges: [
           createEdge({ source: nIn.id, target: nImpl.id }),
           createEdge({ source: nImpl.id, target: nConv.id }),
           createEdge({ source: nConv.id, target: nGate.id }),
           createEdge({ source: nGate.id, target: nImpl.id, kind: "conditional", branchKey: "continue_implement" }),
-          createEdge({ source: nGate.id, target: nOut.id, kind: "conditional", branchKey: "escalate" }),
+          createEdge({ source: nGate.id, target: nOut.id, kind: "conditional", branchKey: "converged" }),
+          createEdge({ source: nGate.id, target: withApproval ? nApproval.id : nOut.id, kind: "conditional", branchKey: "escalate" }),
+          ...(withApproval ? [createEdge({ source: nApproval.id, target: nConv.id, kind: "conditional", branchKey: "approved" })] : []),
         ],
       };
 
       const executor = new RunExecutor(store, runtime);
       const runId = executor.start({ workflow: wf, agents: [implAgent, convAgent], input: {} });
+      if (withApproval) {
+        await assertRunCompletedOrDump(store, runId, ["waiting_for_human"]);
+        expect(implementationPasses).toBe(2);
+        executor.approveRun(runId);
+        await assertRunCompletedOrDump(store, runId, ["waiting_for_human"]);
+        expect(implementationPasses).toBe(3);
+        executor.approveRun(runId);
+      }
       await assertRunCompletedOrDump(store, runId, ["completed"]);
 
-      expect(store.events(runId).find((e) => e.type === "node.loop_limit_reached")?.payload).toMatchObject({
+      expect(implementationPasses).toBe(withApproval ? 4 : 2);
+      const limitEvents = store.events(runId).filter((e) => e.type === "node.loop_limit_reached");
+      expect(limitEvents.map((event) => event.payload)).toMatchObject(Array.from({ length: withApproval ? 2 : 1 }, () => ({
         iteration: 2,
         targetBranch: "continue_implement",
-      });
+      })));
     });
   });
 

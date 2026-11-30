@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   CLARIFICATION_ANSWER_VALUE_MAX,
   CLARIFICATION_QUESTIONS_MAX,
+  parseResultEnvelope,
   type ApprovalRequest,
   type ClarificationAnswer,
   type ClarificationAnswerInput,
@@ -11,6 +12,7 @@ import {
   type NodeResultEnvelope,
   type Run,
 } from "@multi-agent/types";
+import { extractStructuredResultEnvelope } from "../runtime/execUtils";
 import { ApiError } from "./shared/http";
 
 const SECRETISH = /(?:api[_-]?key|secret|token|password|bearer\s+[a-z0-9._\-]+|sk-[a-z0-9]{10,})/i;
@@ -29,6 +31,74 @@ export function isClarificationNeedsHuman(needsHuman: NeedsHumanInfo | undefined
 export function questionsFromNeedsHuman(needsHuman: NeedsHumanInfo | undefined): ClarificationQuestion[] {
   if (!needsHuman?.questions?.length) return [];
   return needsHuman.questions.slice(0, CLARIFICATION_QUESTIONS_MAX);
+}
+
+export function legacyAgentClarificationQuestion(approval: ApprovalRequest): ClarificationQuestion | undefined {
+  const recovered = recoverPendingApprovalClarification(approval);
+  return recovered?.questions[0];
+}
+
+/**
+ * Recover structured clarification questions from a pending `agent_needs_human` approval
+ * whose persisted `envelope.needsHuman.questions` was omitted (for example, runs paused
+ * before singular `question` / array `options` extraction was supported, or legacy agents
+ * that put `human_decision_required` in their turn output).
+ */
+export function recoverPendingApprovalClarification(
+  approval: ApprovalRequest,
+): { questions: ClarificationQuestion[]; reason?: string } | undefined {
+  const context = approval.context as {
+    kind?: string;
+    envelope?: NodeResultEnvelope;
+    sessionState?: { nodeId?: string; turnCount?: number };
+    shortTermHistories?: Record<string, { entries?: Array<{ id: string; output: unknown }> }>;
+  } | undefined;
+  if (approval.status !== "requested" || context?.kind !== "agent_needs_human") return undefined;
+
+  const existingQuestions = questionsFromNeedsHuman(context.envelope?.needsHuman);
+  if (existingQuestions.length > 0) {
+    return { questions: existingQuestions, reason: context.envelope?.needsHuman?.reason };
+  }
+
+  // Re-extract from the raw agent value carried on the envelope (handles already-paused runs).
+  if (context.envelope && "value" in context.envelope && context.envelope.value !== undefined) {
+    const parsed = parseResultEnvelope(extractStructuredResultEnvelope(context.envelope.value));
+    if (parsed.kind === "valid" && parsed.envelope.status === "needs_human") {
+      const recovered = questionsFromNeedsHuman(parsed.envelope.needsHuman);
+      if (recovered.length > 0) {
+        return { questions: recovered, reason: parsed.envelope.needsHuman?.reason };
+      }
+    }
+  }
+
+  // When the envelope already declares a structured needsHuman block without
+  // extractable questions in envelope.value, honor its explicit approval intent
+  // instead of reaching back into short-term turn history.
+  if (context.envelope?.needsHuman) return undefined;
+
+  // Legacy agents put the requested decision in their turn output, outside the result envelope.
+  const session = context.sessionState;
+  const entryId = session?.nodeId === approval.nodeId && session.turnCount
+    ? `${approval.nodeId}:${session.turnCount}`
+    : undefined;
+  for (const history of Object.values(context.shortTermHistories ?? {})) {
+    const entries = history.entries ?? [];
+    const matched = entryId ? entries.find(entry => entry.id === entryId) : entries[entries.length - 1];
+    const output = matched?.output;
+    if (!output) continue;
+    const parsed = parseResultEnvelope(extractStructuredResultEnvelope(output));
+    if (parsed.kind === "valid" && parsed.envelope.status === "needs_human") {
+      const recovered = questionsFromNeedsHuman(parsed.envelope.needsHuman);
+      if (recovered.length > 0) {
+        return { questions: recovered, reason: parsed.envelope.needsHuman?.reason };
+      }
+    }
+    const legacy = output as { status?: unknown; human_decision_required?: unknown };
+    if (legacy?.status !== "needs_human" || typeof legacy.human_decision_required !== "string") continue;
+    const prompt = legacy.human_decision_required.trim();
+    if (prompt) return { questions: [{ id: "human-decision", prompt: prompt.slice(0, 2000), required: true }] };
+  }
+  return undefined;
 }
 
 /**
@@ -224,6 +294,16 @@ export function buildClarificationPackage(input: BuildClarificationPackageInput)
     }
   }
 
+  let recoveredReason: string | undefined;
+  if (!questions.length && run.status === "waiting_for_human" && pending) {
+    const recovered = recoverPendingApprovalClarification(pending);
+    if (recovered?.questions.length) {
+      questions = recovered.questions;
+      recoveredReason = recovered.reason;
+      extraction = "legacy_deterministic";
+    }
+  }
+
   const metaAnswers = (resolvedClarification?.metadata as { clarificationAnswers?: ClarificationAnswer[] } | undefined)
     ?.clarificationAnswers;
   const answers = metaAnswers?.length
@@ -269,7 +349,7 @@ export function buildClarificationPackage(input: BuildClarificationPackageInput)
     taskId: taskId ?? run.taskId ?? null,
     nodeId: pending?.nodeId ?? resolvedClarification?.nodeId ?? run.currentNodeId ?? null,
     approvalId: pending?.id ?? resolvedClarification?.id ?? null,
-    reason: needsHuman?.reason ?? pending?.message ?? null,
+    reason: recoveredReason ?? needsHuman?.reason ?? pending?.message ?? null,
     questions,
     ...(needsHuman?.missingFields?.length ? { missingFields: needsHuman.missingFields } : {}),
     ...(answers?.length ? { answers } : {}),

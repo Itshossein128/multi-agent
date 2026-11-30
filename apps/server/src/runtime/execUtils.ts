@@ -89,64 +89,215 @@ export function branchValue(value: Record<string, unknown>, field?: string): str
   return normalized;
 }
 
-function normalizeCliClarificationQuestions(rawQuestions: unknown): Array<{
+function formatCliQuestionOptions(rawOptions: unknown): string {
+  if (!rawOptions || typeof rawOptions !== "object") return "";
+  if (Array.isArray(rawOptions)) {
+    const lines = rawOptions
+      .map((item) => {
+        if (typeof item === "string" && item.trim()) return `  - ${item.trim()}`;
+        if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+        const opt = item as Record<string, unknown>;
+        const optId =
+          typeof opt.id === "string" && opt.id.trim()
+            ? opt.id.trim()
+            : typeof opt.key === "string" && opt.key.trim()
+              ? opt.key.trim()
+              : "";
+        const optLabel =
+          typeof opt.label === "string" && opt.label.trim()
+            ? opt.label.trim()
+            : typeof opt.title === "string" && opt.title.trim()
+              ? opt.title.trim()
+              : typeof opt.description === "string" && opt.description.trim()
+                ? opt.description.trim()
+                : typeof opt.text === "string" && opt.text.trim()
+                  ? opt.text.trim()
+                  : "";
+        const optSource =
+          typeof opt.source === "string" && opt.source.trim() && opt.source.trim() !== optLabel
+            ? ` (${opt.source.trim()})`
+            : "";
+        if (!optId && !optLabel) return "";
+        return optId && optLabel
+          ? `  - ${optId}: ${optLabel}${optSource}`
+          : `  - ${optLabel || optId}${optSource}`;
+      })
+      .filter(Boolean);
+    return lines.join("\n");
+  }
+  return Object.entries(rawOptions as Record<string, unknown>)
+    .map(([k, v]) => `  - ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+    .join("\n");
+}
+
+function normalizeSingleCliQuestion(
+  obj: Record<string, unknown>,
+  fallbackIndex: number,
+): { id: string; prompt: string; required?: boolean; missingField?: string } | null {
+  const rawPrompt =
+    typeof obj.prompt === "string" && obj.prompt.trim()
+      ? obj.prompt.trim()
+      : typeof obj.question === "string" && obj.question.trim()
+        ? obj.question.trim()
+        : typeof obj.text === "string" && obj.text.trim()
+          ? obj.text.trim()
+          : typeof obj.human_decision_required === "string" && obj.human_decision_required.trim()
+            ? obj.human_decision_required.trim()
+            : "";
+  if (!rawPrompt) return null;
+
+  let prompt = rawPrompt;
+  const optionLines = formatCliQuestionOptions(obj.options);
+  if (optionLines) prompt = `${prompt}\nOptions:\n${optionLines}`;
+  if (typeof obj.recommendedOption === "string" && obj.recommendedOption.trim()) {
+    const recReason =
+      typeof obj.recommendationReason === "string" && obj.recommendationReason.trim()
+        ? ` — ${obj.recommendationReason.trim()}`
+        : "";
+    prompt = `${prompt}\nRecommended: ${obj.recommendedOption.trim()}${recReason}`;
+  }
+  if (typeof obj.answerFormat === "string" && obj.answerFormat.trim()) {
+    prompt = `${prompt}\nAnswer format: ${obj.answerFormat.trim()}`;
+  }
+
+  const fromHumanDecisionField =
+    !(typeof obj.prompt === "string" && obj.prompt.trim()) &&
+    !(typeof obj.question === "string" && obj.question.trim()) &&
+    !(typeof obj.text === "string" && obj.text.trim()) &&
+    typeof obj.human_decision_required === "string" &&
+    Boolean(obj.human_decision_required.trim());
+
+  const rawId =
+    typeof obj.id === "string" && obj.id.trim()
+      ? obj.id.trim()
+      : typeof obj.questionId === "string" && obj.questionId.trim()
+        ? obj.questionId.trim()
+        : typeof obj.question_id === "string" && obj.question_id.trim()
+          ? obj.question_id.trim()
+          : typeof obj.requirementId === "string" && obj.requirementId.trim()
+            ? obj.requirementId.trim()
+            : typeof obj.requirement_id === "string" && obj.requirement_id.trim()
+              ? obj.requirement_id.trim()
+              : fromHumanDecisionField
+                ? "human-decision"
+                : `Q${fallbackIndex}`;
+  const missingField =
+    typeof obj.missingField === "string" && obj.missingField.trim()
+      ? obj.missingField.trim().slice(0, 128)
+      : typeof obj.requirement_id === "string" && obj.requirement_id.trim()
+        ? obj.requirement_id.trim().slice(0, 128)
+        : typeof obj.requirementId === "string" && obj.requirementId.trim()
+          ? obj.requirementId.trim().slice(0, 128)
+          : undefined;
+  return {
+    id: rawId.slice(0, 64),
+    prompt: prompt.slice(0, 2000),
+    required: typeof obj.required === "boolean" ? obj.required : true,
+    ...(missingField ? { missingField } : {}),
+  };
+}
+
+function normalizeCliClarificationQuestions(
+  rawQuestions: unknown,
+  fallbackRecord?: Record<string, unknown>,
+): Array<{
   id: string;
   prompt: string;
   required?: boolean;
   missingField?: string;
 }> {
-  if (!Array.isArray(rawQuestions)) return [];
   const questions: Array<{ id: string; prompt: string; required?: boolean; missingField?: string }> = [];
-  for (let i = 0; i < rawQuestions.length && questions.length < 20; i++) {
-    const item = rawQuestions[i];
-    if (typeof item === "string" && item.trim()) {
-      questions.push({ id: `Q${i + 1}`, prompt: item.trim().slice(0, 2000), required: true });
-      continue;
+  if (Array.isArray(rawQuestions)) {
+    for (let i = 0; i < rawQuestions.length && questions.length < 20; i++) {
+      const item = rawQuestions[i];
+      if (typeof item === "string" && item.trim()) {
+        questions.push({ id: `Q${i + 1}`, prompt: item.trim().slice(0, 2000), required: true });
+        continue;
+      }
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const normalized = normalizeSingleCliQuestion(item as Record<string, unknown>, questions.length + 1);
+      if (normalized) questions.push(normalized);
     }
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const obj = item as Record<string, unknown>;
-    const rawPrompt =
-      typeof obj.prompt === "string" && obj.prompt.trim()
-        ? obj.prompt.trim()
-        : typeof obj.question === "string" && obj.question.trim()
-          ? obj.question.trim()
-          : typeof obj.text === "string" && obj.text.trim()
-            ? obj.text.trim()
-            : "";
-    if (!rawPrompt) continue;
-    let prompt = rawPrompt;
-    if (obj.options && typeof obj.options === "object" && !Array.isArray(obj.options)) {
-      const optionLines = Object.entries(obj.options as Record<string, unknown>)
-        .map(([k, v]) => `  - ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
-        .join("\n");
-      if (optionLines) prompt = `${prompt}\nOptions:\n${optionLines}`;
-    }
-    const id =
-      typeof obj.id === "string" && obj.id.trim()
-        ? obj.id.trim().slice(0, 64)
-        : `Q${questions.length + 1}`;
-    const missingField =
-      typeof obj.missingField === "string" && obj.missingField.trim()
-        ? obj.missingField.trim().slice(0, 128)
-        : typeof obj.requirement_id === "string" && obj.requirement_id.trim()
-          ? obj.requirement_id.trim().slice(0, 128)
-          : undefined;
-    questions.push({
-      id,
-      prompt: prompt.slice(0, 2000),
-      required: typeof obj.required === "boolean" ? obj.required : true,
-      ...(missingField ? { missingField } : {}),
-    });
+  }
+  if (questions.length === 0 && fallbackRecord) {
+    const single = normalizeSingleCliQuestion(fallbackRecord, 1);
+    if (single) questions.push(single);
   }
   return questions;
 }
 
+function normalizeNeedsHumanRecord(record: Record<string, unknown>, rawValue: unknown): Record<string, unknown> {
+  const questions = normalizeCliClarificationQuestions(record.questions, record);
+  const reasonSource =
+    record.reason ??
+    record.required_input ??
+    record.requiredInput ??
+    record.blocker ??
+    record.whyItMatters ??
+    record.notes ??
+    record.message ??
+    record.summary ??
+    record.question ??
+    record.human_decision_required;
+  const reason =
+    typeof reasonSource === "string" && reasonSource.trim()
+      ? reasonSource.trim().slice(0, 2000)
+      : "Agent requested human clarification or decision before proceeding.";
+  const purpose =
+    record.purpose === "approval" || record.purpose === "clarification"
+      ? record.purpose
+      : questions.length > 0
+        ? "clarification"
+        : "approval";
+  const contractVersion =
+    Number.isInteger(record.contractVersion) && (record.contractVersion as number) >= 1
+      ? (record.contractVersion as number)
+      : 1;
+  return {
+    contractVersion,
+    status: "needs_human",
+    value: rawValue,
+    needsHuman: {
+      reason,
+      purpose,
+      ...(questions.length > 0 ? { questions } : {}),
+    },
+  };
+}
+
 /**
  * Extract a structured NodeResultEnvelope (especially `needs_human` or `blocked`)
- * from CLI agent string outputs that wrap JSON inside Markdown prose/code fences.
- * Non-string values are returned untouched to preserve strict object envelope checks.
+ * from CLI agent string outputs that wrap JSON inside Markdown prose/code fences,
+ * or from plain `needs_human` objects that carry top-level clarification fields
+ * (`question`, `questions`, `options`, `reason`, etc.) without a `needsHuman` wrapper.
  */
 export function extractStructuredResultEnvelope(value: unknown): unknown {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    if (
+      record.status === "needs_human" &&
+      record.needsHuman === undefined &&
+      (record.contractVersion === undefined || (Number.isInteger(record.contractVersion) && (record.contractVersion as number) >= 1)) &&
+      (record.branch === undefined || typeof record.branch === "string") &&
+      record.error === undefined &&
+      record.diagnostics === undefined
+    ) {
+      const hasCliNeedsHumanFields =
+        Array.isArray(record.questions) ||
+        typeof record.question === "string" ||
+        typeof record.prompt === "string" ||
+        typeof record.human_decision_required === "string" ||
+        typeof record.reason === "string" ||
+        typeof record.required_input === "string" ||
+        typeof record.requiredInput === "string" ||
+        typeof record.blocker === "string" ||
+        typeof record.whyItMatters === "string";
+      if (hasCliNeedsHumanFields) {
+        return normalizeNeedsHumanRecord(record, value);
+      }
+    }
+    return value;
+  }
   if (typeof value !== "string") return value;
   const trimmed = value.trim();
   if (!trimmed) return value;
@@ -179,34 +330,7 @@ export function extractStructuredResultEnvelope(value: unknown): unknown {
       if (record.needsHuman && typeof record.needsHuman === "object" && !Array.isArray(record.needsHuman)) {
         return { ...record, ...(record.value === undefined ? { value } : {}) };
       }
-      const questions = normalizeCliClarificationQuestions(record.questions);
-      const reasonSource =
-        record.reason ??
-        record.required_input ??
-        record.requiredInput ??
-        record.notes ??
-        record.message ??
-        record.summary;
-      const reason =
-        typeof reasonSource === "string" && reasonSource.trim()
-          ? reasonSource.trim().slice(0, 2000)
-          : "Agent requested human clarification or decision before proceeding.";
-      const purpose =
-        record.purpose === "approval" || record.purpose === "clarification"
-          ? record.purpose
-          : questions.length > 0
-            ? "clarification"
-            : "approval";
-      return {
-        contractVersion: 1,
-        status: "needs_human",
-        value,
-        needsHuman: {
-          reason,
-          purpose,
-          ...(questions.length > 0 ? { questions } : {}),
-        },
-      };
+      return normalizeNeedsHumanRecord(record, value);
     }
 
     if (

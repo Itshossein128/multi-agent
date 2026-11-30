@@ -49,6 +49,7 @@ export interface PausedContext {
     sessionState?: import("@multi-agent/types").AgentSessionState;
     shortTermHistories?: import("../../../../src/agents/runtime/shortTermMemory").ShortTermHistories;
     isSubgraph?: boolean;
+    interruptDepth?: number;
   };
 }
 
@@ -72,8 +73,16 @@ export class ApprovalManager {
       allowedDecisions?: unknown;
     };
     const stamp = nowIso();
+    const interruptDepth =
+      value.context && typeof value.context === "object" && typeof (value.context as { interruptDepth?: unknown }).interruptDepth === "number"
+        ? (value.context as { interruptDepth: number }).interruptDepth
+        : 0;
+    let approvalId = interruptDepth > 0 ? `${item.id}:d${interruptDepth}` : item.id;
+    if (this.deps.store.getApproval(runId, approvalId)) {
+      approvalId = `${item.id}:${uid("apr")}`;
+    }
     const request: ApprovalRequest = {
-      id: item.id,
+      id: approvalId,
       runId,
       nodeId: value.nodeId,
       status: "requested",
@@ -102,19 +111,19 @@ export class ApprovalManager {
         error: { code: "AWAITING_APPROVAL", message: "Run is waiting for human approval.", retryable: false },
       }),
     });
-    this.deps.store.append(runId, { id: uid("event"), runId, type: "run.paused", nodeId: value.nodeId, timestamp: stamp, sequence: 0, payload: { approvalId: item.id } });
-    this.deps.store.append(runId, { id: uid("event"), runId, type: "human_approval.requested", nodeId: value.nodeId, timestamp: stamp, sequence: 0, payload: { approvalId: item.id, message: value.message, approvalType: value.approvalType, timeoutSeconds: value.timeoutSeconds } });
+    this.deps.store.append(runId, { id: uid("event"), runId, type: "run.paused", nodeId: value.nodeId, timestamp: stamp, sequence: 0, payload: { approvalId } });
+    this.deps.store.append(runId, { id: uid("event"), runId, type: "human_approval.requested", nodeId: value.nodeId, timestamp: stamp, sequence: 0, payload: { approvalId, message: value.message, approvalType: value.approvalType, timeoutSeconds: value.timeoutSeconds } });
     if ((value.approvalType === "timeout" || value.approvalType === "required") && value.timeoutSeconds > 0) {
       const timer = setTimeout(() => {
         try {
           if (value.approvalType === "timeout") {
-            this.resolveApproval(runId, item.id, { decision: "approved" });
+            this.resolveApproval(runId, approvalId, { decision: "approved" });
           } else if (value.approvalType === "required" || (value as { onTimeout?: string }).onTimeout === "fail_closed") {
-            this.resolveApproval(runId, item.id, { decision: "rejected", response: "Approval request timed out (fail-closed)" });
+            this.resolveApproval(runId, approvalId, { decision: "rejected", response: "Approval request timed out (fail-closed)" });
           }
         } catch { /* already resolved by a human in the meantime */ }
       }, value.timeoutSeconds * 1000);
-      this.deps.store.setApprovalTimer(runId, item.id, timer);
+      this.deps.store.setApprovalTimer(runId, approvalId, timer);
     }
   }
 
