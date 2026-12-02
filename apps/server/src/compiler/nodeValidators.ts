@@ -1,5 +1,6 @@
 import type { AgentNodeConfig, AgentRecord, ConditionNodeConfig, DynamicFanoutNodeConfig, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
 import { agentHasConfiguredModel, validateAgent, validateAgentNodeStepConfig, validateDynamicFanoutNodeConfig, validateTool } from "@multi-agent/types";
+import { isManagedMcpWrite } from "../../../../src/tools/mcpManagedPolicy";
 import type { WorkflowIssue, WorkflowValidationLimits } from "./validation";
 
 export interface ValidationContext {
@@ -61,7 +62,9 @@ function validateToolNode(node: WorkflowNode, ctx: ValidationContext) {
   else if (tool.enabled === false) ctx.add("error", "DISABLED_TOOL", "Tool node references a disabled tool.", node.id);
   if (tool) for (const message of validateTool(tool)) ctx.add("error", "INVALID_TOOL_CONFIG", message, node.id);
   if (tool && !ctx.supportedToolCategories.has(tool.category)) ctx.add("error", "UNSUPPORTED_TOOL_CATEGORY", `Tool category "${tool.category}" is not executable by this server.`, node.id);
-  if (tool && tool.impact !== "read-only" && ctx.limits.allowToolSideEffects !== true) ctx.add("error", "TOOL_IMPACT_DENIED", `Tool impact "${tool.impact}" is disabled by server policy.`, node.id);
+  if (tool && tool.impact !== "read-only" && ctx.limits.allowToolSideEffects !== true && !isManagedMcpWrite(tool)) {
+    ctx.add("error", "TOOL_IMPACT_DENIED", `Tool impact "${tool.impact}" is disabled by server policy.`, node.id);
+  }
   if (node.retryPolicy && (!tool || tool.impact !== "read-only" || tool.metadata?.idempotent !== true)) {
     ctx.add("error", "UNSAFE_NODE_RETRY", "Tool retries require an explicitly idempotent, read-only tool.", node.id);
   }

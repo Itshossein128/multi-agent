@@ -58,6 +58,7 @@ export function ToolDetail({ toolId }: { toolId: string }) {
   const [editing, setEditing] = useState(false);
   const [section, setSection] = useState<SectionName>("Overview");
   const [metadata, setMetadata] = useState("");
+  const [jsonFields, setJsonFields] = useState({ configuration: "", inputSchema: "", outputSchema: "" });
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [copiedId, setCopiedId] = useState(false);
@@ -69,7 +70,8 @@ export function ToolDetail({ toolId }: { toolId: string }) {
   const dirty = Boolean(
     draft &&
       (JSON.stringify(draft) !== JSON.stringify(detail.tool.data) ||
-        metadata !== JSON.stringify(detail.tool.data?.metadata, null, 2)),
+        metadata !== JSON.stringify(detail.tool.data?.metadata, null, 2) ||
+        Object.entries(jsonFields).some(([key, value]) => value !== JSON.stringify(detail.tool.data?.[key as keyof typeof jsonFields], null, 2))),
   );
   const busy = detail.save.isPending || detail.remove.isPending;
 
@@ -110,6 +112,11 @@ export function ToolDetail({ toolId }: { toolId: string }) {
     if (!detail.tool.data) return;
     setDraft(structuredClone(detail.tool.data));
     setMetadata(JSON.stringify(detail.tool.data.metadata, null, 2));
+    setJsonFields({
+      configuration: JSON.stringify(detail.tool.data.configuration, null, 2),
+      inputSchema: JSON.stringify(detail.tool.data.inputSchema, null, 2),
+      outputSchema: JSON.stringify(detail.tool.data.outputSchema, null, 2),
+    });
     setEditing(true);
     setErrors([]);
     setNotice("");
@@ -117,18 +124,23 @@ export function ToolDetail({ toolId }: { toolId: string }) {
 
   const save = async () => {
     if (!draft) return;
-    let parsed: unknown;
+    let candidate: ToolRecord;
     try {
-      parsed = JSON.parse(metadata);
-    } catch {
-      setErrors(["Metadata must be a valid JSON object."]);
+      const readObject = (value: string, label: string) => {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { throw new Error(label + " must contain valid JSON."); }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(label + " must contain a JSON object.");
+        return parsed;
+      };
+      candidate = { ...draft, metadata: readObject(metadata, "Metadata"),
+        configuration: readObject(jsonFields.configuration, "Configuration"),
+        inputSchema: readObject(jsonFields.inputSchema, "Input schema"),
+        outputSchema: readObject(jsonFields.outputSchema, "Output schema") };
+      assertNoCredentials(candidate);
+    } catch (error) {
+      setErrors([error instanceof Error ? error.message : "The tool configuration is invalid."]);
       return;
     }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      setErrors(["Metadata must be a JSON object."]);
-      return;
-    }
-    const candidate = { ...draft, metadata: parsed as ToolRecord["metadata"] };
     const validation = validateTool(candidate);
     if (validation.length) {
       setErrors(validation);
@@ -597,22 +609,20 @@ export function ToolDetail({ toolId }: { toolId: string }) {
                     onChange={(event) => update({ description: event.target.value })}
                   />
                 </Field>
-                <Field label="Configuration (JSON, no credentials)">
-                  <textarea
-                    className={`${fieldClass} font-mono`}
-                    rows={8}
-                    value={JSON.stringify(tool.configuration, null, 2)}
-                    onChange={(event) => {
-                      try {
-                        const parsed = JSON.parse(event.target.value);
-                        if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-                          update({ configuration: parsed });
-                      } catch {
-                        /* keep prior valid state until parseable */
-                      }
-                    }}
-                  />
-                </Field>
+                {tool.category === "mcp" && (
+                  <p className="text-xs text-zinc-400">Set server to the registered server alias and tool to its operation name. Use resultMode structured for an object-valued workflow handoff.</p>
+                )}
+                {([
+                  ["configuration", "Configuration (JSON, no credentials)"],
+                  ["inputSchema", "Input schema (JSON)"],
+                  ["outputSchema", "Output schema (JSON)"],
+                ] as const).map(([field, label]) => (
+                  <Field key={field} label={label}>
+                    <textarea className={`${fieldClass} font-mono`} rows={6}
+                      value={editing ? jsonFields[field] : JSON.stringify(tool[field], null, 2)}
+                      onChange={(event) => setJsonFields(current => ({ ...current, [field]: event.target.value }))} />
+                  </Field>
+                ))}
                 <Field label="Metadata (JSON, no credentials)">
                   <textarea
                     className={`${fieldClass} font-mono`}

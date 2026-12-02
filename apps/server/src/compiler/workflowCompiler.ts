@@ -40,7 +40,7 @@ import {
   type WorkingMemoryEntries,
   type WorkingMemoryScopePolicy,
 } from "../../../../src/agents/runtime/workingMemory";
-import { validateWorkflow } from "./validation";
+import { validateWorkflow, type WorkflowValidationLimits } from "./validation";
 import { ToolRuntime } from "../../../../src/tools";
 import { AbortableSemaphore } from "../runtime/semaphore";
 import { abortableDelay, abortError, coerceBranchCarrier, combineSignals, extractStructuredResultEnvelope, isGraphInterrupt, retryDelay, asToolInput } from "../runtime/execUtils";
@@ -166,7 +166,7 @@ export interface CompileOptions {
   stepBudget?: { count: number };
   /** Per-conditional-branch signals owned by the server scheduler. */
   branchSignals?: ReadonlyMap<string, AbortSignal | AbortController>;
-  guardrails?: {
+  guardrails?: WorkflowValidationLimits & {
     maxWorkflowSteps: number;
     maxConcurrentBranches: number;
     maxNodeRetryAttempts: number;
@@ -228,7 +228,7 @@ export function compileWorkflow(
   agents: AgentRecord[],
   options: CompileOptions = {}
 ) {
-  const issues = validateWorkflow(definition, agents, {}, options.tools);
+  const issues = validateWorkflow(definition, agents, options.guardrails, options.tools);
   if (issues.some((issue) => issue.severity === "error")) {
     throw new Error(issues.filter((issue) => issue.severity === "error").map((issue) => issue.message).join("; "));
   }

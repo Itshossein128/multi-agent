@@ -3,7 +3,7 @@ import { ApiAgentExecutor } from "./apiAgentExecutor";
 import {
   NotImplementedAgentExecutor,
 } from "./notImplementedExecutor";
-import { CliAgentExecutor, cliRuntimePolicyFromEnvironment } from "./cliAgentExecutor";
+import { CliAgentExecutor, cliRuntimePolicyFromEnvironment, localAgyExecutable } from "./cliAgentExecutor";
 import { LocalAgentExecutor } from "./localAgentExecutor";
 import { OfflineTestAgentExecutor } from "./offlineTestAgentExecutor";
 import { ProcessAgentExecutor, processRuntimePolicyFromEnvironment, type ProcessRuntimePolicy } from "./processAgentExecutor";
@@ -11,7 +11,8 @@ import { WebhookAgentExecutor } from "./webhookAgentExecutor";
 import { webhookPolicyFromEnvironment, type WebhookPolicyConfig } from "./ssrfProtection";
 import type { AgentExecutor } from "./types";
 import { ExecutionTelemetry } from "../../observability/telemetry";
-import type { WorkerRuntime } from "./workerRuntime";
+import { LocalProcessWorkerRuntime, type WorkerRuntime } from "./workerRuntime";
+import { SandboxedWorkerRuntime } from "../../security/workerRuntimeBarrier";
 import { NO_WORKER_CREDENTIALS, type WorkerCredentialResolver } from "./workerCredentials";
 import { NO_API_CREDENTIALS, type ApiProviderCredentialResolver } from "../../security/providerCredentials";
 import type { CredentialGateway } from "../../security/credentialGateway";
@@ -35,6 +36,14 @@ export class AgentExecutorFactory {
     }
 
     if (backend.type === "cli") {
+      const agy = backend.provider === "agy" ? localAgyExecutable() : undefined;
+      if (agy) {
+        const policy = { ...this.cliRuntimePolicy, workerMode: "local" as const, allowedExecutables: [agy] };
+        const worker = new LocalProcessWorkerRuntime(policy, undefined, [
+          "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot", "windir", "HTTP_PROXY", "HTTPS_PROXY",
+        ]);
+        return new CliAgentExecutor(new SandboxedWorkerRuntime(worker), policy, NO_WORKER_CREDENTIALS, true);
+      }
       return new CliAgentExecutor(this.workerRuntime, this.cliRuntimePolicy, this.credentialResolver);
     }
 

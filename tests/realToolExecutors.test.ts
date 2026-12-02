@@ -83,6 +83,59 @@ test("MCP executor performs initialize, initialized notification, and tools/call
   expect(JSON.stringify(result)).not.toContain("mcp-secret");
 });
 
+test("managed MCP tools return structured handoffs only to authorized callers", async () => {
+  const tool = createToolRecord({ category: "mcp", impact: "write" });
+  tool.configuration = { server: "managed", tool: "publish", resultMode: "structured" };
+  const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const message = JSON.parse(String(init?.body));
+    if (message.method === "tools/call") {
+      expect(init?.redirect).toBe("error");
+      expect(message.params).toMatchObject({
+        name: "publish",
+        arguments: { arguments: { visible: true } },
+        _meta: { "studio.dev/run": { tenantId: "tenant", runId: context.runId, toolId: tool.id } },
+      });
+    }
+    return new Response(JSON.stringify({ result: { structuredContent: { status: "ready" } } }));
+  });
+  const executor = new McpToolExecutor(gateway("test"), fetchImpl, {
+    TOOL_MCP_MANAGED_URL: "http://localhost:9000/mcp",
+    TOOL_MCP_MANAGED_TENANTS: "tenant",
+    TOOL_MCP_MANAGED_TOOLS: "publish",
+    TOOL_MCP_MANAGED_WRITE_TOOLS: "publish",
+  });
+  const input = { arguments: { visible: true } };
+  await expect(executor.execute({ tool: { ...tool, impact: "read-only" }, input, ...context })).rejects.toThrow(/not authorized/);
+  await expect(executor.execute({ tool, input, ...context, credentialPrincipal: { tenantId: "another", principalId: "user" } })).rejects.toThrow(/not authorized/);
+  expect(fetchImpl).not.toHaveBeenCalled();
+  await expect(executor.execute({ tool, input, ...context })).resolves.toEqual({ status: "ready" });
+});
+
+test("managed MCP structured mode surfaces tool error text instead of a generic failure", async () => {
+  const tool = createToolRecord({ category: "mcp", impact: "read-only" });
+  tool.configuration = { server: "managed", tool: "inspect", resultMode: "structured" };
+  const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const message = JSON.parse(String(init?.body));
+    if (message.method === "tools/call") {
+      return new Response(JSON.stringify({
+        result: {
+          isError: true,
+          content: [{ type: "text", text: "Source range exceeds 8,000 characters. Select a smaller range." }],
+        },
+      }));
+    }
+    return new Response(JSON.stringify({ result: { protocolVersion: "2025-06-18" } }));
+  });
+  const executor = new McpToolExecutor(gateway("test"), fetchImpl, {
+    TOOL_MCP_MANAGED_URL: "http://localhost:9000/mcp",
+    TOOL_MCP_MANAGED_TENANTS: "tenant",
+    TOOL_MCP_MANAGED_TOOLS: "inspect",
+  });
+  await expect(executor.execute({ tool, input: { module: "demo" }, ...context })).rejects.toThrow(
+    /Source range exceeds 8,000 characters/,
+  );
+});
+
 test("tool executors safely parse non-JSON text responses without stream errors", async () => {
   const plainTextHtml = "<html><body>502 Bad Gateway</body></html>";
 

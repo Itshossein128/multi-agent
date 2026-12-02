@@ -201,6 +201,23 @@ Organization creation/discovery and deletion recovery require Studio migration `
 For deletion configuration, response semantics, and restart recovery, see
 [organization-lifecycle.md](organization-lifecycle.md).
 
+### Managed integrations in the workflow editor
+
+Register MCP endpoints and credentials on the execution server. Add `mcp` to
+`WORKFLOW_SUPPORTED_TOOL_CATEGORIES` and scope a structured integration using the
+alias-specific organization and operation allowlists shown in `.env.example`.
+In the tool registry, select MCP as the category and enter `server`, `tool`, and
+`resultMode: "structured"` in the configuration. The server uses MCP
+`structuredContent` as the outgoing workflow value. For a registered write
+operation, set the tool's impact to Write and authorize the operation in the
+server's write allowlist.
+
+For normal CLI agents, use the agent's **Backend** tab to save the provider, model and provider options there. For Codex, configure
+**Reasoning effort** beside **Model**. The execution server's worker image,
+credentials, executable allowlist and workspace roots still apply. When
+migrating a restricted agent from a host profile, update its **Allowed
+commands** to permit the managed provider command, such as `codex`.
+
 ## Guardrailهای سرور
 
 سرور قبل از ساخت run، workflow را validate و سپس ownership، agent/tool registry و execution policy را اعمال می‌کند. limits مهم از environment خوانده می‌شوند:
@@ -228,6 +245,12 @@ CLI_WORKER_IMAGE=registry.example/worker@sha256:<digest>
 ساخت و smoke test image در [cli-worker-image.md](cli-worker-image.md) آمده است. credential delivery سه مسیر دارد: دو adapter توسعه‌ای file و environment (پیش‌فرض هر دو خاموش) و مسیر credential broker. مسیرهای file/environment مرز production multi-tenant محسوب نمی‌شوند؛ در production از broker استفاده کنید: `CLI_CREDENTIAL_BROKER_ENABLED=true` با تحویل server-mediated که خودش در production فقط با `CREDENTIAL_BROKER_TRUSTED_SERVER_DELIVERY=true` مجاز است.
 
 ### agy local setup
+
+In development, set `CLI_AGY_LOCAL_EXECUTABLE` to an absolute path to the host
+`agy` binary to run only Antigravity agents locally while other CLI providers
+keep the configured worker mode. Set `CLI_AGY_LOCAL_PROXY` if the host CLI
+requires a proxy. This route uses a read-only workspace policy, restricted
+shell, network access and server-controlled Antigravity tool permissions.
 
 Local execution mode (`CLI_WORKER_MODE=local`) is trusted-code only. Prompts use NDJSON stdin, and permissions are not auto-bypassed. Container agy requires a custom digest-pinned image without mounting host home. agy currently requires the proxy in this environment and returns HTTP 403 without it. The corresponding proxy variables must already exist in the server environment and must not contain URL credentials.
 

@@ -1,5 +1,5 @@
 import { assertNoCredentials, createAgentRecord, migrateAgentRecord, nowIso, removeAgentNodes, uid, type AgentDiagnosticDetails, type AgentDiagnosticStatus, type AgentDiagnostics, type AgentRecord } from "@multi-agent/types";
-import { cliExecutableAvailable, defaultCliExecutable, resolveCliSpawnExecutable, cliRuntimePolicyFromEnvironment, type CliWorkerMode } from "../../../../../src/agents/runtime/cliAgentExecutor";
+import { cliExecutableAvailable, defaultCliExecutable, resolveCliSpawnExecutable, cliRuntimePolicyFromEnvironment, localAgyExecutable, type CliWorkerMode } from "../../../../../src/agents/runtime/cliAgentExecutor";
 import { assertContainerWorkerConfiguration, containerWorkerPolicyFromEnvironment } from "../../../../../src/agents/runtime/workerRuntime";
 import {
   PROVIDER_CREDENTIAL_ENVIRONMENT_NAMES,
@@ -264,7 +264,7 @@ function diagnoseCliCredentials(
   }
 
   if (provider === "agy") {
-    const proxyOk = hasProxyInWorkerAllowedEnvKeys(env);
+    const proxyOk = Boolean(localAgyExecutable(env) && env.CLI_AGY_LOCAL_PROXY) || hasProxyInWorkerAllowedEnvKeys(env);
     return {
       status: "unknown",
       message: proxyOk
@@ -375,7 +375,12 @@ export class AgentService {
     if (agent.backend.type === "cli") {
       const sessionSupported = SESSION_SUPPORTED_CLI_PROVIDERS.has(agent.backend.provider);
       let policy;
-      try { policy = cliRuntimePolicyFromEnvironment(this.env); }
+      let agy: string | undefined;
+      try {
+        policy = cliRuntimePolicyFromEnvironment(this.env);
+        agy = agent.backend.provider === "agy" ? localAgyExecutable(this.env) : undefined;
+        if (agy) policy = { ...policy, workerMode: "local" as const, allowedExecutables: [agy] };
+      }
       catch (error) {
         return { status: "misconfigured", checkedAt, backend, message: error instanceof Error ? error.message : "Invalid CLI worker configuration." };
       }
@@ -388,7 +393,7 @@ export class AgentService {
           details: { workerMode: policy.workerMode, sessionSupported },
         };
       }
-      const configuredExecutable = agent.backend.executable || defaultCliExecutable(agent.backend.provider);
+      const configuredExecutable = agy || agent.backend.executable || defaultCliExecutable(agent.backend.provider);
       if (policy.workerMode === "container") {
         try {
           assertContainerWorkerConfiguration(configuredExecutable, policy, containerWorkerPolicyFromEnvironment(this.env));

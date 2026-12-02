@@ -14,3 +14,20 @@ test("reasoning effort is rejected for providers that do not support this settin
   const agent = createAgentRecord({ backend: { type: "api", provider: "anthropic", model: "example", settings: { reasoningEffort: "low" } } });
   expect(validateAgent(agent)).toContain("Invalid or unsupported model setting: reasoningEffort.");
 });
+
+test("CLI Codex agents accept reasoningEffort while other CLI providers reject it", () => {
+  expect(
+    validateAgent(
+      createAgentRecord({
+        backend: { type: "cli", provider: "codex", model: "gpt-6.1-terra", settings: { reasoningEffort: "low" } },
+      }),
+    ),
+  ).toEqual([]);
+  expect(
+    validateAgent(
+      createAgentRecord({
+        backend: { type: "cli", provider: "cursor", settings: { reasoningEffort: "low" } },
+      }),
+    ),
+  ).toContain("Invalid or unsupported model setting: reasoningEffort.");
+});

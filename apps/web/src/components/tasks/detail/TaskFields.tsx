@@ -5,7 +5,7 @@ import { useOrgPath } from "@/components/organization/OrgProvider";
 import { scopedApiPath } from "@/lib/orgRoute";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { BoardAgent, BoardWorkflow, Task, TaskPriority, TASK_PRIORITIES, toCanonicalStatus } from "@/lib/taskStatus";
 
 const labelClass = "text-[11px] font-semibold uppercase tracking-wider text-zinc-500";
@@ -236,7 +236,7 @@ export function TaskFields({ task, tasks, agents, workflows, isMutating, draft }
           <Link
             href={orgUrl(`/projects/${encodeURIComponent(draft.projectId)}`)}
             className="text-[11px] text-indigo-300 hover:underline"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e: MouseEvent<HTMLAnchorElement>) => e.stopPropagation()}
           >
             Open project →
           </Link>
@@ -265,7 +265,7 @@ export function TaskFields({ task, tasks, agents, workflows, isMutating, draft }
             <Link
               href={orgUrl(`/workspaces/${encodeURIComponent(draft.workspaceId)}`)}
               className="text-[11px] text-indigo-300 hover:underline"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e: MouseEvent<HTMLAnchorElement>) => e.stopPropagation()}
             >
               Open workspace →
             </Link>

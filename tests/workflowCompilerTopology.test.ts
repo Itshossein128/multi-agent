@@ -4,6 +4,7 @@ import {
   createEmptyDefinition,
   createLinearPipelineConfig,
   createNode,
+  createToolRecord,
 } from "@multi-agent/types";
 import { compileWorkflow, evaluateParallelJoinResult, NodeOutcomeError } from "../apps/server/src/compiler/workflowCompiler";
 import { scaffoldEvaluatorOptimizer, scaffoldAutonomousSwarm } from "../apps/server/src/api/studio/topologyScaffolds";
@@ -21,6 +22,25 @@ function linkAgents(definition: ReturnType<typeof createEmptyDefinition>) {
 }
 
 describe("workflowCompiler topology (014)", () => {
+  test("compilation applies the server's allowed tool categories", () => {
+    const tool = createToolRecord({ category: "mcp" });
+    const input = createNode("input", { x: 0, y: 0 });
+    const step = createNode("tool", { x: 100, y: 0 });
+    (step.config as { toolId: string }).toolId = tool.id;
+    const output = createNode("output", { x: 200, y: 0 });
+    const definition = {
+      ...createEmptyDefinition("Managed integration"),
+      nodes: [input, step, output],
+      edges: [createEdge({ source: input.id, target: step.id }), createEdge({ source: step.id, target: output.id })],
+    };
+    expect(() => compileWorkflow(definition, [], { tools: [tool] })).toThrow(/not executable/);
+    expect(() => compileWorkflow(definition, [], {
+      tools: [tool],
+      guardrails: { supportedToolCategories: ["mcp"], maxWorkflowSteps: 10, maxConcurrentBranches: 1,
+        maxNodeRetryAttempts: 1, maxNodeRetryBackoffMs: 1000 },
+    })).not.toThrow();
+  });
+
   test("evaluator-optimizer scaffold validates without EO error codes", () => {
     const definition = scaffoldEvaluatorOptimizer(createEmptyDefinition("EO Compile"));
     const issues = validateWorkflow(definition, []);

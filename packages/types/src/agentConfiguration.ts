@@ -100,13 +100,20 @@ export function validateAgent(agent: AgentRecord): string[] {
     }
   }
   if (!agent.metadata || typeof agent.metadata !== "object" || Array.isArray(agent.metadata) || Object.entries(agent.metadata).some(([key, value]) => !key.trim() || !["string", "number", "boolean"].includes(typeof value))) errors.push("Metadata values must be strings, numbers, or booleans.");
-  if ((backend.type === "api" || backend.type === "local") && backend.settings) {
+  if ((backend.type === "api" || backend.type === "local" || backend.type === "cli") && backend.settings) {
     const fields = modelSettingsSchema(backend);
     for (const [key, value] of Object.entries(backend.settings)) {
       if (key === "reasoningEffort") {
-        if (backend.type !== "api" || backend.provider.toLowerCase() !== "openai" || !["low", "medium", "high"].includes(String(value))) {
+        const supported =
+          (backend.type === "api" && backend.provider.toLowerCase() === "openai")
+          || (backend.type === "cli" && backend.provider.toLowerCase() === "codex");
+        if (!supported || !["low", "medium", "high"].includes(String(value))) {
           errors.push("Invalid or unsupported model setting: reasoningEffort.");
         }
+        continue;
+      }
+      if (backend.type === "cli") {
+        errors.push(`Invalid or unsupported model setting: ${key}.`);
         continue;
       }
       const schema = fields.find((field) => field.key === key);
