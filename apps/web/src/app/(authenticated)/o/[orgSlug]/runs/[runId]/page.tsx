@@ -241,6 +241,25 @@ function extractRunInputSummary(input: unknown): string | null {
   return null;
 }
 
+function LiveRunDuration({
+  startedAt,
+  completedAt,
+  active,
+}: {
+  startedAt?: string;
+  completedAt?: string;
+  active: boolean;
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active || completedAt) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active, completedAt]);
+  return <>{formatRunDuration(startedAt, completedAt, active ? nowMs : undefined)}</>;
+}
+
 export default function RunPage({ params }: { params: Promise<{ runId: string }> }) {
   const orgUrl = useOrgPath();
   const { runId } = use(params);
@@ -249,7 +268,9 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
   const events = useRunStore((state) => state.events);
   const approvals = useRunStore((state) => state.approvals);
   const status = useRunStore((state) => state.streamStatus);
+  const loadError = useRunStore((state) => state.error);
   const [definition, setDefinition] = useState<WorkflowDefinition | undefined>();
+  const [loadingRun, setLoadingRun] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [controlError, setControlError] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<"id" | "error" | null>(null);
@@ -258,20 +279,64 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
   const attach = useRunStore((state) => state.attach);
 
   useEffect(() => {
-    void load(runId);
-    const close = attach(runId);
-    void runService.getRunDefinition(runId)
-      .then((snapshot) => setDefinition(snapshot.workflow))
-      .catch(() => {
-        const stored = sessionStorage.getItem(`run-definition:${runId}`);
-        if (stored) setDefinition(JSON.parse(stored) as WorkflowDefinition);
+    let active = true;
+    let closeStream: (() => void) | undefined;
+    setLoadingRun(true);
+
+    void Promise.resolve(load(runId))
+      .then(() => {
+        if (!active) return;
+        const storeState = typeof useRunStore.getState === "function" ? useRunStore.getState() : undefined;
+        const loadedRun = storeState?.run;
+        const isTerminal = Boolean(
+          loadedRun &&
+            (loadedRun.status === "completed" ||
+              loadedRun.status === "failed" ||
+              loadedRun.status === "cancelled"),
+        );
+        // Never open an SSE stream for already-finished runs (avoids replaying thousands of events).
+        if (!isTerminal && !storeState?.error) {
+          const loadedEvents = storeState?.events ?? [];
+          const lastSequence =
+            loadedEvents.length > 0 ? loadedEvents[loadedEvents.length - 1]!.sequence : 0;
+          closeStream = attach(runId, { afterSequence: lastSequence });
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingRun(false);
       });
-    return close;
+
+    void runService.getRunDefinition(runId)
+      .then((snapshot) => {
+        if (active) setDefinition(snapshot.workflow);
+      })
+      .catch(() => {
+        if (!active) return;
+        try {
+          const stored = sessionStorage.getItem(`run-definition:${runId}`);
+          if (stored) setDefinition(JSON.parse(stored) as WorkflowDefinition);
+        } catch {
+          // Ignore corrupted cached snapshot
+        }
+      });
+
+    return () => {
+      active = false;
+      closeStream?.();
+    };
   }, [runId, load, attach]);
 
   const nodeStatus = useMemo(() => {
     const map = new Map<string, RunEvent["type"]>();
-    const ordered = [...events].sort((a, b) => a.sequence - b.sequence);
+    // Avoid copying/sorting if events are already monotonically ordered
+    let isSorted = true;
+    for (let i = 1; i < events.length; i++) {
+      if (events[i]!.sequence < events[i - 1]!.sequence) {
+        isSorted = false;
+        break;
+      }
+    }
+    const ordered = isSorted ? events : [...events].sort((a, b) => a.sequence - b.sequence);
     for (const event of ordered) {
       if (event.nodeId && NODE_LIFECYCLE_EVENTS.has(event.type)) {
         map.set(event.nodeId, event.type);
@@ -298,9 +363,9 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
     for (const node of nodes) {
       const t = nodeStatus.get(node.id);
       if (!t) continue;
-      if (t.endsWith("failed") || t === "run.failed" || t === "run.cancelled") failed++;
-      else if (t.endsWith("completed")) completed++;
-      else if (t.endsWith("started") || t.includes("requested")) running++;
+      if (isNodeFailedEvent(t)) failed++;
+      else if (isNodeCompletedEvent(t)) completed++;
+      else if (isNodeActiveEvent(t)) running++;
     }
     return {
       total: nodes.length,
@@ -310,6 +375,40 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
       executed: completed + failed + running,
     };
   }, [definition, nodeStatus]);
+
+  const runTelemetry = useMemo(() => aggregateRunTelemetry(run, events), [run, events]);
+
+  const errorBannerModel = useMemo(() => {
+    if (!run?.error) return null;
+    const explained = explainRunError(run.error, run.result?.error?.code);
+    const blockerCtx = extractLatestAgentBlockerContext(events);
+    const explainedNorm = normalizeForCompare(explained.explanation);
+    const distinctBlockers = blockerCtx
+      ? blockerCtx.blockers.filter(
+          (item) => normalizeForCompare(item) && normalizeForCompare(item) !== explainedNorm,
+        )
+      : [];
+    const mdNorm = normalizeForCompare(blockerCtx?.formattedMarkdown);
+    const showBlockerMarkdown =
+      Boolean(blockerCtx && mdNorm) &&
+      mdNorm !== explainedNorm &&
+      !distinctBlockers.some((b) => normalizeForCompare(b) === mdNorm);
+    const hasDistinctBlockerDetails = distinctBlockers.length > 0 || showBlockerMarkdown;
+    return {
+      explained,
+      blockerCtx,
+      distinctBlockers,
+      showBlockerMarkdown,
+      hasDistinctBlockerDetails,
+    };
+  }, [run?.error, run?.result?.error?.code, events]);
+
+  const formattedRunOutput = useMemo(() => {
+    if (run?.output === undefined || run.output === null) return null;
+    return formatAnyValueForReading(
+      hydrateTruncatedPayload(run.output, buildNodeOutcomeLookup(events)),
+    );
+  }, [run?.output, events]);
 
   const runActive = !!run && ACTIVE_RUN_STATUSES.includes(run.status);
   const currentStatus = run?.status ?? status;
@@ -391,7 +490,7 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
             )}
             {run?.startedAt && (
               <span className="font-mono text-zinc-300">
-                Duration: {formatRunDuration(run.startedAt, run.completedAt)}
+                Duration: <LiveRunDuration startedAt={run.startedAt} completedAt={run.completedAt} active={runActive} />
               </span>
             )}
           </div>
@@ -486,7 +585,7 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
           <div className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
             <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Duration</p>
             <p className="mt-1 font-mono text-sm font-semibold text-zinc-100">
-              {formatRunDuration(run.startedAt, run.completedAt)}
+              <LiveRunDuration startedAt={run.startedAt} completedAt={run.completedAt} active={runActive} />
             </p>
           </div>
           <div className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
@@ -498,6 +597,74 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
         </div>
       )}
 
+      {/* AI Telemetry Strip (Tokens, Cost, Tool Calls, Memory) */}
+      {run &&
+        (runTelemetry.totalTokens > 0 ||
+          runTelemetry.costUsd !== null ||
+          runTelemetry.toolCallsCount > 0 ||
+          runTelemetry.memoryOpsCount > 0 ||
+          runTelemetry.episodicStatus ||
+          runTelemetry.proceduralStatus) && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-900/30 px-4 py-2.5 text-xs">
+            {runTelemetry.totalTokens > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/25 bg-indigo-950/30 px-2.5 py-1 font-mono text-indigo-200">
+                <Cpu className="h-3.5 w-3.5 text-indigo-400" aria-hidden="true" />
+                {runTelemetry.totalTokens.toLocaleString()} tokens
+                {runTelemetry.promptTokens > 0 || runTelemetry.completionTokens > 0
+                  ? ` (${runTelemetry.promptTokens.toLocaleString()}→${runTelemetry.completionTokens.toLocaleString()})`
+                  : ""}
+              </span>
+            )}
+            {runTelemetry.costUsd !== null && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-950/30 px-2.5 py-1 font-mono text-emerald-200">
+                <Coins className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                ${runTelemetry.costUsd.toFixed(4)}
+                {runTelemetry.costEstimated ? " est." : ""}
+              </span>
+            )}
+            {runTelemetry.toolCallsCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/25 bg-amber-950/30 px-2.5 py-1 font-mono text-amber-200">
+                <Wrench className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                {runTelemetry.toolCallsCount} tool call{runTelemetry.toolCallsCount === 1 ? "" : "s"}
+                {runTelemetry.failedToolCallsCount > 0
+                  ? ` (${runTelemetry.failedToolCallsCount} failed)`
+                  : ""}
+              </span>
+            )}
+            {(runTelemetry.memoryOpsCount > 0 ||
+              runTelemetry.episodicStatus ||
+              runTelemetry.proceduralStatus) && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-purple-500/25 bg-purple-950/30 px-2.5 py-1 text-purple-200">
+                <Brain className="h-3.5 w-3.5 text-purple-400" aria-hidden="true" />
+                Memory
+                {runTelemetry.memoryOpsCount > 0 ? `: ${runTelemetry.memoryOpsCount} ops` : ""}
+                {runTelemetry.episodicStatus ? ` · episodic ${runTelemetry.episodicStatus}` : ""}
+                {runTelemetry.proceduralStatus ? ` · procedural ${runTelemetry.proceduralStatus}` : ""}
+              </span>
+            )}
+          </div>
+        )}
+
+      {!run && loadingRun && !loadError && (
+        <div role="status" className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-6 text-sm text-zinc-400">
+          <Loader2 className="h-4 w-4 animate-spin text-indigo-400" aria-hidden="true" />
+          <span>Loading run {runId}…</span>
+        </div>
+      )}
+
+      {!run && loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-800/50 bg-red-950/20 px-4 py-4 text-sm text-red-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+            <span>{loadError}</span>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void load(runId)} className="gap-1.5">
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </Button>
+        </div>
+      )}
+
       {controlError && (
         <p role="alert" className="rounded-lg border border-red-800/50 bg-red-950/20 px-4 py-2.5 text-sm text-red-300">
           {controlError}
@@ -505,19 +672,14 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
       )}
 
       {/* Deduplicated Run Error Banner */}
-      {run?.error && (() => {
-        const explained = explainRunError(run.error, run.result?.error?.code);
-        const blockerCtx = extractLatestAgentBlockerContext(events);
-        const explainedNorm = normalizeForCompare(explained.explanation);
-        const distinctBlockers = blockerCtx
-          ? blockerCtx.blockers.filter((item) => normalizeForCompare(item) && normalizeForCompare(item) !== explainedNorm)
-          : [];
-        const mdNorm = normalizeForCompare(blockerCtx?.formattedMarkdown);
-        const showBlockerMarkdown =
-          Boolean(blockerCtx && mdNorm) &&
-          mdNorm !== explainedNorm &&
-          !distinctBlockers.some((b) => normalizeForCompare(b) === mdNorm);
-        const hasDistinctBlockerDetails = distinctBlockers.length > 0 || showBlockerMarkdown;
+      {run?.error && errorBannerModel && (() => {
+        const {
+          explained,
+          blockerCtx,
+          distinctBlockers,
+          showBlockerMarkdown,
+          hasDistinctBlockerDetails,
+        } = errorBannerModel;
 
         return (
           <section
@@ -609,14 +771,12 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
         />
       )}
 
-      {run?.output !== undefined && run.output !== null && (
+      {formattedRunOutput !== null && (
         <section className="rounded-xl border border-emerald-800/60 bg-emerald-950/20 p-4" aria-label="Final run output">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">
             Final Run Result / Agent Output
           </h2>
-          <ReadableContent
-            text={formatAnyValueForReading(hydrateTruncatedPayload(run.output, buildNodeOutcomeLookup(events)))}
-          />
+          <ReadableContent text={formattedRunOutput} />
         </section>
       )}
 

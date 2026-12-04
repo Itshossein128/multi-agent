@@ -117,6 +117,57 @@ function findActiveStep(events: RunEvent[], run: Run | null): ActiveStepInfo | n
   };
 }
 
+function LiveElapsedBadge({ startedAt }: { startedAt: string }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  const startMs = Date.parse(startedAt);
+  if (!Number.isFinite(startMs)) return null;
+  const elapsedMs = Math.max(0, nowMs - startMs);
+  return (
+    <span className="inline-flex items-center gap-1 rounded border border-indigo-500/30 bg-indigo-950/40 px-2 py-0.5 font-mono text-indigo-200">
+      <Activity className="h-3 w-3" />
+      {formatElapsed(elapsedMs)}
+    </span>
+  );
+}
+
+function LazyNodeThinkingCard({
+  nodeId,
+  label,
+  view,
+  defaultOpen,
+}: {
+  nodeId: string;
+  label: string;
+  view: ReturnType<typeof buildNodeExecutionView>;
+  defaultOpen: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/40 p-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full cursor-pointer items-center gap-2 text-left text-xs font-medium text-zinc-200 hover:text-zinc-100"
+      >
+        <span>{label}</span>
+        <span className="font-mono text-[10px] text-zinc-500">{nodeId}</span>
+        <span className="ml-auto text-[10px] text-zinc-500">{open ? "Hide" : "Show"}</span>
+      </button>
+      {open && (
+        <div className="mt-2 border-t border-zinc-800/60 pt-2">
+          <ThinkingTranscript attempts={view.thinkingAttempts} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Shows live progress for the currently executing step while a run is active,
  * and displays agent thinking transcripts ONLY for steps that actually shared thinking.
@@ -131,14 +182,21 @@ export function RunThinkingSection({
   definition?: WorkflowDefinition;
 }) {
   const activeStep = useMemo(() => findActiveStep(events, run), [events, run]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  useEffect(() => {
-    if (!activeStep) return;
-    setNowMs(Date.now());
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [activeStep]);
+  // Pre-group events by nodeId once in O(N) to avoid O(nodes * N) repeated scans.
+  const eventsByNode = useMemo(() => {
+    const map = new Map<string, RunEvent[]>();
+    for (const event of events) {
+      if (!event.nodeId) continue;
+      let list = map.get(event.nodeId);
+      if (!list) {
+        list = [];
+        map.set(event.nodeId, list);
+      }
+      list.push(event);
+    }
+    return map;
+  }, [events]);
 
   const sharedThinkingNodes = useMemo(() => {
     const seen = new Set<string>();
@@ -146,19 +204,32 @@ export function RunThinkingSection({
     for (const event of events) {
       const nodeId = event.nodeId;
       if (!nodeId || seen.has(nodeId)) continue;
-      if (event.type !== "agent.started" && event.payload.channel !== "thinking" && typeof event.payload.thoughts !== "string") continue;
+      if (
+        event.type !== "agent.started" &&
+        event.payload.channel !== "thinking" &&
+        typeof event.payload.thoughts !== "string"
+      ) {
+        continue;
+      }
       seen.add(nodeId);
-      const view = buildNodeExecutionView(nodeId, { events, run });
+      const nodeEvents = eventsByNode.get(nodeId) ?? [];
+      const view = buildNodeExecutionView(nodeId, { events: nodeEvents, run });
       if (view.thinkingAttempts.some((attempt) => attempt.availability === "shared")) {
         results.push({ nodeId, view });
       }
     }
     return results;
-  }, [events, run]);
+  }, [events, eventsByNode, run]);
 
   const activeView = useMemo(
-    () => (activeStep ? buildNodeExecutionView(activeStep.nodeId, { events, run }) : null),
-    [activeStep, events, run],
+    () =>
+      activeStep
+        ? buildNodeExecutionView(activeStep.nodeId, {
+            events: eventsByNode.get(activeStep.nodeId) ?? [],
+            run,
+          })
+        : null,
+    [activeStep, eventsByNode, run],
   );
 
   const completedStepsCount = useMemo(() => {
@@ -176,7 +247,6 @@ export function RunThinkingSection({
   if (!activeStep && otherSharedNodes.length === 0) return null;
 
   const activeHasSharedThinking = activeView?.thinkingAttempts.some((a) => a.availability === "shared") ?? false;
-  const elapsedMs = activeStep?.startedAt ? Math.max(0, nowMs - new Date(activeStep.startedAt).getTime()) : undefined;
   const latestTool = activeView && activeView.toolCalls.length > 0
     ? activeView.toolCalls[activeView.toolCalls.length - 1]
     : undefined;
@@ -214,12 +284,7 @@ export function RunThinkingSection({
                 Attempt {activeStep.attempt}
                 {activeStep.sessionTurn ? ` · Turn ${activeStep.sessionTurn}` : ""}
               </span>
-              {elapsedMs !== undefined && Number.isFinite(elapsedMs) && (
-                <span className="inline-flex items-center gap-1 rounded border border-indigo-500/30 bg-indigo-950/40 px-2 py-0.5 font-mono text-indigo-200">
-                  <Activity className="h-3 w-3" />
-                  {formatElapsed(elapsedMs)}
-                </span>
-              )}
+              {activeStep.startedAt && <LiveElapsedBadge startedAt={activeStep.startedAt} />}
               {completedStepsCount > 0 && (
                 <span className="inline-flex items-center gap-1 text-emerald-300/90">
                   <CheckCircle2 className="h-3 w-3" />
@@ -266,19 +331,13 @@ export function RunThinkingSection({
           </div>
           <div className="space-y-3">
             {otherSharedNodes.map(({ nodeId, view }, index) => (
-              <details
+              <LazyNodeThinkingCard
                 key={nodeId}
-                open={index === otherSharedNodes.length - 1}
-                className="rounded-lg border border-zinc-800/80 bg-zinc-950/40 p-3"
-              >
-                <summary className="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-200">
-                  <span>{humanizeNodeId(nodeId, definition)}</span>
-                  <span className="font-mono text-[10px] text-zinc-500">{nodeId}</span>
-                </summary>
-                <div className="mt-2 border-t border-zinc-800/60 pt-2">
-                  <ThinkingTranscript attempts={view.thinkingAttempts} />
-                </div>
-              </details>
+                nodeId={nodeId}
+                label={humanizeNodeId(nodeId, definition)}
+                view={view}
+                defaultOpen={index === otherSharedNodes.length - 1}
+              />
             ))}
           </div>
         </section>

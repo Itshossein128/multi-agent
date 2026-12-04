@@ -19,7 +19,12 @@ export function streamRunEvents(context: Context, store: RunStoreContract, runId
         }
         if (store.events(runId, sequence).length) continue;
         const status = store.get(runId)?.run.status;
-        if (!status || status === "completed" || status === "failed" || status === "cancelled" || stream.aborted) break;
+        if (!status || status === "completed" || status === "failed" || status === "cancelled" || stream.aborted) {
+          if (!stream.aborted && status) {
+            await stream.writeSSE({ event: "run-end", data: JSON.stringify({ status }) });
+          }
+          break;
+        }
         // Subscribe before the first read, but also guard the check-to-wait
         // window: an event can arrive after the empty read and before the
         // promise installs its resolver.

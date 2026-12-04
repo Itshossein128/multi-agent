@@ -159,14 +159,81 @@ function isStructuredTraceEvent(event: RunEvent): boolean {
   );
 }
 
+const MAX_PREVIEW_JSON_CHARS = 4_000;
+const MAX_THINKING_ITEMS_PER_SPAN = 20;
+const EVENT_LOG_PAGE_SIZE = 150;
+
 function formatPreviewJson(value: unknown): string {
   if (value === undefined || value === null) return "";
-  if (typeof value === "string") return decodeEscapedNewlines(value);
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
+  let text: string;
+  if (typeof value === "string") {
+    text = decodeEscapedNewlines(value);
+  } else {
+    try {
+      text = JSON.stringify(value, null, 2);
+    } catch {
+      text = String(value);
+    }
   }
+  return text.length > MAX_PREVIEW_JSON_CHARS
+    ? `${text.slice(0, MAX_PREVIEW_JSON_CHARS)}\n… (${(text.length - MAX_PREVIEW_JSON_CHARS).toLocaleString()} chars truncated)`
+    : text;
+}
+
+function LazyToolIoPreview({
+  inputPreview,
+  outputPreview,
+  errorText,
+}: {
+  inputPreview?: unknown;
+  outputPreview?: unknown;
+  errorText?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200"
+      >
+        <ChevronRight
+          className={`h-3 w-3 transition-transform ${open ? "rotate-90" : ""}`}
+          aria-hidden="true"
+        />
+        <span>Input / Output</span>
+      </button>
+      {open && (
+        <div className="mt-1.5 space-y-1.5 border-t border-zinc-800/70 pt-1.5">
+          {inputPreview !== undefined && (
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">Input</p>
+              <pre className="mt-0.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-950/90 p-2 font-mono text-[11px] text-zinc-300">
+                {formatPreviewJson(inputPreview)}
+              </pre>
+            </div>
+          )}
+          {outputPreview !== undefined && (
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">Output</p>
+              <pre className="mt-0.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-950/90 p-2 font-mono text-[11px] text-emerald-200/90">
+                {formatPreviewJson(outputPreview)}
+              </pre>
+            </div>
+          )}
+          {errorText && (
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-red-400">Error</p>
+              <pre className="mt-0.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-red-950/40 p-2 font-mono text-[11px] text-red-200">
+                {errorText}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function buildTraceSpans(orderedEvents: RunEvent[]): TraceSpan[] {
@@ -289,7 +356,13 @@ function buildTraceSpans(orderedEvents: RunEvent[]): TraceSpan[] {
         typeof payload.durationMs === "number" && Number.isFinite(payload.durationMs)
           ? payload.durationMs
           : undefined;
-      const pending = [...span.llmCalls].reverse().find((item) => item.status === "running");
+      let pending: TraceLlmItem | undefined;
+      for (let i = span.llmCalls.length - 1; i >= 0; i--) {
+        if (span.llmCalls[i]!.status === "running") {
+          pending = span.llmCalls[i];
+          break;
+        }
+      }
       if (pending) {
         if (model) pending.model = model;
         if (provider) pending.provider = provider;
@@ -352,14 +425,18 @@ function buildTraceSpans(orderedEvents: RunEvent[]): TraceSpan[] {
         typeof payload.durationMs === "number" && Number.isFinite(payload.durationMs)
           ? payload.durationMs
           : undefined;
-      const pending = [...span.toolCalls]
-        .reverse()
-        .find(
-          (item) =>
-            item.status === "running" &&
-            ((toolCallId && item.toolCallId === toolCallId) ||
-              (!toolCallId && (item.name === name || item.event.toolId === event.toolId))),
-        );
+      let pending: TraceToolItem | undefined;
+      for (let i = span.toolCalls.length - 1; i >= 0; i--) {
+        const item = span.toolCalls[i]!;
+        if (
+          item.status === "running" &&
+          ((toolCallId && item.toolCallId === toolCallId) ||
+            (!toolCallId && (item.name === name || item.event.toolId === event.toolId)))
+        ) {
+          pending = item;
+          break;
+        }
+      }
       if (pending) {
         pending.status = event.type === "tool.failed" ? "failed" : "completed";
         pending.durationMs =
@@ -406,12 +483,24 @@ function buildTraceSpans(orderedEvents: RunEvent[]): TraceSpan[] {
             : "";
     if (thoughtText) {
       const compact = thoughtText.replace(/\s+/g, " ");
-      span.thinkingItems.push({
-        id: event.id,
-        summary: compact.length > 140 ? `${compact.slice(0, 140)}…` : compact,
-        fullText: thoughtText,
-        event,
-      });
+      const isStreamChunk = payload.channel === "thinking" && payload.final !== true;
+      const lastThought = span.thinkingItems[span.thinkingItems.length - 1];
+      // Coalesce consecutive streaming thinking chunks into one bounded summary so
+      // long CLI/ReAct reasoning streams never spawn thousands of DOM nodes.
+      if (isStreamChunk && lastThought && lastThought.event.payload?.channel === "thinking" && lastThought.event.payload?.final !== true) {
+        const merged = `${lastThought.fullText} ${compact}`.trim();
+        const boundedFull = merged.length > 600 ? `…${merged.slice(-600)}` : merged;
+        lastThought.fullText = boundedFull;
+        lastThought.summary = boundedFull.length > 140 ? `${boundedFull.slice(0, 140)}…` : boundedFull;
+        lastThought.event = event;
+      } else if (span.thinkingItems.length < MAX_THINKING_ITEMS_PER_SPAN) {
+        span.thinkingItems.push({
+          id: event.id,
+          summary: compact.length > 140 ? `${compact.slice(0, 140)}…` : compact,
+          fullText: thoughtText.length > 600 ? `${thoughtText.slice(0, 600)}…` : thoughtText,
+          event,
+        });
+      }
     }
 
     // Human approvals
@@ -553,10 +642,30 @@ export function ExecutionTimeline({
   const [scope, setScope] = useState<TimelineScope>("important");
   const [userViewMode, setUserViewMode] = useState<TimelineViewMode | null>(null);
   const [collapsedSpans, setCollapsedSpans] = useState<Record<string, boolean>>({});
+  const [logPageLimit, setLogPageLimit] = useState(EVENT_LOG_PAGE_SIZE);
   const listRef = useRef<HTMLOListElement>(null);
   const followTail = useRef(true);
 
-  const ordered = useMemo(() => [...events].sort((a, b) => a.sequence - b.sequence), [events]);
+  const ordered = useMemo(() => {
+    // Avoid cloning/sorting if already monotonically ordered (common case from useRunStore)
+    let isSorted = true;
+    for (let i = 1; i < events.length; i++) {
+      if (events[i]!.sequence < events[i - 1]!.sequence) {
+        isSorted = false;
+        break;
+      }
+    }
+    return isSorted ? events : [...events].sort((a, b) => a.sequence - b.sequence);
+  }, [events]);
+
+  const indexById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < ordered.length; i++) {
+      map.set(ordered[i]!.id, i);
+    }
+    return map;
+  }, [ordered]);
+
   const scopedOrdered = useMemo(
     () => (nodeFilter ? ordered.filter((event) => event.nodeId === nodeFilter) : ordered),
     [ordered, nodeFilter],
@@ -572,11 +681,17 @@ export function ExecutionTimeline({
     return important.length > 0 ? important : scopedOrdered;
   }, [scopedOrdered, scope]);
 
+  const displayedLogEvents = useMemo(
+    () => (visible.length > logPageLimit ? visible.slice(-logPageLimit) : visible),
+    [visible, logPageLimit],
+  );
+  const hiddenLogCount = Math.max(0, visible.length - displayedLogEvents.length);
+
   const effectiveSelectedId =
-    ordered.some((event) => event.id === selectedId)
+    selectedId && indexById.has(selectedId)
       ? selectedId
       : visible.at(-1)?.id ?? scopedOrdered.at(-1)?.id ?? null;
-  const selected = ordered.find((event) => event.id === effectiveSelectedId);
+  const selected = effectiveSelectedId ? ordered[indexById.get(effectiveSelectedId) ?? -1] : undefined;
   const nodeOutcomeLookup = useMemo(() => buildNodeOutcomeLookup(ordered), [ordered]);
   const normalized = useMemo(
     () => (selected ? normalizePayload(hydrateTruncatedPayload(selected.payload, nodeOutcomeLookup)) : null),
@@ -629,8 +744,8 @@ export function ExecutionTimeline({
     };
   }, [blockerContext, explainedError]);
 
-  const toggleSpan = (spanId: string) => {
-    setCollapsedSpans((prev) => ({ ...prev, [spanId]: !prev[spanId] }));
+  const toggleSpan = (spanId: string, currentlyCollapsed: boolean) => {
+    setCollapsedSpans((prev) => ({ ...prev, [spanId]: !currentlyCollapsed }));
   };
 
   return (
@@ -730,8 +845,13 @@ export function ExecutionTimeline({
               to inspect raw events.
             </div>
           ) : (
-            traceSpans.map((span) => {
-              const isCollapsed = Boolean(collapsedSpans[span.id]);
+            traceSpans.map((span, spanIndex) => {
+              const defaultCollapsed =
+                traceSpans.length > 3 &&
+                spanIndex < traceSpans.length - 1 &&
+                span.status === "completed";
+              const isCollapsed =
+                collapsedSpans[span.id] !== undefined ? collapsedSpans[span.id]! : defaultCollapsed;
               const hasChildren =
                 span.llmCalls.length > 0 ||
                 span.toolCalls.length > 0 ||
@@ -757,7 +877,7 @@ export function ExecutionTimeline({
                             type="button"
                             aria-expanded={!isCollapsed}
                             aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${span.label}`}
-                            onClick={() => toggleSpan(span.id)}
+                            onClick={() => toggleSpan(span.id, isCollapsed)}
                             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
                           >
                             {isCollapsed ? (
@@ -894,47 +1014,11 @@ export function ExecutionTimeline({
                             </div>
 
                             {hasIo && (
-                              <details className="mt-1.5 group">
-                                <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200">
-                                  <ChevronRight
-                                    className="h-3 w-3 transition-transform group-open:rotate-90"
-                                    aria-hidden="true"
-                                  />
-                                  <span>Input / Output</span>
-                                </summary>
-                                <div className="mt-1.5 space-y-1.5 border-t border-zinc-800/70 pt-1.5">
-                                  {tool.inputPreview !== undefined && (
-                                    <div>
-                                      <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                                        Input
-                                      </p>
-                                      <pre className="mt-0.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-950/90 p-2 font-mono text-[11px] text-zinc-300">
-                                        {formatPreviewJson(tool.inputPreview)}
-                                      </pre>
-                                    </div>
-                                  )}
-                                  {tool.outputPreview !== undefined && (
-                                    <div>
-                                      <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                                        Output
-                                      </p>
-                                      <pre className="mt-0.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-950/90 p-2 font-mono text-[11px] text-emerald-200/90">
-                                        {formatPreviewJson(tool.outputPreview)}
-                                      </pre>
-                                    </div>
-                                  )}
-                                  {tool.errorText && (
-                                    <div>
-                                      <p className="text-[10px] uppercase tracking-wider text-red-400">
-                                        Error
-                                      </p>
-                                      <pre className="mt-0.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-red-950/40 p-2 font-mono text-[11px] text-red-200">
-                                        {tool.errorText}
-                                      </pre>
-                                    </div>
-                                  )}
-                                </div>
-                              </details>
+                              <LazyToolIoPreview
+                                inputPreview={tool.inputPreview}
+                                outputPreview={tool.outputPreview}
+                                errorText={tool.errorText}
+                              />
                             )}
                           </div>
                         );
@@ -991,9 +1075,20 @@ export function ExecutionTimeline({
           aria-label="Execution timeline"
           data-testid="event-log-view"
         >
-          {visible.map((event) => {
+          {hiddenLogCount > 0 && (
+            <li className="text-center">
+              <button
+                type="button"
+                onClick={() => setLogPageLimit((prev) => prev + EVENT_LOG_PAGE_SIZE)}
+                className="rounded-md border border-zinc-800 bg-zinc-900/70 px-3 py-1 text-[11px] font-medium text-indigo-300 transition-colors hover:border-indigo-500/40 hover:bg-zinc-800 cursor-pointer"
+              >
+                Show older events ({hiddenLogCount.toLocaleString()} hidden)
+              </button>
+            </li>
+          )}
+          {displayedLogEvents.map((event) => {
             const preview = summarizeEventPreview(event);
-            const fullIndex = ordered.findIndex((candidate) => candidate.id === event.id);
+            const fullIndex = indexById.get(event.id) ?? -1;
             const dur = durationFor(event, ordered, fullIndex);
             return (
               <li key={event.id} className="min-w-0">
