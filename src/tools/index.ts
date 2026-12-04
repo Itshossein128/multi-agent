@@ -18,7 +18,17 @@ export { HttpToolExecutor } from "./httpToolExecutor";
 export { FunctionToolExecutor } from "./functionToolExecutor";
 export { DatabaseToolExecutor } from "./databaseToolExecutor";
 export { SearchToolExecutor } from "./searchToolExecutor";
-export { McpToolExecutor } from "./mcpToolExecutor";
+export {
+  McpToolExecutor,
+  McpConfigurationError,
+  McpUpstreamError,
+  listConfiguredMcpServerAliases,
+  discoverMcpServerTools,
+  mcpCredentialEnvironmentName,
+  type McpFetch,
+  type DiscoverMcpServerToolsOptions,
+  type DiscoveredMcpTool,
+} from "./mcpToolExecutor";
 export {
   StudioTaskToolExecutor,
   StudioTaskToolError,

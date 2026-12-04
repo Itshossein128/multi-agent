@@ -6,7 +6,7 @@ import type { PrincipalResolver } from "../auth/authorization";
 import { requireOrganizationContext, requirePrincipal, respondWithApiError, type PrincipalVariables } from "./shared/http";
 import { WorkflowService } from "./studio/workflowService";
 import { AgentService } from "./studio/agentService";
-import { StudioToolService } from "./studio/toolService";
+import { StudioToolService, type StudioToolServiceOptions } from "./studio/toolService";
 import { TaskService } from "./studio/taskService";
 import { WorkspaceService } from "./studio/workspaceService";
 import { ProjectService, WorkspaceEntityService } from "./studio/projectService";
@@ -41,11 +41,12 @@ export function createStudioRouter(
   budgetStore: BudgetStore = new InMemoryBudgetStore(),
   organizationUnitOfWork?: OrganizationUnitOfWork,
   purgeWorker?: OrganizationPurgeWorker,
+  toolServiceOptions?: StudioToolServiceOptions,
 ) {
   const app = new Hono<{ Variables: PrincipalVariables }>();
   const workflows = new WorkflowService(store);
   const agents = new AgentService(store);
-  const tools = new StudioToolService(store);
+  const tools = new StudioToolService(store, toolServiceOptions);
   const tasks = new TaskService(store, executor);
   const workspace = new WorkspaceService(store);
   const projects = new ProjectService(store);

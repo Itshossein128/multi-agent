@@ -18,23 +18,34 @@ async function fetchDashboardData(timeFilter: TimeFilter): Promise<StudioDashboa
   return res.json();
 }
 
-export function useDashboardQuery() {
+export interface UseDashboardQueryOptions {
+  enabled?: boolean;
+}
+
+export function useDashboardQuery(options: UseDashboardQueryOptions = {}) {
+  const enabled = options.enabled ?? true;
   const queryClient = useQueryClient();
   const orgId = useOptionalOrg()?.org.id ?? "none";
-  const { timeFilter, syncWithBackend } = useStudioStore();
+  const { timeFilter, syncWithBackend, setIsLive } = useStudioStore();
 
   const query = useQuery({
     queryKey: ["org", orgId, "dashboard", timeFilter],
     queryFn: () => fetchDashboardData(timeFilter),
-    refetchInterval: 3000,
+    refetchInterval: enabled ? 3000 : false,
+    enabled,
   });
 
   // Keep Zustand store in sync with live backend react-query state
   useEffect(() => {
+    if (!enabled) return;
+    if (query.isError) {
+      setIsLive(false);
+      return;
+    }
     if (query.data) {
       syncWithBackend(query.data);
     }
-  }, [query.data, syncWithBackend]);
+  }, [enabled, query.data, query.dataUpdatedAt, query.isError, syncWithBackend, setIsLive]);
 
   const retryMutation = useMutation({
     mutationFn: async (taskId: string) => {

@@ -24,6 +24,7 @@ interface StudioState {
 
   // Actions
   syncWithBackend: (data: StudioDashboardData) => void;
+  setIsLive: (isLive: boolean) => void;
   setAgents: (agents: AgentInstance[]) => void;
   setQueue: (queue: QueuedTask[]) => void;
 }
@@ -58,6 +59,7 @@ export const useStudioStore = create<StudioState>((set) => ({
       isLive: true,
     }),
 
+  setIsLive: (isLive) => set({ isLive }),
   setAgents: (agents) => set({ agents }),
   setQueue: (queue) => set({ queue }),
 }));

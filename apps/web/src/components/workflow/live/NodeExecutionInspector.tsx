@@ -64,6 +64,38 @@ export function NodeExecutionInspector({ nodeId, node, onClose }: { nodeId: stri
         {subgraphFrame && (<><dt>Subgraph</dt><dd>{subgraphFrame.workflowId || "nested"} · depth {subgraphFrame.depth} · {subgraphFrame.status}</dd></>)}
         {topologyHints?.swarmTerminationReason && (<><dt>Swarm</dt><dd>{topologyHints.swarmTerminationReason}</dd></>)}
       </dl></section>
+      {(view.llmUsage || (view.toolCallCount ?? view.toolCalls.length) > 0) && (
+        <section aria-label="LLM and tool summary" data-testid="inspector-llm-summary" className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+          <h3 className="mb-2 text-sm font-semibold text-zinc-200">LLM &amp; Tool Summary</h3>
+          <dl className="grid grid-cols-2 gap-2 text-xs text-zinc-300">
+            {view.llmUsage?.model && (
+              <>
+                <dt className="text-zinc-400">Model</dt>
+                <dd className="truncate font-mono text-zinc-200" title={view.llmUsage.model}>{view.llmUsage.model}</dd>
+              </>
+            )}
+            {view.llmUsage?.totalTokens !== undefined && (
+              <>
+                <dt className="text-zinc-400">Tokens</dt>
+                <dd className="font-mono text-zinc-200">
+                  {view.llmUsage.totalTokens.toLocaleString()}
+                  {view.llmUsage.promptTokens !== undefined && view.llmUsage.completionTokens !== undefined
+                    ? ` (${view.llmUsage.promptTokens.toLocaleString()} in / ${view.llmUsage.completionTokens.toLocaleString()} out)`
+                    : ""}
+                </dd>
+              </>
+            )}
+            {view.llmUsage?.durationMs !== undefined && (
+              <>
+                <dt className="text-zinc-400">LLM duration</dt>
+                <dd className="font-mono text-zinc-200">{view.llmUsage.durationMs} ms</dd>
+              </>
+            )}
+            <dt className="text-zinc-400">Tool calls</dt>
+            <dd className="font-mono text-zinc-200">{view.toolCallCount ?? view.toolCalls.length}</dd>
+          </dl>
+        </section>
+      )}
       {showThinking(node?.type, events) && <section aria-label="Thinking"><h3 className="mb-2 text-sm font-semibold text-zinc-200">Thinking</h3>
         <ThinkingTranscript attempts={view.thinkingAttempts.length > 0 ? view.thinkingAttempts : [{ attempt: 1, outcome: view.liveStatus === "failed" ? "failed" : view.liveStatus === "completed" ? "completed" : "in_progress", availability: view.liveStatus === "running" ? "pending" : "unavailable", text: "", segments: [], recordIncomplete: false }]} />
       </section>}

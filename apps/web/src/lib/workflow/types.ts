@@ -60,6 +60,15 @@ export {
   migrateWorkflowToolNodes,
   TOOL_CATEGORIES,
   TOOL_IMPACTS,
+  getMcpServerAlias,
+  getMcpToolName,
+  type McpServerRegisteredToolSummary,
+  type McpServerSummary,
+  type McpDiscoveredTool,
+  type McpDiscoverResponse,
+  type McpImportToolSpec,
+  type McpImportToolsRequest,
+  type McpImportToolsResponse,
 } from "@multi-agent/types";
 
 // Versioned node contracts and the deterministic result envelope.

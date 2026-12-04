@@ -180,6 +180,7 @@ export function EdgeProperties({ edge }: { edge: WorkflowEdge }) {
         ? [
             { key: "approved", label: "Approved" },
             { key: "rejected", label: "Rejected" },
+            { key: "needs_clarification", label: "Needs Clarification" },
           ]
         : [];
 

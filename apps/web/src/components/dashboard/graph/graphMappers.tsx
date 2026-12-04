@@ -23,7 +23,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import type { AgentRecord, WorkflowDefinition, WorkflowNodeType } from "@multi-agent/types";
+import type { AgentRecord, ToolRecord, WorkflowDefinition, WorkflowNodeType } from "@multi-agent/types";
 import { NODE_TYPE_META, agentBackendLabel } from "@/lib/workflow/types";
 
 export const NODE_ICONS: Record<WorkflowNodeType, React.ReactNode> = {
@@ -147,22 +147,65 @@ export function sampleGraph(): { nodes: Node[]; edges: Edge[] } {
   };
 }
 
-/** Convert a workflow definition plus agent registry into a React Flow graph. */
+export interface WorkflowGraphOptions {
+  /** Optional tool registry used to resolve tool node labels from toolId to human-readable names. */
+  tools?: ToolRecord[];
+  /**
+   * Static preview mode (used by the dashboard preview): disables animations on
+   * non-running workflows and applies semantic colors instead of index-cycled colors.
+   */
+  staticPreview?: boolean;
+}
+
+/** Semantic edge colors for static workflow previews. */
+export function semanticEdgeColor(edge: WorkflowDefinition["edges"][number]): string {
+  if (edge.kind !== "conditional") {
+    return "#6366f1";
+  }
+  const key = (edge.branchKey ?? "").trim().toLowerCase();
+  if (/^(approve|approved|pass|passed|success|true|yes|accept|accepted|ready)/.test(key)) {
+    return "#10b981";
+  }
+  if (/^(reject|rejected|fail|failed|error|false|no|deny|denied|abort|cancel)/.test(key)) {
+    return "#f43f5e";
+  }
+  if (/^(retry|warn|warning|wait|pending|escalat|fallback|default|timeout)/.test(key)) {
+    return "#f59e0b";
+  }
+  return "#a855f7";
+}
+
+/** Convert a workflow definition plus agent (and optional tool) registry into a React Flow graph. */
 export function workflowToGraph(
   workflow: WorkflowDefinition,
-  agents: AgentRecord[]
+  agents: AgentRecord[],
+  options?: WorkflowGraphOptions | ToolRecord[],
 ): { nodes: Node[]; edges: Edge[] } {
+  const resolvedOptions: WorkflowGraphOptions = Array.isArray(options)
+    ? { tools: options }
+    : (options ?? {});
+  const tools = resolvedOptions.tools ?? [];
+  const staticPreview = resolvedOptions.staticPreview ?? false;
+
   const nodes: Node[] = workflow.nodes.map((node) => {
     const meta = NODE_TYPE_META[node.type];
     const agent =
       node.type === "agent"
         ? agents.find((item) => item.id === (node.config as { agentId?: string | null }).agentId)
         : undefined;
+    const toolId =
+      node.type === "tool"
+        ? (node.config as { toolId?: string | null }).toolId
+        : undefined;
+    const tool =
+      node.type === "tool" && toolId
+        ? tools.find((item) => item.id === toolId)
+        : undefined;
     const label =
       node.type === "agent"
         ? agent?.name || meta.label
         : node.type === "tool"
-          ? (node.config as { toolId?: string | null }).toolId || meta.label
+          ? tool?.name || toolId || meta.label
           : meta.label;
     const role =
       node.type === "agent" && agent ? agentBackendLabel(agent.backend) : meta.description;
@@ -184,12 +227,14 @@ export function workflowToGraph(
     id: edge.id,
     source: edge.source,
     target: edge.target,
-    animated: edge.kind === "conditional",
+    animated: staticPreview ? false : edge.kind === "conditional",
     label: edge.branchKey || undefined,
     labelStyle: edge.branchKey ? { fill: "#a1a1aa", fontSize: 10 } : undefined,
     labelBgStyle: edge.branchKey ? { fill: "#18181b" } : undefined,
     style: {
-      stroke: EDGE_COLORS[index % EDGE_COLORS.length],
+      stroke: staticPreview
+        ? semanticEdgeColor(edge)
+        : EDGE_COLORS[index % EDGE_COLORS.length],
       strokeWidth: edge.kind === "conditional" ? 1.5 : 2,
     },
   }));

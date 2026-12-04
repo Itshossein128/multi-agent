@@ -5,7 +5,7 @@ const run = (status: Run["status"]): Run => ({ id: "r", workflowId: "w", status,
 const event = (type: RunEvent["type"], sequence: number, payload = {}): RunEvent => ({ id: String(sequence), runId: "r", type, sequence, timestamp: "2026-11-04T00:00:03Z", payload });
 test.each(["queued", "running", "waiting_for_human", "completed", "failed", "cancelled"] as const)("uses authoritative %s status and control availability", status => {
  const model = buildLiveRunTrayModel({ runId: "r", run: run(status), events: [], streamStatus: "live", now: Date.parse("2026-11-04T00:00:05Z") });
- expect(model.status).toBe(status); expect(model.canCancel).toBe(["queued", "running", "waiting_for_human"].includes(status)); expect(model.canRetry).toBe(status === "failed"); expect(model.stepMax).toBe(1000);
+ expect(model.status).toBe(status); expect(model.canCancel).toBe(["queued", "running", "waiting_for_human"].includes(status)); expect(model.canRetry).toBe(status === "failed" || status === "cancelled"); expect(model.stepMax).toBe(1000);
 });
 test("uses configured step max and observed step, terminal timing, and exact filters", () => {
  const events = [event("node.started", 1, { step: 7 }), event("tool.started", 2), event("node.failed", 3), event("log", 4)];

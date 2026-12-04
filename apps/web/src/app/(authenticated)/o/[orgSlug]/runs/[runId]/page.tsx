@@ -6,18 +6,23 @@ import {
   AlertTriangle,
   ArrowLeft,
   Ban,
+  Brain,
   Check,
   CheckCircle2,
   ChevronRight,
   Circle,
   CircleDot,
   Clock3,
+  Coins,
   Copy,
+  Cpu,
   ExternalLink,
   GitBranch,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Workflow,
+  Wrench,
   XCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -46,13 +51,48 @@ const NODE_LIFECYCLE_EVENTS = new Set<string>([
   "node.started",
   "node.completed",
   "node.failed",
+  "node.loop_iteration",
   "agent.started",
   "agent.completed",
   "agent.failed",
-  "approval.requested",
+  "tool.started",
+  "tool.completed",
+  "tool.failed",
+  "human_approval.requested",
+  "human_approval.rejection_halt",
+  "subgraph.entered",
+  "subgraph.exited",
+  "subgraph.failed",
+  "parallel.branch_started",
+  "parallel.branch_completed",
+  "parallel.branch_failed",
   "fanout.started",
   "fanout.completed",
 ]);
+
+function isNodeFailedEvent(type?: string): boolean {
+  return Boolean(
+    type &&
+      (type.endsWith("failed") ||
+        type === "human_approval.rejection_halt" ||
+        type === "run.failed" ||
+        type === "run.cancelled"),
+  );
+}
+
+function isNodeCompletedEvent(type?: string): boolean {
+  return Boolean(type && (type.endsWith("completed") || type === "subgraph.exited"));
+}
+
+function isNodeActiveEvent(type?: string): boolean {
+  return Boolean(
+    type &&
+      (type.endsWith("started") ||
+        type.includes("requested") ||
+        type === "subgraph.entered" ||
+        type === "node.loop_iteration"),
+  );
+}
 
 type NodeFilterMode = "all" | "executed" | "failed";
 
@@ -72,10 +112,10 @@ function humanizeNodeId(nodeId: string, config?: Record<string, unknown>): strin
     .trim();
 }
 
-function formatRunDuration(startedAt?: string, completedAt?: string): string {
+function formatRunDuration(startedAt?: string, completedAt?: string, nowMs?: number): string {
   if (!startedAt) return "—";
   const startMs = Date.parse(startedAt);
-  const endMs = completedAt ? Date.parse(completedAt) : Date.now();
+  const endMs = completedAt ? Date.parse(completedAt) : (nowMs ?? Date.now());
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return "—";
   const totalSeconds = Math.floor((endMs - startMs) / 1000);
   if (totalSeconds < 60) return `${totalSeconds}s`;
@@ -84,6 +124,106 @@ function formatRunDuration(startedAt?: string, completedAt?: string): string {
   const seconds = totalSeconds % 60;
   if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
   return `${minutes}m ${seconds}s`;
+}
+
+function readNum(record: Record<string, unknown>, ...keys: string[]): number {
+  for (const key of keys) {
+    const val = record[key];
+    if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
+  }
+  return 0;
+}
+
+interface RunTelemetrySummary {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  costUsd: number | null;
+  costEstimated: boolean;
+  toolCallsCount: number;
+  failedToolCallsCount: number;
+  episodicStatus?: string;
+  proceduralStatus?: string;
+  memoryOpsCount: number;
+}
+
+function aggregateRunTelemetry(
+  run: ReturnType<typeof useRunStore.getState>["run"],
+  events: RunEvent[],
+): RunTelemetrySummary {
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let totalTokens = 0;
+  let toolStartedCount = 0;
+  let toolTerminalCount = 0;
+  let failedToolCallsCount = 0;
+  let memoryOpsCount = 0;
+
+  for (const event of events) {
+    if (event.type === "llm.completed") {
+      const payload = event.payload ?? {};
+      const usage =
+        payload.usage && typeof payload.usage === "object" && !Array.isArray(payload.usage)
+          ? (payload.usage as Record<string, unknown>)
+          : payload;
+      const inp = readNum(usage, "input_tokens", "inputTokens", "prompt_tokens", "promptTokens");
+      const out = readNum(usage, "output_tokens", "outputTokens", "completion_tokens", "completionTokens");
+      const tot = readNum(usage, "total_tokens", "totalTokens") || inp + out;
+      promptTokens += inp;
+      completionTokens += out;
+      totalTokens += tot;
+    } else if (event.type === "tool.started") {
+      toolStartedCount += 1;
+    } else if (event.type === "tool.completed") {
+      toolTerminalCount += 1;
+    } else if (event.type === "tool.failed") {
+      toolTerminalCount += 1;
+      failedToolCallsCount += 1;
+    } else if (event.type === "memory.read" || event.type === "memory.write") {
+      memoryOpsCount += 1;
+    }
+  }
+
+  const meta = (run?.metadata ?? {}) as Record<string, unknown>;
+  const metaPrompt = readNum(meta, "promptTokens");
+  const metaCompletion = readNum(meta, "completionTokens");
+  const metaTotal = readNum(meta, "totalTokens", "tokens");
+  if (metaTotal > 0 || metaPrompt > 0 || metaCompletion > 0) {
+    promptTokens = metaPrompt || promptTokens;
+    completionTokens = metaCompletion || completionTokens;
+    totalTokens = metaTotal || promptTokens + completionTokens;
+  }
+
+  const rawCost = meta.cost ?? meta.costUsd ?? meta.estimatedCostUsd;
+  const costUsd = typeof rawCost === "number" && Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : null;
+  const costEstimated = meta.costEstimated === true;
+
+  const runExtras = (run ?? {}) as unknown as Record<string, unknown>;
+  const episodicStatus =
+    typeof meta.episodicMemoryStatus === "string"
+      ? meta.episodicMemoryStatus
+      : typeof runExtras.episodicMemoryStatus === "string"
+        ? runExtras.episodicMemoryStatus
+        : undefined;
+  const proceduralStatus =
+    typeof meta.proceduralMemoryStatus === "string"
+      ? meta.proceduralMemoryStatus
+      : typeof runExtras.proceduralMemoryStatus === "string"
+        ? runExtras.proceduralMemoryStatus
+        : undefined;
+
+  return {
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    costUsd,
+    costEstimated,
+    toolCallsCount: Math.max(toolStartedCount, toolTerminalCount),
+    failedToolCallsCount,
+    episodicStatus,
+    proceduralStatus,
+    memoryOpsCount,
+  };
 }
 
 function extractRunInputSummary(input: unknown): string | null {

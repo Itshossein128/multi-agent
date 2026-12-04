@@ -25,6 +25,13 @@ export function CompletedAndCostSection() {
   const periodCost = filteredTasks.reduce((acc, t) => acc + (t.cost || 0), 0);
   const periodTokens = filteredTasks.reduce((acc, t) => acc + t.tokens, 0);
 
+  const budgetUsd = tokenMetrics.budgetUsd;
+  const budgetUsedPct =
+    budgetUsd !== null && budgetUsd > 0
+      ? (tokenMetrics.totalCostUsd / budgetUsd) * 100
+      : 0;
+  const clampedBudgetPct = Math.min(100, Math.max(0, budgetUsedPct));
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* Completed Tasks List (Spans 2 columns) */}
@@ -152,17 +159,17 @@ export function CompletedAndCostSection() {
 
         <CardContent className="space-y-4">
           {/* Budget Progress Bar */}
-          {tokenMetrics.budgetUsd !== null ? <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-2">
+          {budgetUsd !== null ? <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-400">Monthly Budget Burn</span>
               <span className="font-semibold text-zinc-100">
-                ${tokenMetrics.totalCostUsd.toFixed(4)} / ${tokenMetrics.budgetUsd.toFixed(0)}
+                ${tokenMetrics.totalCostUsd.toFixed(4)} / ${budgetUsd.toFixed(0)}
               </span>
             </div>
             <div
               role="progressbar"
               aria-label="Monthly budget burn"
-              aria-valuenow={Math.min(100, Math.round((tokenMetrics.totalCostUsd / tokenMetrics.budgetUsd) * 100))}
+              aria-valuenow={Math.round(clampedBudgetPct)}
               aria-valuemin={0}
               aria-valuemax={100}
               className="h-2 w-full overflow-hidden rounded-full bg-zinc-800"
@@ -170,16 +177,13 @@ export function CompletedAndCostSection() {
               <div
                 className="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all"
                 style={{
-                  width: `${Math.min(
-                    100,
-                    (tokenMetrics.totalCostUsd / tokenMetrics.budgetUsd) * 100
-                  )}%`,
+                  width: `${clampedBudgetPct}%`,
                 }}
               />
             </div>
             <div className="flex justify-between text-[11px] text-zinc-500">
-              <span>{((tokenMetrics.totalCostUsd / tokenMetrics.budgetUsd) * 100).toFixed(2)}% used</span>
-              <span>${(tokenMetrics.budgetUsd - tokenMetrics.totalCostUsd).toFixed(2)} remaining</span>
+              <span>{budgetUsedPct.toFixed(2)}% used</span>
+              <span>${(budgetUsd - tokenMetrics.totalCostUsd).toFixed(2)} remaining</span>
             </div>
           </div> : <Link href={orgUrl("/budgets")} className="block rounded-lg border border-zinc-800 bg-zinc-950/70 p-3.5 text-xs font-medium text-indigo-300 transition-colors hover:border-indigo-500/40 hover:underline">Set a company budget →</Link>}
 

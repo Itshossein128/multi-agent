@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -510,17 +511,18 @@ export function AgentDetail({ agentId }: { agentId: string }) {
                     </>
                   )}
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setSection("Workflows")}
-                    className="gap-1.5 text-xs"
+                  <Link
+                    href={orgUrl("/org")}
+                    onClick={(event) => {
+                      if (dirty && !window.confirm("Discard unsaved agent changes?")) {
+                        event.preventDefault();
+                      }
+                    }}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-700 bg-transparent px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
                     Open in Graph
-                  </Button>
+                  </Link>
 
                   <Button
                     type="button"
@@ -826,6 +828,16 @@ export function AgentDetail({ agentId }: { agentId: string }) {
                           </dd>
                         </div>
                         <div>
+                          <dt className="text-xs text-zinc-400">Execution mode</dt>
+                          <dd className="mt-1 text-zinc-100">
+                            {agent.executionMode === "react"
+                              ? `ReAct (max ${agent.maxToolSteps ?? 5} tool steps)`
+                              : agent.executionMode === "single_turn"
+                                ? "Single turn"
+                                : `Auto (ReAct when tools attached · max ${agent.maxToolSteps ?? 5} steps)`}
+                          </dd>
+                        </div>
+                        <div>
                           <dt className="text-xs text-zinc-400">Lifecycle</dt>
                           <dd className="mt-1 text-zinc-100">
                             {agent.enabled === false ? "Disabled" : "Enabled"}
@@ -960,6 +972,54 @@ export function AgentDetail({ agentId }: { agentId: string }) {
                       onChange={(event) => update({ systemPrompt: event.target.value })}
                     />
                   </Field>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Field
+                      label="Execution mode"
+                      hint="Controls whether this agent runs a multi-step ReAct tool loop by default."
+                    >
+                      <select
+                        aria-label="Agent execution mode"
+                        className={`studio-select ${fieldClass}`}
+                        value={agent.executionMode ?? ""}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          update({
+                            executionMode:
+                              value === "react" || value === "single_turn" ? value : undefined,
+                          });
+                        }}
+                      >
+                        <option value="">Auto (ReAct when tools attached)</option>
+                        <option value="react">ReAct (multi-step tool loop)</option>
+                        <option value="single_turn">Single turn (no tool loop)</option>
+                      </select>
+                    </Field>
+                    <Field
+                      label="Max tool steps (1–10)"
+                      hint="Maximum tool-calling rounds per invocation (default: 5)."
+                    >
+                      <input
+                        aria-label="Agent max tool steps"
+                        type="number"
+                        min={1}
+                        max={10}
+                        step={1}
+                        placeholder="5 (default)"
+                        className={fieldClass}
+                        value={agent.maxToolSteps ?? ""}
+                        onChange={(event) => {
+                          if (event.target.value === "") {
+                            update({ maxToolSteps: undefined });
+                            return;
+                          }
+                          const parsed = Math.trunc(Number(event.target.value));
+                          if (Number.isFinite(parsed)) {
+                            update({ maxToolSteps: Math.min(10, Math.max(1, parsed)) });
+                          }
+                        }}
+                      />
+                    </Field>
+                  </div>
                   <Field label="Metadata (JSON, no credentials)">
                     <textarea
                       className={`${fieldClass} font-mono`}
@@ -976,7 +1036,11 @@ export function AgentDetail({ agentId }: { agentId: string }) {
               <fieldset disabled={!editing || busy} className="space-y-5">
                 <AgentBackendPanel
                   backend={agent.backend}
+                  executionMode={agent.executionMode}
+                  maxToolSteps={agent.maxToolSteps}
                   onChange={(backend) => update({ backend })}
+                  onExecutionModeChange={(executionMode) => update({ executionMode })}
+                  onMaxToolStepsChange={(maxToolSteps) => update({ maxToolSteps })}
                 />
                 <ExecutionPolicyPanel
                   policy={agent.executionPolicy}

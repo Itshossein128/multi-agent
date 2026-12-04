@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Upload } from "lucide-react";
-import { isWorkflowArchetypeValid, resolveWorkflowArchetype, type AgentRecord, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowDefinition } from "@multi-agent/types";
+import { ARCHETYPE_DESCRIPTORS, isWorkflowArchetypeValid, resolveWorkflowArchetype, type AgentRecord, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowArchetypeConfig, type WorkflowDefinition } from "@multi-agent/types";
 import { workflowService } from "@/services/workflowService";
 import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,24 @@ export type WorkspacePackage = {
   tools?: ToolRecord[];
 };
 
-export function formatArchetypeLabel(archetype?: string): string {
-  return archetype === "hierarchical-supervisor" ? "Hierarchical Supervisor" : "Linear Pipeline";
+export function formatArchetypeLabel(
+  archetype?: string | { archetype?: WorkflowArchetypeCategory; archetypeConfig?: WorkflowArchetypeConfig }
+): string {
+  const category: WorkflowArchetypeCategory =
+    typeof archetype === "object" && archetype !== null
+      ? resolveWorkflowArchetype(archetype)
+      : isWorkflowArchetypeValid(archetype)
+        ? archetype
+        : "linear-pipeline";
+  return ARCHETYPE_DESCRIPTORS[category].label;
 }
+
+const ARCHETYPE_BADGE_CLASS: Record<WorkflowArchetypeCategory, string> = {
+  "linear-pipeline": `studio-badge-blue ${ARCHETYPE_DESCRIPTORS["linear-pipeline"].badgeClass}`,
+  "hierarchical-supervisor": `studio-badge-purple ${ARCHETYPE_DESCRIPTORS["hierarchical-supervisor"].badgeClass}`,
+  "evaluator-optimizer": ARCHETYPE_DESCRIPTORS["evaluator-optimizer"].badgeClass,
+  "autonomous-swarm": ARCHETYPE_DESCRIPTORS["autonomous-swarm"].badgeClass,
+};
 
 /** Reject workspace packages whose archetype fields violate the archetype contract. */
 export function assertWorkspaceArchetypes(workspace: WorkspacePackage): void {
@@ -79,7 +94,6 @@ export function WorkflowSwitcher() {
   const canLeave = () => !dirty || window.confirm("Discard unsaved workflow changes?");
 
   const currentArchetype = resolveWorkflowArchetype(definition);
-  const isSupervisor = currentArchetype === "hierarchical-supervisor";
 
   async function importPackage(workspace: WorkspacePackage) {
     if (!Array.isArray(workspace.workflows) || !Array.isArray(workspace.agents) || !Array.isArray(workspace.tools)) {
@@ -154,13 +168,9 @@ export function WorkflowSwitcher() {
         {/* Archetype Badge */}
         <span
           data-testid="workflow-archetype-badge"
-          className={`hidden items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium xl:inline-flex ${
-            isSupervisor
-              ? "studio-badge-purple border-purple-500/40 bg-purple-950/60 text-purple-300"
-              : "studio-badge-blue border-blue-500/40 bg-blue-950/60 text-blue-300"
-          }`}
+          className={`hidden items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium xl:inline-flex ${ARCHETYPE_BADGE_CLASS[currentArchetype]}`}
         >
-          {formatArchetypeLabel(currentArchetype)}
+          {ARCHETYPE_DESCRIPTORS[currentArchetype].label}
         </span>
 
         <div className="flex items-center gap-1.5">

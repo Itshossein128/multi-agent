@@ -67,11 +67,31 @@ export interface TopologyLiveProjectionHints {
   swarmTerminationReason?: string;
 }
 
+export interface NodeLiveTelemetry {
+  activeTool?: string;
+  toolCallCount: number;
+  isThinking: boolean;
+  tokens?: number;
+  durationMs?: number;
+  model?: string;
+  fanoutSummary?: { total: number; completed: number; failed: number };
+}
+
+export interface NodeLlmUsageSummary {
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+  model?: string;
+  durationMs?: number;
+}
+
 export interface RunCanvasProjection {
   nodeStatus: ReadonlyMap<string, CanvasNodeLiveStatus>;
   traversedEdgeIds: ReadonlySet<string>;
   waitingApprovalNodeIds: ReadonlySet<string>;
   topologyHints?: TopologyLiveProjectionHints;
+  nodeTelemetry?: ReadonlyMap<string, NodeLiveTelemetry>;
+  runActive?: boolean;
 }
 
 /** Nested tool activity for the inspector (FR-009). */
@@ -118,6 +138,8 @@ export interface NodeExecutionView {
   thoughtsText?: string;
   thinkingAttempts: ThinkingAttemptView[];
   toolCalls: NodeToolCallView[];
+  toolCallCount?: number;
+  llmUsage?: NodeLlmUsageSummary;
   result?: NodeResultEnvelope;
   error?: string;
   contractViolation?: unknown;
@@ -145,6 +167,16 @@ export interface LiveWorkflowNodeDataFields {
   liveStatus?: CanvasNodeLiveStatus;
   liveErrorCode?: string;
   waitingApproval?: boolean;
+  liveActiveTool?: string;
+  liveToolCallCount?: number;
+  liveIsThinking?: boolean;
+  liveTokens?: number;
+  liveDurationMs?: number;
+  liveModel?: string;
+  liveLoopIteration?: number;
+  liveParallelSummary?: { total: number; completed: number; failed: number };
+  liveFanoutSummary?: { total: number; completed: number; failed: number };
+  liveSubgraphDepth?: number;
 }
 
 /** Extended edge presentation while Live. */
@@ -201,5 +233,5 @@ export interface RunCanvasProjectionApi {
   ): NodeExecutionView;
   isStatusChangingEvent(type: RunEvent["type"]): boolean;
   filterTrayEvents(events: readonly RunEvent[], filter: LiveTrayEventFilter): RunEvent[];
-  edgeLiveStyle(edge: WorkflowEdge, traversed: boolean): LiveWorkflowEdgeDataFields;
+  edgeLiveStyle(edge: WorkflowEdge, traversed: boolean, runActive?: boolean): LiveWorkflowEdgeDataFields;
 }

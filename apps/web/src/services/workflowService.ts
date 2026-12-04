@@ -1,5 +1,5 @@
 /** Studio persistence client. Entities live on the execution server; activeWorkflowId stays local. */
-import { assertNoCredentials, createAgentRecord, createEmptyDefinition, createToolRecord, deserializeWorkflowDefinition, isWorkflowArchetypeValid, migrateAgentRecord, migrateToolRecord, migrateWorkflowToolNodes, nowIso, removeAgentNodes, removeToolNodes, serializeWorkflowDefinition, uid, type AgentDiagnostics, type AgentRecord, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowDefinition } from "@multi-agent/types";
+import { assertNoCredentials, createAgentRecord, createEmptyDefinition, createToolRecord, deserializeWorkflowDefinition, isWorkflowArchetypeValid, migrateAgentRecord, migrateToolRecord, migrateWorkflowToolNodes, nowIso, removeAgentNodes, removeToolNodes, serializeWorkflowDefinition, uid, type AgentDiagnostics, type AgentRecord, type McpDiscoverResponse, type McpImportToolsRequest, type McpImportToolsResponse, type McpServerSummary, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowDefinition } from "@multi-agent/types";
 import { publicAgent } from "../lib/publicAgent";
 import { executionApiBase } from "@/lib/orgRoute";
 import { ApiRequestError, requestJson } from "./requestJson";
@@ -225,6 +225,25 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       await ensureImported();
       const query = options?.removeReferences ? "?removeReferences=true" : "";
       await request(`/tools/${encodeURIComponent(toolId)}${query}`, { method: "DELETE" });
+    },
+    async listMcpServers(): Promise<{ servers: McpServerSummary[] }> {
+      await ensureImported();
+      return request<{ servers: McpServerSummary[] }>("/mcp/servers");
+    },
+    async discoverMcpServerTools(alias: string): Promise<McpDiscoverResponse> {
+      await ensureImported();
+      return request<McpDiscoverResponse>(`/mcp/servers/${encodeURIComponent(alias)}/discover`, {
+        method: "POST",
+        body: "{}",
+      });
+    },
+    async importMcpServerTools(alias: string, payload: McpImportToolsRequest): Promise<McpImportToolsResponse> {
+      await ensureImported();
+      assertNoCredentials(payload);
+      return request<McpImportToolsResponse>(`/mcp/servers/${encodeURIComponent(alias)}/import`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
     },
     async importWorkspace(workspace: { workflows?: WorkflowDefinition[]; agents?: AgentRecord[]; tools?: ToolRecord[] }): Promise<void> {
       await ensureImported();

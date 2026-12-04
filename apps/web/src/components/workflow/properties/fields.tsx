@@ -5,7 +5,7 @@
  * Pure presentation — no domain or store logic.
  */
 
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -143,7 +143,7 @@ export function Field({
   );
 }
 
-/** JSON object field that only commits valid JSON. */
+/** JSON object field that only commits valid JSON and re-syncs on external value changes (e.g. Undo/Redo). */
 export function JsonField<T extends Record<string, unknown>>({
   label,
   value,
@@ -153,14 +153,26 @@ export function JsonField<T extends Record<string, unknown>>({
   value: T;
   onChange: (next: T) => void;
 }) {
-  const [raw, setRaw] = useState(() => JSON.stringify(value, null, 2));
+  const serialized = useMemo(() => JSON.stringify(value ?? {}, null, 2), [value]);
+  const lastCommittedRef = useRef<string>(serialized);
+  const [raw, setRaw] = useState<string>(serialized);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (serialized !== lastCommittedRef.current) {
+      lastCommittedRef.current = serialized;
+      setRaw(serialized);
+      setError(null);
+    }
+  }, [serialized]);
 
   const handleChange = (next: string) => {
     setRaw(next);
     if (next.trim() === "") {
       setError(null);
-      onChange({} as T);
+      const empty = {} as T;
+      lastCommittedRef.current = JSON.stringify(empty, null, 2);
+      onChange(empty);
       return;
     }
     try {
@@ -170,6 +182,7 @@ export function JsonField<T extends Record<string, unknown>>({
         return;
       }
       setError(null);
+      lastCommittedRef.current = JSON.stringify(parsed, null, 2);
       onChange(parsed as T);
     } catch {
       setError("Invalid JSON");

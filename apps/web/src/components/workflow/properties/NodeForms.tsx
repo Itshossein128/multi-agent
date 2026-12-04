@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Plug, Trash2, Wrench } from "lucide-react";
 import {
   AgentNodeConfig,
   AgentNodeInputMode,
@@ -25,6 +25,7 @@ import {
   TOOL_CATEGORIES,
   WorkflowNode,
   agentBackendLabel,
+  getMcpServerAlias,
   modelSettingsSchema,
 } from "@/lib/workflow/types";
 import type { AgentModelSettings } from "@multi-agent/types";
@@ -54,6 +55,23 @@ function activeToolsMode(config: AgentNodeConfig): ActiveToolsMode {
   if (config.activeTools === undefined) return "inherit";
   if (config.activeTools.length === 0) return "empty";
   return "subset";
+}
+
+function summarizeBaseAgentTools(toolIds: string[], registry: ToolRecord[]) {
+  const byId = new Map(registry.map((t) => [t.id, t]));
+  const mcpCounts = new Map<string, number>();
+  const regular: { id: string; name: string }[] = [];
+  for (const id of toolIds) {
+    const tool = byId.get(id);
+    if (tool?.category === "mcp") {
+      const alias = getMcpServerAlias(tool) ?? "mcp";
+      mcpCounts.set(alias, (mcpCounts.get(alias) ?? 0) + 1);
+    } else {
+      regular.push({ id, name: tool?.name ?? id });
+    }
+  }
+  const mcpGroups = Array.from(mcpCounts.entries()).map(([alias, count]) => ({ alias, count }));
+  return { mcpGroups, regular };
 }
 
 export function AgentForm({ node }: { node: WorkflowNode }) {
@@ -142,13 +160,40 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
               <div className="line-clamp-3 whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-zinc-400">
                 {agent.systemPrompt.trim() || "(no system prompt)"}
               </div>
-              <div className="text-[11px] text-zinc-400">
+              <div className="space-y-1 text-[11px] text-zinc-400">
                 <span className="text-zinc-500">Tools: </span>
-                {agent.tools.length
-                  ? agent.tools
-                      .map((id) => tools.find((t) => t.id === id)?.name ?? id)
-                      .join(", ")
-                  : "none"}
+                {agent.tools.length === 0 ? (
+                  <span>none</span>
+                ) : (
+                  (() => {
+                    const { mcpGroups, regular } = summarizeBaseAgentTools(agent.tools, tools);
+                    return (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {mcpGroups.map((group) => (
+                          <span
+                            key={`mcp:${group.alias}`}
+                            className="inline-flex items-center gap-1 rounded border border-violet-500/35 bg-violet-950/50 px-1.5 py-0.5 text-[10px] font-medium text-violet-200"
+                          >
+                            <Plug className="h-2.5 w-2.5 shrink-0 text-violet-300" aria-hidden="true" />
+                            <span>
+                              MCP: {group.alias}
+                              {group.count > 1 ? ` (${group.count})` : ""}
+                            </span>
+                          </span>
+                        ))}
+                        {regular.map((item) => (
+                          <span
+                            key={item.id}
+                            className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200"
+                          >
+                            <Wrench className="h-2.5 w-2.5 shrink-0 text-amber-300" aria-hidden="true" />
+                            <span>{item.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()
+                )}
               </div>
             </div>
 
@@ -501,6 +546,7 @@ export function ToolForm({ node }: { node: WorkflowNode }) {
   const tools = useWorkflowStore((s) => s.tools);
   const updateNodeConfig = useWorkflowStore((s) => s.updateNodeConfig);
   const updateToolRecord = useWorkflowStore((s) => s.updateToolRecord);
+  const [configSyncVersion, setConfigSyncVersion] = useState(0);
 
   const tool = tools.find((t) => t.id === config.toolId);
 
@@ -509,8 +555,41 @@ export function ToolForm({ node }: { node: WorkflowNode }) {
     updateToolRecord(tool.id, patch);
   };
 
+  const patchMcpConfigField = (key: "server" | "tool", rawValue: string) => {
+    if (!tool) return;
+    const nextConfig: Record<string, string | number | boolean> = { ...tool.configuration };
+    if (rawValue === "") {
+      delete nextConfig[key];
+    } else {
+      nextConfig[key] = rawValue;
+    }
+    patchTool({ configuration: nextConfig });
+    setConfigSyncVersion((v) => v + 1);
+  };
+
+  const mcpServerValue =
+    tool && typeof tool.configuration.server === "string"
+      ? tool.configuration.server
+      : tool && typeof tool.configuration.provider === "string"
+        ? tool.configuration.provider
+        : "";
+  const mcpToolValue =
+    tool && typeof tool.configuration.tool === "string"
+      ? tool.configuration.tool
+      : tool && typeof tool.configuration.toolName === "string"
+        ? tool.configuration.toolName
+        : "";
+
   return (
     <PanelSection title="Tool Configuration">
+      <p
+        data-testid="tool-form-deterministic-callout"
+        className="rounded-lg border border-amber-500/30 bg-amber-950/30 px-2.5 py-2 text-[11px] leading-snug text-amber-200/90"
+      >
+        Deterministic step — runs this tool directly without an LLM. To let an Agent decide when to
+        call a tool or MCP, drag it onto an Agent node.
+      </p>
+
       <Field label="Linked Tool">
         <select
           value={config.toolId ?? ""}
@@ -573,7 +652,32 @@ export function ToolForm({ node }: { node: WorkflowNode }) {
               className={inputClass}
             />
           </Field>
+          {tool.category === "mcp" && (
+            <div className="space-y-2.5 rounded-lg border border-violet-500/25 bg-violet-950/20 p-2.5">
+              <Field label="MCP Server Alias">
+                <input
+                  type="text"
+                  data-testid="tool-mcp-server-alias"
+                  value={mcpServerValue}
+                  placeholder="e.g. github"
+                  onChange={(event) => patchMcpConfigField("server", event.target.value)}
+                  className={cn(inputClass, "font-mono text-[11px]")}
+                />
+              </Field>
+              <Field label="MCP Tool Name">
+                <input
+                  type="text"
+                  data-testid="tool-mcp-tool-name"
+                  value={mcpToolValue}
+                  placeholder="e.g. create_issue"
+                  onChange={(event) => patchMcpConfigField("tool", event.target.value)}
+                  className={cn(inputClass, "font-mono text-[11px]")}
+                />
+              </Field>
+            </div>
+          )}
           <JsonField
+            key={`${tool.id}:${configSyncVersion}`}
             label="Configuration"
             value={tool.configuration}
             onChange={(configuration) => patchTool({ configuration })}

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Ban, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { BoardAgent, BoardWorkflow, Task, TaskStatus, toCanonicalStatus } from "@/lib/taskStatus";
 import { formatRelativeTime } from "@/lib/formatRelativeTime";
 import { UpdateTaskInput } from "@/hooks/useTasksQuery";
@@ -55,19 +56,24 @@ export function TaskDetailPanel({
   onDelete,
 }: TaskDetailPanelProps) {
   const draft = useTaskDraft(task);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const canonical = toCanonicalStatus(task.status);
   const isTerminal = canonical === "completed" || canonical === "failed" || canonical === "cancelled";
 
   useEffect(() => {
+    setConfirmDeleteOpen(false);
+  }, [task.id]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isMutating) {
+      if (event.key === "Escape" && !isMutating && !confirmDeleteOpen) {
         event.preventDefault();
         onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isMutating, onClose]);
+  }, [isMutating, confirmDeleteOpen, onClose]);
 
   const handleSave = async () => {
     if (!draft.associationsValid) return;
@@ -181,7 +187,7 @@ export function TaskDetailPanel({
               variant="ghost"
               size="sm"
               disabled={isMutating}
-              onClick={() => onDelete(task)}
+              onClick={() => setConfirmDeleteOpen(true)}
               className="gap-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-950/30 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -201,6 +207,21 @@ export function TaskDetailPanel({
           </Button>
         </div>
       </aside>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Delete task?"
+        description={`Permanently delete "${task.title}"? This action cannot be undone.`}
+        confirmLabel="Delete Task"
+        cancelLabel="Cancel"
+        destructive
+        busy={isMutating}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          onDelete(task);
+        }}
+      />
     </div>
   );
 }

@@ -1,7 +1,14 @@
 import { parseResultEnvelope, type RunEvent } from "@multi-agent/types";
-import type { NodeExecutionView, NodeToolCallView } from "../components/workflow/live/liveCanvas.types";
+import type {
+  CanvasNodeLiveStatus,
+  NodeExecutionView,
+  NodeLiveTelemetry,
+  NodeLlmUsageSummary,
+  NodeToolCallView,
+  RunCanvasProjectionApi,
+} from "../components/workflow/live/liveCanvas.types";
 import { projectThinkingAttempts } from "./thinkingProjection";
-import type { RunCanvasProjectionApi, CanvasNodeLiveStatus } from "../components/workflow/live/liveCanvas.types";
+
 const statuses: Record<string, CanvasNodeLiveStatus> = {
   "node.started": "running", "node.retrying": "running", "agent.started": "running", "llm.started": "running", "tool.started": "running",
   "node.completed": "completed", "agent.completed": "completed", "tool.completed": "completed",
@@ -11,39 +18,240 @@ const statuses: Record<string, CanvasNodeLiveStatus> = {
   "subgraph.entered": "running", "subgraph.exited": "completed",
   "human_approval.requested": "waiting_human", "human_approval.rejection_halt": "failed", "branch.skipped": "skipped", "run.paused": "waiting_human",
 };
+
+const ACTIVE_RUN_STATUSES = new Set(["queued", "running", "waiting_for_human"]);
+const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"]);
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function extractUsageNumbers(usage: unknown): {
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+} {
+  const u = record(usage);
+  const promptTokens =
+    finiteNumber(u.promptTokens) ??
+    finiteNumber(u.prompt_tokens) ??
+    finiteNumber(u.inputTokens) ??
+    finiteNumber(u.input_tokens);
+  const completionTokens =
+    finiteNumber(u.completionTokens) ??
+    finiteNumber(u.completion_tokens) ??
+    finiteNumber(u.outputTokens) ??
+    finiteNumber(u.output_tokens);
+  const explicitTotal =
+    finiteNumber(u.totalTokens) ??
+    finiteNumber(u.total_tokens);
+  const totalTokens =
+    explicitTotal ??
+    (promptTokens !== undefined || completionTokens !== undefined
+      ? (promptTokens ?? 0) + (completionTokens ?? 0)
+      : undefined);
+  return { promptTokens, completionTokens, totalTokens };
+}
+
+interface TelemetryAccumulator {
+  activeTools: Map<string, { name: string; toolId?: string }>;
+  toolCallCount: number;
+  isThinking: boolean;
+  tokens: number;
+  hasTokens: boolean;
+  durationMs: number;
+  hasDuration: boolean;
+  model?: string;
+  fanoutSummary?: { total: number; completed: number; failed: number };
+}
+
+function ensureTelemetry(map: Map<string, TelemetryAccumulator>, nodeId: string): TelemetryAccumulator {
+  let acc = map.get(nodeId);
+  if (!acc) {
+    acc = {
+      activeTools: new Map(),
+      toolCallCount: 0,
+      isThinking: false,
+      tokens: 0,
+      hasTokens: false,
+      durationMs: 0,
+      hasDuration: false,
+    };
+    map.set(nodeId, acc);
+  }
+  return acc;
+}
+
 export const projectRunCanvas: RunCanvasProjectionApi["projectRunCanvas"] = ({ events, run, approvals = [] }) => {
   const nodeStatus = new Map<string, CanvasNodeLiveStatus>();
   const nodeLifecycle = new Set<string>();
   const traversedEdgeIds = new Set<string>();
   const waitingApprovalNodeIds = new Set<string>();
+  const telemetryAccByNode = new Map<string, TelemetryAccumulator>();
   const iterationByNodeId: Record<string, { current: number; max: number; phase?: string }> = {};
   const parallelBranchesBySplitId: Record<string, Array<{ branchKey: string; nodeId?: string; status: "pending" | "running" | "completed" | "failed" | "timed_out" }>> = {};
   const subgraphFrames: Array<{ parentNodeId: string; workflowId: string; depth: number; status: "running" | "exited" | "failed" }> = [];
   let swarmTerminationReason: string | undefined;
-  for (const event of [...events].sort((a, b) => a.sequence - b.sequence)) {
-    const nodeId = event.nodeId || (typeof event.payload.nodeId === "string" ? event.payload.nodeId : undefined);
-    if (event.type === "edge.traversed" && typeof event.payload.edgeId === "string")
-      traversedEdgeIds.add(event.payload.edgeId);
-    if (nodeId && (event.type === "node.started" || event.type === "node.retrying"))
+  const sortedEvents = [...events].sort((a, b) => a.sequence - b.sequence);
+  let hasTerminalRunEvent = false;
+
+  for (const event of sortedEvents) {
+    if (TERMINAL_RUN_EVENTS.has(event.type)) {
+      hasTerminalRunEvent = true;
+    }
+    const payload = event.payload ?? {};
+    const nodeId = event.nodeId || (typeof payload.nodeId === "string" ? payload.nodeId : undefined);
+    if (event.type === "edge.traversed" && typeof payload.edgeId === "string")
+      traversedEdgeIds.add(payload.edgeId);
+    if (nodeId && (event.type === "node.started" || event.type === "node.retrying")) {
       nodeLifecycle.add(nodeId);
+      const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+      acc.activeTools.clear();
+      acc.isThinking = false;
+    }
     // Nested work completing does not complete its still-running enclosing node.
     const nestedCompletion = nodeId && nodeLifecycle.has(nodeId) && (event.type === "agent.completed" || event.type === "tool.completed");
     if (nodeId && statuses[event.type] && !nestedCompletion)
       nodeStatus.set(nodeId, statuses[event.type]);
 
+    if (nodeId) {
+      if (event.type === "tool.started") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        const callId =
+          typeof payload.toolCallId === "string"
+            ? payload.toolCallId
+            : typeof payload.callId === "string"
+              ? payload.callId
+              : event.id;
+        const toolId = event.toolId ?? (typeof payload.toolId === "string" ? payload.toolId : undefined);
+        const toolName =
+          typeof payload.name === "string" && payload.name.trim()
+            ? payload.name.trim()
+            : typeof payload.toolName === "string" && payload.toolName.trim()
+              ? payload.toolName.trim()
+              : toolId ?? "tool";
+        acc.activeTools.set(callId, { name: toolName, toolId });
+        acc.toolCallCount += 1;
+        acc.isThinking = false;
+      } else if (event.type === "tool.completed" || event.type === "tool.failed") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        const explicitId =
+          typeof payload.toolCallId === "string"
+            ? payload.toolCallId
+            : typeof payload.callId === "string"
+              ? payload.callId
+              : undefined;
+        if (explicitId && acc.activeTools.has(explicitId)) {
+          acc.activeTools.delete(explicitId);
+        } else if (event.parentEventId && acc.activeTools.has(event.parentEventId)) {
+          acc.activeTools.delete(event.parentEventId);
+        } else {
+          const toolId = event.toolId ?? (typeof payload.toolId === "string" ? payload.toolId : undefined);
+          const entries = [...acc.activeTools.entries()].reverse();
+          const match =
+            (toolId ? entries.find(([, entry]) => entry.toolId === toolId || entry.name === toolId) : undefined) ??
+            entries[0];
+          if (match) acc.activeTools.delete(match[0]);
+        }
+      } else if (event.type === "llm.completed") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        const usage = extractUsageNumbers(payload.usage);
+        if (usage.totalTokens !== undefined) {
+          acc.tokens += usage.totalTokens;
+          acc.hasTokens = true;
+        }
+        const duration = finiteNumber(payload.durationMs);
+        if (duration !== undefined) {
+          acc.durationMs += duration;
+          acc.hasDuration = true;
+        }
+        if (typeof payload.model === "string" && payload.model.trim()) {
+          acc.model = payload.model.trim();
+        }
+        acc.isThinking = false;
+      } else if (event.type === "log" && payload.channel === "thinking") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        const status = payload.thinkingStatus;
+        if (status === "none" || payload.final === true) {
+          acc.isThinking = false;
+        } else {
+          const chunk = payload.thoughts ?? payload.delta ?? payload.text ?? payload.content;
+          if (typeof chunk === "string" && chunk.trim().length > 0) {
+            acc.isThinking = true;
+          }
+        }
+      } else if (
+        event.type === "node.completed" ||
+        event.type === "node.failed" ||
+        event.type === "agent.completed" ||
+        event.type === "agent.failed" ||
+        event.type === "llm.failed"
+      ) {
+        const acc = telemetryAccByNode.get(nodeId);
+        if (acc) {
+          acc.isThinking = false;
+          acc.activeTools.clear();
+        }
+      } else if (event.type === "fanout.started") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        const total = finiteNumber(payload.totalItems) ?? finiteNumber(payload.total) ?? 0;
+        acc.fanoutSummary = { total, completed: 0, failed: 0 };
+        if (!nodeStatus.has(nodeId)) {
+          nodeStatus.set(nodeId, "running");
+        }
+      } else if (event.type === "fanout.item_started") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        const total = finiteNumber(payload.totalItems) ?? finiteNumber(payload.total) ?? 0;
+        if (!acc.fanoutSummary) {
+          acc.fanoutSummary = { total, completed: 0, failed: 0 };
+        } else if (total > acc.fanoutSummary.total) {
+          acc.fanoutSummary.total = total;
+        }
+      } else if (event.type === "fanout.item_completed") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        if (!acc.fanoutSummary) {
+          acc.fanoutSummary = { total: 0, completed: 0, failed: 0 };
+        }
+        acc.fanoutSummary.completed += 1;
+        const seen = acc.fanoutSummary.completed + acc.fanoutSummary.failed;
+        if (seen > acc.fanoutSummary.total) acc.fanoutSummary.total = seen;
+      } else if (event.type === "fanout.item_failed") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        if (!acc.fanoutSummary) {
+          acc.fanoutSummary = { total: 0, completed: 0, failed: 0 };
+        }
+        acc.fanoutSummary.failed += 1;
+        const seen = acc.fanoutSummary.completed + acc.fanoutSummary.failed;
+        if (seen > acc.fanoutSummary.total) acc.fanoutSummary.total = seen;
+      } else if (event.type === "fanout.completed") {
+        const acc = ensureTelemetry(telemetryAccByNode, nodeId);
+        const total = finiteNumber(payload.totalItems) ?? finiteNumber(payload.total) ?? acc.fanoutSummary?.total ?? 0;
+        const completed = finiteNumber(payload.succeeded) ?? finiteNumber(payload.completed) ?? acc.fanoutSummary?.completed ?? 0;
+        const failed = finiteNumber(payload.failed) ?? acc.fanoutSummary?.failed ?? 0;
+        acc.fanoutSummary = { total, completed, failed };
+        if (!nodeLifecycle.has(nodeId)) {
+          nodeStatus.set(nodeId, failed > 0 && completed === 0 ? "failed" : "completed");
+        }
+      }
+    }
+
     if (event.type === "node.loop_iteration" && nodeId) {
       iterationByNodeId[nodeId] = {
-        current: Number(event.payload.current) || 0,
-        max: Number(event.payload.max) || 0,
-        ...(typeof event.payload.phase === "string" ? { phase: event.payload.phase } : {}),
+        current: Number(payload.current) || 0,
+        max: Number(payload.max) || 0,
+        ...(typeof payload.phase === "string" ? { phase: payload.phase } : {}),
       };
     }
-    if (event.type === "node.loop_limit_reached" && typeof event.payload.terminationReason === "string") {
-      swarmTerminationReason = event.payload.terminationReason;
+    if (event.type === "node.loop_limit_reached" && typeof payload.terminationReason === "string") {
+      swarmTerminationReason = payload.terminationReason;
     }
     if (event.type.startsWith("parallel.branch_")) {
-      const splitId = typeof event.payload.splitNodeId === "string" ? event.payload.splitNodeId : "unknown";
-      const branchKey = typeof event.payload.branchKey === "string" ? event.payload.branchKey : nodeId ?? "branch";
+      const splitId = typeof payload.splitNodeId === "string" ? payload.splitNodeId : "unknown";
+      const branchKey = typeof payload.branchKey === "string" ? payload.branchKey : nodeId ?? "branch";
       const status =
         event.type === "parallel.branch_started" ? "running" :
         event.type === "parallel.branch_completed" ? "completed" :
@@ -54,15 +262,16 @@ export const projectRunCanvas: RunCanvasProjectionApi["projectRunCanvas"] = ({ e
       else list.push({ branchKey, nodeId: nodeId ?? undefined, status });
     }
     if (event.type.startsWith("subgraph.")) {
-      const parentNodeId = typeof event.payload.parentNodeId === "string" ? event.payload.parentNodeId : nodeId ?? "subgraph";
-      const workflowId = typeof event.payload.workflowId === "string" ? event.payload.workflowId : "";
-      const depth = Number(event.payload.depth) || 0;
+      const parentNodeId = typeof payload.parentNodeId === "string" ? payload.parentNodeId : nodeId ?? "subgraph";
+      const workflowId = typeof payload.workflowId === "string" ? payload.workflowId : "";
+      const depth = Number(payload.depth) || 0;
       const status = event.type === "subgraph.entered" ? "running" : event.type === "subgraph.exited" ? "exited" : "failed";
       const existing = subgraphFrames.find((frame) => frame.parentNodeId === parentNodeId && frame.workflowId === workflowId);
       if (existing) existing.status = status;
       else subgraphFrames.push({ parentNodeId, workflowId, depth, status });
     }
   }
+
   if (run?.status === "waiting_for_human" && run.currentNodeId)
     nodeStatus.set(run.currentNodeId, "waiting_human");
   for (const approval of approvals)
@@ -73,6 +282,25 @@ export const projectRunCanvas: RunCanvasProjectionApi["projectRunCanvas"] = ({ e
   for (const [id, status] of nodeStatus)
     if (status === "waiting_human")
       waitingApprovalNodeIds.add(id);
+
+  const runActive = run ? ACTIVE_RUN_STATUSES.has(run.status) : !hasTerminalRunEvent;
+
+  const nodeTelemetry = new Map<string, NodeLiveTelemetry>();
+  for (const [id, acc] of telemetryAccByNode) {
+    const isRunning = runActive && nodeStatus.get(id) === "running";
+    const activeEntries = [...acc.activeTools.values()];
+    const activeTool = isRunning && activeEntries.length > 0 ? activeEntries[activeEntries.length - 1].name : undefined;
+    nodeTelemetry.set(id, {
+      ...(activeTool ? { activeTool } : {}),
+      toolCallCount: acc.toolCallCount,
+      isThinking: isRunning && acc.isThinking,
+      ...(acc.hasTokens ? { tokens: acc.tokens } : {}),
+      ...(acc.hasDuration ? { durationMs: acc.durationMs } : {}),
+      ...(acc.model ? { model: acc.model } : {}),
+      ...(acc.fanoutSummary ? { fanoutSummary: { ...acc.fanoutSummary } } : {}),
+    });
+  }
+
   return {
     nodeStatus,
     traversedEdgeIds,
@@ -83,26 +311,45 @@ export const projectRunCanvas: RunCanvasProjectionApi["projectRunCanvas"] = ({ e
       subgraphFrames,
       ...(swarmTerminationReason ? { swarmTerminationReason } : {}),
     },
+    nodeTelemetry,
+    runActive,
   };
 };
+
 // Stream content arrives through log/state/memory events. llm.completed is not
 // decisive for the enclosing node; these events never invalidate graph status.
-export const isStatusChangingEvent: RunCanvasProjectionApi["isStatusChangingEvent"] = type => type in statuses || type === "edge.traversed" || type.startsWith("human_approval.") || type.startsWith("run.");
-export const filterTrayEvents: RunCanvasProjectionApi["filterTrayEvents"] = (events, filter) => events.filter(event => filter === "all" || (filter === "error" ? event.type.endsWith("failed") || event.type === "node.loop_limit_reached" : event.type.startsWith(`${filter}.`)));
-export const edgeLiveStyle: RunCanvasProjectionApi["edgeLiveStyle"] = (_edge, traversed) => ({ traversed, liveAnimated: traversed });
+export const isStatusChangingEvent: RunCanvasProjectionApi["isStatusChangingEvent"] = type =>
+  type in statuses || type === "edge.traversed" || type.startsWith("human_approval.") || type.startsWith("run.");
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+/** Events that update live canvas chrome or inline telemetry without reacting to every text chunk. */
+export function isCanvasProjectionEvent(event: RunEvent): boolean {
+  if (isStatusChangingEvent(event.type)) return true;
+  if (event.type === "llm.completed") return true;
+  if (event.type.startsWith("fanout.")) return true;
+  if (event.type === "log" && event.payload?.channel === "thinking") return true;
+  return false;
 }
 
-/** Include child events with explicit parent association; never cross node identities. */
+export const filterTrayEvents: RunCanvasProjectionApi["filterTrayEvents"] = (events, filter) =>
+  events.filter(event => filter === "all" || (filter === "error" ? event.type.endsWith("failed") || event.type === "node.loop_limit_reached" : event.type.startsWith(`${filter}.`)));
+
+export const edgeLiveStyle: RunCanvasProjectionApi["edgeLiveStyle"] = (_edge, traversed, runActive = true) => ({
+  traversed,
+  liveAnimated: traversed && runActive,
+});
+
+/** Include child events with explicit parent association and dynamic fan-out items; never cross unrelated node identities. */
 export function selectNodeEvents(events: readonly RunEvent[], nodeId: string): RunEvent[] {
   const selected = new Set<string>();
+  const fanoutPrefix = `${nodeId}:item:`;
   return [...events].sort((a, b) => a.sequence - b.sequence).filter(event => {
     const declaredNode = event.nodeId || event.payload.nodeId;
     const state = record(event.payload.state);
     const nodeEvidence = record(event.payload.nodeOutcomes)[nodeId] !== undefined || record(state.nodeOutcomes)[nodeId] !== undefined;
-    const matches = declaredNode === nodeId || (!declaredNode && (nodeEvidence || (!!event.parentEventId && selected.has(event.parentEventId))));
+    const matchesDeclared =
+      declaredNode === nodeId ||
+      (typeof declaredNode === "string" && declaredNode.startsWith(fanoutPrefix));
+    const matches = matchesDeclared || (!declaredNode && (nodeEvidence || (!!event.parentEventId && selected.has(event.parentEventId))));
     if (matches) selected.add(event.id);
     return matches;
   });
@@ -126,6 +373,16 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
   };
   const tools = new Map<string, NodeToolCallView>();
   const toolEventIds = new Map<string, string>();
+  let promptTokensTotal = 0;
+  let hasPromptTokens = false;
+  let completionTokensTotal = 0;
+  let hasCompletionTokens = false;
+  let totalTokensTotal = 0;
+  let hasTotalTokens = false;
+  let llmDurationTotal = 0;
+  let hasLlmDuration = false;
+  let llmModel: string | undefined;
+
   const starts = [...input.events].sort((a, b) => a.sequence - b.sequence).filter(event => event.type === "node.started");
   const step = starts.findIndex(event => event.nodeId === nodeId);
   if (step >= 0) view.stepIndex = step + 1;
@@ -146,6 +403,29 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
       view.error = typeof payload.error === "string" ? payload.error : text(record(payload.error).message) || "Execution failed";
       if (payload.contractViolation !== undefined) view.contractViolation = payload.contractViolation;
       else if (payload.code || payload.diagnostics) view.contractViolation = { code: payload.code, diagnostics: payload.diagnostics };
+    }
+    if (event.type === "llm.completed") {
+      const usage = extractUsageNumbers(payload.usage);
+      if (usage.promptTokens !== undefined) {
+        promptTokensTotal += usage.promptTokens;
+        hasPromptTokens = true;
+      }
+      if (usage.completionTokens !== undefined) {
+        completionTokensTotal += usage.completionTokens;
+        hasCompletionTokens = true;
+      }
+      if (usage.totalTokens !== undefined) {
+        totalTokensTotal += usage.totalTokens;
+        hasTotalTokens = true;
+      }
+      const duration = finiteNumber(payload.durationMs);
+      if (duration !== undefined) {
+        llmDurationTotal += duration;
+        hasLlmDuration = true;
+      }
+      if (typeof payload.model === "string" && payload.model.trim()) {
+        llmModel = payload.model.trim();
+      }
     }
     if (event.type.startsWith("tool.")) {
       const explicitId = typeof payload.toolCallId === "string" ? payload.toolCallId : typeof payload.callId === "string" ? payload.callId : undefined;
@@ -182,6 +462,17 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
   view.thinkingAttempts = projectThinkingAttempts(events, input.run?.status, recordStopped);
   view.thoughtsText = view.thinkingAttempts.length > 0 ? view.thinkingAttempts[view.thinkingAttempts.length - 1].text : "";
   view.toolCalls = [...tools.values()];
+  view.toolCallCount = view.toolCalls.length;
+  if (hasPromptTokens || hasCompletionTokens || hasTotalTokens || hasLlmDuration || llmModel) {
+    const summary: NodeLlmUsageSummary = {
+      ...(hasPromptTokens ? { promptTokens: promptTokensTotal } : {}),
+      ...(hasCompletionTokens ? { completionTokens: completionTokensTotal } : {}),
+      ...(hasTotalTokens ? { totalTokens: totalTokensTotal } : {}),
+      ...(llmModel ? { model: llmModel } : {}),
+      ...(hasLlmDuration ? { durationMs: llmDurationTotal } : {}),
+    };
+    view.llmUsage = summary;
+  }
   if (view.startedAt && view.completedAt) {
     const duration = Date.parse(view.completedAt) - Date.parse(view.startedAt);
     if (Number.isFinite(duration)) view.durationMs = Math.max(0, duration);

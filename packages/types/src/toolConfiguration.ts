@@ -163,3 +163,73 @@ export function validateTool(tool: ToolRecord): string[] {
   if (!tool.metadata || typeof tool.metadata !== "object" || Array.isArray(tool.metadata) || Object.entries(tool.metadata).some(([key, value]) => !key.trim() || !["string", "number", "boolean"].includes(typeof value))) errors.push("Metadata values must be strings, numbers, or booleans.");
   return errors;
 }
+
+/** Extract normalized MCP server alias from a tool record, if category is "mcp". */
+export function getMcpServerAlias(
+  tool: Pick<ToolRecord, "category" | "configuration"> | null | undefined,
+): string | null {
+  if (!tool || tool.category !== "mcp") return null;
+  const raw = tool.configuration?.server ?? tool.configuration?.provider;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/** Extract normalized MCP tool name from a tool record, if category is "mcp". */
+export function getMcpToolName(
+  tool: Pick<ToolRecord, "category" | "configuration"> | null | undefined,
+): string | null {
+  if (!tool || tool.category !== "mcp") return null;
+  const raw = tool.configuration?.tool ?? tool.configuration?.toolName;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export interface McpServerRegisteredToolSummary {
+  id: string;
+  name: string;
+  toolName: string;
+  enabled: boolean;
+}
+
+export interface McpServerSummary {
+  alias: string;
+  /** True when the server has a configured TOOL_MCP_<ALIAS>_URL endpoint. */
+  configured: boolean;
+  registeredToolCount: number;
+  registeredTools: McpServerRegisteredToolSummary[];
+}
+
+export interface McpDiscoveredTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  alreadyRegisteredToolId?: string;
+}
+
+export interface McpDiscoverResponse {
+  alias: string;
+  tools: McpDiscoveredTool[];
+}
+
+export interface McpImportToolSpec {
+  name: string;
+  displayName?: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+  impact?: ToolImpact;
+}
+
+export interface McpImportToolsRequest {
+  tools: McpImportToolSpec[];
+  assignToAgentId?: string;
+}
+
+export interface McpImportToolsResponse {
+  alias: string;
+  created: ToolRecord[];
+  existing: ToolRecord[];
+  assignedAgentId?: string;
+  assignedAgentTools?: string[];
+}

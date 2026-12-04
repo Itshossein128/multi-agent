@@ -1,13 +1,13 @@
 "use client";
 
-import { useOrgPath } from "@/components/organization/OrgProvider";
-
 import React from "react";
 import Link from "next/link";
-import { useStudioStore, TimeFilter } from "@/store/useStudioStore";
+import { useOrgPath } from "@/components/organization/OrgProvider";
+import { useStudioStore } from "@/store/useStudioStore";
 import { useDashboardQuery } from "@/hooks/useDashboardQuery";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Bot,
   ListOrdered,
@@ -15,15 +15,87 @@ import {
   AlertTriangle,
   Coins,
   Radio,
+  RefreshCw,
 } from "lucide-react";
 import { matchesTimeFilter } from "@/lib/dashboardFilters";
 
+const PERIOD_LABELS = {
+  today: "today",
+  week: "this week",
+  month: "this month",
+} as const;
+
 export function StatCards() {
   const orgUrl = useOrgPath();
-  const { agents, queue, completedTasks, failedTasks, tokenMetrics, timeFilter, setTimeFilter, isLive } =
+  const { agents, queue, completedTasks, failedTasks, tokenMetrics, timeFilter, isLive } =
     useStudioStore();
 
-  useDashboardQuery();
+  const { isLoading, isError, error, refetch, isFetching } = useDashboardQuery({ enabled: true });
+
+  if (isError) {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : "Unable to load dashboard metrics.";
+    return (
+      <Card
+        role="alert"
+        className="border-rose-900/60 bg-rose-950/20"
+      >
+        <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-rose-200">
+                Dashboard metrics unavailable
+              </p>
+              <p className="mt-0.5 text-xs text-rose-300/80">{message}</p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="h-8 gap-1.5 self-start border-rose-800/70 text-xs text-rose-200 hover:bg-rose-950/50 sm:self-center cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
+            Retry
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div
+        aria-busy="true"
+        aria-label="Loading dashboard metrics"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
+      >
+        {Array.from({ length: 5 }).map((_, index) => (
+          <Card
+            key={index}
+            className="relative overflow-hidden border-zinc-800/80 bg-zinc-900/60"
+          >
+            <div className="h-1 w-full bg-zinc-800" />
+            <CardContent className="p-5 space-y-3 animate-pulse">
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-20 rounded bg-zinc-800" />
+                <div className="h-8 w-8 rounded-lg bg-zinc-800" />
+              </div>
+              <div className="h-8 w-16 rounded bg-zinc-800" />
+              <div className="h-3 w-28 rounded bg-zinc-800/80" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    );
+  }
 
   const runningCount = agents.filter((a) => a.status === "running").length;
   const filteredQueue = queue.filter((item) => matchesTimeFilter(item.period, timeFilter));
@@ -47,7 +119,7 @@ export function StatCards() {
               Running Agents
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
-              <Bot className="h-4 w-4" />
+              <Bot className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
@@ -57,8 +129,14 @@ export function StatCards() {
             <span className="text-xs text-zinc-500">/ {agents.length} agents</span>
           </div>
           <div className="mt-3 flex items-center gap-1.5 text-xs text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>{isLive ? "Live Engine" : "Connecting..."}</span>
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isLive ? "bg-emerald-400 animate-pulse" : "bg-zinc-500"
+              }`}
+            />
+            <span className={isLive ? "text-emerald-400" : "text-zinc-400"}>
+              {isLive ? "Live" : "Offline"}
+            </span>
           </div>
         </CardContent>
       </Card>
@@ -71,7 +149,7 @@ export function StatCards() {
               Queue
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-400">
-              <ListOrdered className="h-4 w-4" />
+              <ListOrdered className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
@@ -86,7 +164,7 @@ export function StatCards() {
         </CardContent>
       </Card>
 
-      <Card className="relative overflow-hidden border-zinc-800/80 bg-zinc-900/60 hover:border-zinc-700 transition-all col-span-1 sm:col-span-2 lg:col-span-1">
+      <Card className="relative overflow-hidden border-zinc-800/80 bg-zinc-900/60 hover:border-zinc-700 transition-all">
         <div className="absolute top-0 left-0 h-1 w-full bg-purple-500" />
         <CardContent className="p-5">
           <div className="flex items-center justify-between">
@@ -94,7 +172,7 @@ export function StatCards() {
               Completed
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-400">
-              <CheckCircle2 className="h-4 w-4" />
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
 
@@ -102,37 +180,12 @@ export function StatCards() {
             <span className="text-3xl font-bold tracking-tight text-zinc-100">
               {filteredCompleted.length}
             </span>
-            <span className="text-xs capitalize text-zinc-400">
-              {timeFilter === "today" ? "today" : `this ${timeFilter}`}
+            <span className="text-xs text-zinc-400">
+              {PERIOD_LABELS[timeFilter]}
             </span>
           </div>
-          <div className="mt-1 text-xs text-zinc-500">
+          <div className="mt-3 text-xs text-zinc-400">
             {completedTasksCount} board · {completedRunsCount} runs
-          </div>
-
-          <div
-            role="group"
-            aria-label="Filter metrics by time period"
-            className="mt-3 inline-flex rounded-lg border border-zinc-800 bg-zinc-950/80 p-0.5 text-xs"
-          >
-            {(["today", "week", "month"] as TimeFilter[]).map((filter) => {
-              const active = timeFilter === filter;
-              return (
-                <button
-                  key={filter}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setTimeFilter(filter)}
-                  className={`px-2.5 py-0.5 text-[11px] font-medium rounded capitalize transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
-                    active
-                      ? "bg-purple-600 text-white shadow-xs"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {filter}
-                </button>
-              );
-            })}
           </div>
         </CardContent>
       </Card>
@@ -145,7 +198,7 @@ export function StatCards() {
               Failures
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500/10 text-rose-400">
-              <AlertTriangle className="h-4 w-4" />
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
@@ -177,7 +230,7 @@ export function StatCards() {
               Token / Cost
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400">
-              <Coins className="h-4 w-4" />
+              <Coins className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
@@ -191,7 +244,7 @@ export function StatCards() {
           <div className="mt-3 flex items-center justify-between text-xs text-zinc-400">
             <span>{(tokenMetrics.totalTokens / 1000).toFixed(1)}k tokens</span>
             <span className="text-emerald-400 flex items-center text-[11px]">
-              <Radio className="h-3 w-3 mr-0.5 animate-pulse" /> Real-time
+              <Radio className="h-3 w-3 mr-0.5 animate-pulse" aria-hidden="true" /> Real-time
             </span>
           </div>
         </CardContent>

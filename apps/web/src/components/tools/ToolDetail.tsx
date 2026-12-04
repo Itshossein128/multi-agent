@@ -14,6 +14,7 @@ import {
   Lock,
   Pencil,
   Play,
+  Plug,
   RefreshCw,
   Save,
   Settings2,
@@ -24,6 +25,8 @@ import {
 } from "lucide-react";
 import {
   assertNoCredentials,
+  getMcpServerAlias,
+  getMcpToolName,
   TOOL_CATEGORIES,
   TOOL_IMPACTS,
   validateTool,
@@ -57,6 +60,8 @@ export function ToolDetail({ toolId }: { toolId: string }) {
   const [draft, setDraft] = useState<ToolRecord | null>(null);
   const [editing, setEditing] = useState(false);
   const [section, setSection] = useState<SectionName>("Overview");
+  const [configJsonText, setConfigJsonText] = useState("");
+  const [configJsonError, setConfigJsonError] = useState<string | null>(null);
   const [metadata, setMetadata] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
@@ -69,9 +74,20 @@ export function ToolDetail({ toolId }: { toolId: string }) {
   const dirty = Boolean(
     draft &&
       (JSON.stringify(draft) !== JSON.stringify(detail.tool.data) ||
+        configJsonText !== JSON.stringify(detail.tool.data?.configuration, null, 2) ||
         metadata !== JSON.stringify(detail.tool.data?.metadata, null, 2)),
   );
   const busy = detail.save.isPending || detail.remove.isPending;
+
+  useEffect(() => {
+    setDraft(null);
+    setEditing(false);
+    setConfigJsonText("");
+    setConfigJsonError(null);
+    setMetadata("");
+    setErrors([]);
+    setNotice("");
+  }, [toolId]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -109,14 +125,76 @@ export function ToolDetail({ toolId }: { toolId: string }) {
   const beginEdit = () => {
     if (!detail.tool.data) return;
     setDraft(structuredClone(detail.tool.data));
+    setConfigJsonText(JSON.stringify(detail.tool.data.configuration, null, 2));
+    setConfigJsonError(null);
     setMetadata(JSON.stringify(detail.tool.data.metadata, null, 2));
     setEditing(true);
     setErrors([]);
     setNotice("");
   };
 
+  const updateStructuredConfiguration = (
+    patch: Record<string, string | number | boolean | undefined>,
+  ) => {
+    if (!draft) return;
+    const nextConfig: Record<string, string | number | boolean> = { ...draft.configuration };
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) delete nextConfig[key];
+      else nextConfig[key] = value;
+    }
+    try {
+      assertNoCredentials({ configuration: nextConfig });
+      setDraft({ ...draft, configuration: nextConfig });
+      setConfigJsonText(JSON.stringify(nextConfig, null, 2));
+      setConfigJsonError(null);
+      setNotice("");
+    } catch (error) {
+      setErrors([error instanceof Error ? error.message : String(error)]);
+    }
+  };
+
+  const handleConfigJsonChange = (nextText: string) => {
+    setConfigJsonText(nextText);
+    setNotice("");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(nextText);
+    } catch (error) {
+      setConfigJsonError(
+        error instanceof Error ? `Invalid JSON: ${error.message}` : "Invalid JSON syntax.",
+      );
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      setConfigJsonError("Configuration must be a JSON object.");
+      return;
+    }
+    try {
+      assertNoCredentials({ configuration: parsed });
+      if (draft) setDraft({ ...draft, configuration: parsed as ToolRecord["configuration"] });
+      setConfigJsonError(null);
+    } catch (error) {
+      setConfigJsonError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const save = async () => {
     if (!draft) return;
+    let parsedConfig: unknown;
+    try {
+      parsedConfig = JSON.parse(configJsonText);
+    } catch (error) {
+      const msg = error instanceof Error ? `Configuration JSON is invalid: ${error.message}` : "Configuration must be a valid JSON object.";
+      setConfigJsonError(msg);
+      setErrors([msg]);
+      return;
+    }
+    if (!parsedConfig || typeof parsedConfig !== "object" || Array.isArray(parsedConfig)) {
+      const msg = "Configuration must be a JSON object.";
+      setConfigJsonError(msg);
+      setErrors([msg]);
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(metadata);
@@ -128,7 +206,17 @@ export function ToolDetail({ toolId }: { toolId: string }) {
       setErrors(["Metadata must be a JSON object."]);
       return;
     }
-    const candidate = { ...draft, metadata: parsed as ToolRecord["metadata"] };
+    const candidate: ToolRecord = {
+      ...draft,
+      configuration: parsedConfig as ToolRecord["configuration"],
+      metadata: parsed as ToolRecord["metadata"],
+    };
+    try {
+      assertNoCredentials(candidate);
+    } catch (error) {
+      setErrors([error instanceof Error ? error.message : String(error)]);
+      return;
+    }
     const validation = validateTool(candidate);
     if (validation.length) {
       setErrors(validation);
@@ -137,6 +225,8 @@ export function ToolDetail({ toolId }: { toolId: string }) {
     try {
       await detail.save.mutateAsync(candidate);
       setDraft(null);
+      setConfigJsonText("");
+      setConfigJsonError(null);
       setEditing(false);
       setErrors([]);
       setNotice("Tool saved.");
@@ -261,6 +351,14 @@ export function ToolDetail({ toolId }: { toolId: string }) {
                     >
                       {tool.enabled !== false ? "Enabled" : "Disabled"}
                     </span>
+                    {tool.category === "mcp" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-950/40 px-2 py-0.5 font-mono text-[11px] font-medium text-violet-300">
+                        <Plug className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        {getMcpServerAlias(tool)
+                          ? `MCP · ${getMcpServerAlias(tool)}`
+                          : "MCP · unconfigured"}
+                      </span>
+                    ) : null}
                   </div>
 
                   <h1 className="break-words text-xl font-semibold tracking-tight text-zinc-100 sm:text-2xl">
@@ -350,6 +448,8 @@ export function ToolDetail({ toolId }: { toolId: string }) {
                       onClick={() => {
                         if (!dirty || window.confirm("Discard unsaved tool changes?")) {
                           setDraft(null);
+                          setConfigJsonText("");
+                          setConfigJsonError(null);
                           setEditing(false);
                           setErrors([]);
                         }
@@ -519,6 +619,12 @@ export function ToolDetail({ toolId }: { toolId: string }) {
                     Category: tool.category,
                     Impact: tool.impact,
                     Lifecycle: tool.enabled === false ? "Disabled" : "Enabled",
+                    ...(tool.category === "mcp"
+                      ? {
+                          "MCP server alias": getMcpServerAlias(tool) ?? "Not configured",
+                          "MCP tool name": getMcpToolName(tool) ?? "Not configured",
+                        }
+                      : {}),
                     "Configuration fields": Object.keys(tool.configuration).length,
                     "Assigned agents": detail.agents.data
                       ? detail.agents.data.filter((agent) => agent.tools.includes(toolId)).length
@@ -597,21 +703,79 @@ export function ToolDetail({ toolId }: { toolId: string }) {
                     onChange={(event) => update({ description: event.target.value })}
                   />
                 </Field>
+                {tool.category === "mcp" ? (
+                  <div className="space-y-3 rounded-xl border border-violet-500/30 bg-violet-950/15 p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-violet-200">
+                      <Plug className="h-3.5 w-3.5 shrink-0 text-violet-300" aria-hidden="true" />
+                      <span>MCP server binding</span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="MCP Server Alias">
+                        <input
+                          type="text"
+                          className={`${fieldClass} font-mono`}
+                          placeholder="e.g. github, bookstack"
+                          value={
+                            typeof tool.configuration.server === "string"
+                              ? tool.configuration.server
+                              : typeof tool.configuration.provider === "string"
+                                ? tool.configuration.provider
+                                : ""
+                          }
+                          onChange={(event) =>
+                            updateStructuredConfiguration({ server: event.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="MCP Tool Name">
+                        <input
+                          type="text"
+                          className={`${fieldClass} font-mono`}
+                          placeholder="e.g. search_pages"
+                          value={
+                            typeof tool.configuration.tool === "string"
+                              ? tool.configuration.tool
+                              : typeof tool.configuration.toolName === "string"
+                                ? tool.configuration.toolName
+                                : ""
+                          }
+                          onChange={(event) =>
+                            updateStructuredConfiguration({ tool: event.target.value })
+                          }
+                        />
+                      </Field>
+                    </div>
+                    <p className="text-xs text-zinc-400">
+                      The execution server resolves MCP endpoints safely from{" "}
+                      <code className="rounded bg-zinc-950 px-1 py-0.5 font-mono text-zinc-200">
+                        TOOL_MCP_&lt;ALIAS&gt;_URL
+                      </code>{" "}
+                      and leases authentication tokens via the Credential Broker—never place URLs or
+                      secrets directly in tool configuration.
+                    </p>
+                  </div>
+                ) : null}
                 <Field label="Configuration (JSON, no credentials)">
                   <textarea
-                    className={`${fieldClass} font-mono`}
+                    aria-label="Configuration JSON"
+                    aria-invalid={Boolean(editing && configJsonError)}
+                    className={`${fieldClass} font-mono ${
+                      editing && configJsonError ? "border-red-500/60 focus-visible:ring-red-500" : ""
+                    }`}
                     rows={8}
-                    value={JSON.stringify(tool.configuration, null, 2)}
-                    onChange={(event) => {
-                      try {
-                        const parsed = JSON.parse(event.target.value);
-                        if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-                          update({ configuration: parsed });
-                      } catch {
-                        /* keep prior valid state until parseable */
-                      }
-                    }}
+                    value={editing ? configJsonText : JSON.stringify(tool.configuration, null, 2)}
+                    onChange={(event) => handleConfigJsonChange(event.target.value)}
                   />
+                  {editing && configJsonError ? (
+                    <p
+                      role="alert"
+                      data-testid="config-json-error"
+                      className="mt-1.5 flex items-center gap-1.5 text-xs text-red-300"
+                    >
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{configJsonError}</span>
+                    </p>
+                  ) : null}
                 </Field>
                 <Field label="Metadata (JSON, no credentials)">
                   <textarea

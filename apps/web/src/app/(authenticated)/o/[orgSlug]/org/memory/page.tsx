@@ -2,22 +2,32 @@
 
 import { useOrg, useOrgPath } from "@/components/organization/OrgProvider";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowLeft, Brain, ChevronDown, ChevronRight, Search, Trash2 } from "lucide-react";
-import type { Memory, MemoryKind, MemoryNamespace } from "@multi-agent/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Brain, ChevronDown, ChevronRight, Search, Sparkles, Trash2 } from "lucide-react";
+import type {
+  AgentRecord,
+  Memory,
+  MemoryKind,
+  MemoryNamespace,
+  MemorySearchResult,
+  WorkflowDefinition,
+} from "@multi-agent/types";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { memoryService, type MemoryAuthContext } from "@/services/memoryService";
+import { workflowService } from "@/services/workflowService";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field, fieldClass, Section } from "@/components/agents/AgentFields";
 import { formatDateTime } from "@/lib/formatDateTime";
 
-const TOKEN_KEY = "agent-studio.memory-token.v1";
 const ALL_SCOPES: MemoryNamespace["scope"][] = ["organization", "agent", "workflow", "project", "user"];
 const KINDS: MemoryKind[] = ["semantic", "episodic", "procedural"];
 
-function readToken(): string {
-  if (typeof window === "undefined") return "";
-  return window.localStorage.getItem(TOKEN_KEY) ?? "";
+interface DisplayedMemoryEntry {
+  memory: Memory;
+  score?: number;
+  scores?: MemorySearchResult["scores"];
+  matchReasons?: string[];
 }
 
 export default function MemoryExplorer() {
@@ -27,114 +37,125 @@ export default function MemoryExplorer() {
     process.env.NEXT_PUBLIC_ORG_MEMORY_SCOPE !== "false" &&
     process.env.NEXT_PUBLIC_ORG_MEMORY_SCOPE !== "0";
 
-  const availableScopes = orgMemoryScopeEnabled
-    ? ALL_SCOPES
-    : ALL_SCOPES.filter((s) => s !== "organization");
+  const availableScopes = useMemo(
+    () => (orgMemoryScopeEnabled ? ALL_SCOPES : ALL_SCOPES.filter((s) => s !== "organization")),
+    [orgMemoryScopeEnabled],
+  );
 
-  const [token, setToken] = useState("");
   const [scope, setScope] = useState<MemoryNamespace["scope"]>(
     orgMemoryScopeEnabled ? "organization" : "agent",
   );
-  const [namespaceId, setNamespaceId] = useState(
-    orgMemoryScopeEnabled ? org.id : "",
-  );
+  const [namespaceId, setNamespaceId] = useState(orgMemoryScopeEnabled ? org.id : "");
   const [kind, setKind] = useState<MemoryKind | "">("");
   const [searchText, setSearchText] = useState("");
-  const [memories, setMemories] = useState<Memory[]>([]);
+  const [entries, setEntries] = useState<DisplayedMemoryEntry[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+  const [agents, setAgents] = useState<AgentRecord[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
+  // Hydrate scope/scopeId from URL query parameters (?scope=agent&scopeId=...) safely on mount.
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const qScope = params.get("scope") as MemoryNamespace["scope"] | null;
+      const qScopeId = params.get("scopeId") ?? params.get("namespaceId") ?? "";
+      if (qScope && availableScopes.includes(qScope)) {
+        setScope(qScope);
+        setNamespaceId(qScope === "organization" ? org.id : qScopeId);
+      } else if (orgMemoryScopeEnabled) {
+        setNamespaceId(org.id);
+      }
+    }
+    setInitialized(true);
+  }, [availableScopes, org.id, orgMemoryScopeEnabled]);
+
+  // Load org agents and workflows so engineers can pick entities by name instead of typing UUIDs.
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => {
+    void Promise.all([
+      workflowService.listAgents().catch(() => [] as AgentRecord[]),
+      workflowService.listWorkflows().catch(() => [] as WorkflowDefinition[]),
+    ]).then(([agentRows, workflowRows]) => {
       if (!active) return;
-      setToken(readToken());
-      setLoaded(true);
+      setAgents(Array.isArray(agentRows) ? agentRows : []);
+      setWorkflows(Array.isArray(workflowRows) ? workflowRows : []);
     });
-    return () => { active = false; };
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [org.slug]);
 
-  useEffect(() => {
-    if (loaded && token) {
-      window.localStorage.setItem(TOKEN_KEY, token);
-    } else if (loaded && !token) {
-      window.localStorage.removeItem(TOKEN_KEY);
-    }
-  }, [token, loaded]);
+  const authContext: MemoryAuthContext = useMemo(() => ({ orgSlug: org.slug }), [org.slug]);
 
-  useEffect(() => {
-    setMemories([]);
-    setError("");
-    setExpandedId(null);
-    if (scope === "organization") {
-      setNamespaceId(org.id);
-    }
-  }, [org.id, scope]);
+  const activeNamespaceId = scope === "organization" ? org.id : namespaceId.trim();
+  const namespace: MemoryNamespace | null = useMemo(
+    () => (activeNamespaceId ? { scope, id: activeNamespaceId } : null),
+    [activeNamespaceId, scope],
+  );
 
+  // Auto-load memories when a valid namespace is active (organization, or selected agent/workflow).
   useEffect(() => {
-    if (!loaded || scope !== "organization" || !org.id) return;
+    if (!initialized || !namespace) return;
     let active = true;
-    const auth: MemoryAuthContext = token.trim() ? token.trim() : { orgSlug: org.slug };
     setBusy(true);
     setError("");
     memoryService
-      .listMemories(auth, { scope: "organization", id: org.id }, { kind: kind || undefined, limit: 50 })
+      .listMemories(authContext, namespace, { kind: kind || undefined, limit: 50 })
       .then((items) => {
-        if (active) setMemories(items);
+        if (active) setEntries(items.map((memory) => ({ memory })));
       })
       .catch((cause) => {
         if (active) {
           setError(cause instanceof Error ? cause.message : String(cause));
-          setMemories([]);
+          setEntries([]);
         }
       })
       .finally(() => {
         if (active) setBusy(false);
       });
-    return () => { active = false; };
-  }, [loaded, scope, org.id, org.slug, token, kind]);
+    return () => {
+      active = false;
+    };
+  }, [initialized, authContext, namespace, kind]);
 
   const canDelete =
     scope === "organization"
       ? org.role === "owner" || org.role === "admin"
       : true;
 
-  const authContext: MemoryAuthContext = token.trim()
-    ? token.trim()
-    : { orgSlug: org.slug };
-
-  const activeNamespaceId = scope === "organization" ? org.id : namespaceId.trim();
-  const namespace: MemoryNamespace | null = activeNamespaceId
-    ? { scope, id: activeNamespaceId }
-    : null;
-
-  const run = async (action: () => Promise<Memory[]>) => {
-    if (!namespace) {
-      setError("A namespace ID is required.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    setExpandedId(null);
-    try {
-      setMemories(await action());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      setMemories([]);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = useCallback(
+    async (action: () => Promise<DisplayedMemoryEntry[]>) => {
+      if (!namespace) {
+        setError("Select or enter a namespace target first.");
+        return;
+      }
+      setBusy(true);
+      setError("");
+      setExpandedId(null);
+      try {
+        setEntries(await action());
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        setEntries([]);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [namespace],
+  );
 
   const list = () =>
-    run(() =>
-      memoryService.listMemories(authContext, namespace!, {
+    run(async () => {
+      const items = await memoryService.listMemories(authContext, namespace!, {
         kind: kind || undefined,
         limit: 50,
-      }),
-    );
+      });
+      return items.map((memory) => ({ memory }));
+    });
 
   const search = () =>
     run(async () => {
@@ -145,21 +166,53 @@ export default function MemoryExplorer() {
         searchText.trim(),
         kind ? [kind] : undefined,
       );
-      return result.results.map((item) => item.memory);
+      return result.results.map((item) => ({
+        memory: item.memory,
+        score: item.score,
+        scores: item.scores,
+        matchReasons: item.matchReasons,
+      }));
     });
 
-  const remove = async (id: string) => {
+  const confirmDelete = async () => {
+    const id = pendingDeleteId;
+    if (!id) return;
+    setPendingDeleteId(null);
     if (scope === "organization" && !canDelete) {
       setError("Deleting organization memory requires an owner or admin role.");
       return;
     }
-    if (!window.confirm("Delete this memory? This cannot be undone.")) return;
     try {
       await memoryService.deleteMemory(authContext, id);
-      setMemories((current) => current.filter((memory) => memory.id !== id));
+      setEntries((current) => current.filter((entry) => entry.memory.id !== id));
       if (expandedId === id) setExpandedId(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const agentNameById = useMemo(
+    () => new Map(agents.map((a) => [a.id, a.name])),
+    [agents],
+  );
+  const workflowNameById = useMemo(
+    () => new Map(workflows.map((w) => [w.id, w.name])),
+    [workflows],
+  );
+
+  const handleScopeChange = (newScope: MemoryNamespace["scope"]) => {
+    setScope(newScope);
+    setEntries([]);
+    setError("");
+    setExpandedId(null);
+    if (newScope === "organization") {
+      setNamespaceId(org.id);
+    } else if (newScope === "agent") {
+      setNamespaceId(agents[0]?.id ?? "");
+    } else if (newScope === "workflow") {
+      setNamespaceId(workflows[0]?.id ?? "");
+    } else {
+      setNamespaceId("");
     }
   };
 
@@ -173,7 +226,7 @@ export default function MemoryExplorer() {
               className="inline-flex min-h-7 items-center rounded px-1 text-indigo-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               href={orgUrl("/org")}
             >
-              Graph Editor
+              Workflows
             </Link>
           </li>
           <li>
@@ -191,7 +244,7 @@ export default function MemoryExplorer() {
           href={orgUrl("/org")}
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Back to Graph Editor</span>
+          <span>Back to Workflows</span>
         </Link>
       </nav>
 
@@ -203,7 +256,7 @@ export default function MemoryExplorer() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-100">Memory explorer</h1>
           <p className="text-xs text-zinc-400">
-            Inspects and manages long-term backend memory. Access is authenticated via organization membership with role-based read/delete permissions.
+            Inspect semantic, episodic, and procedural memories with relevance-scored recall and source provenance.
           </p>
         </div>
       </div>
@@ -215,29 +268,14 @@ export default function MemoryExplorer() {
         </div>
       )}
 
-      <Section title="Access and scope">
-        <Field label="Bearer token (optional manual override)">
-          <input
-            type="password"
-            autoComplete="off"
-            className={fieldClass}
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            placeholder="Leave blank to use organization session credentials"
-          />
-        </Field>
+      <Section title="Scope & recall">
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Namespace scope">
             <select
+              aria-label="Namespace scope"
               className={`studio-select ${fieldClass}`}
               value={scope}
-              onChange={(event) => {
-                const newScope = event.target.value as MemoryNamespace["scope"];
-                setScope(newScope);
-                if (newScope === "organization") {
-                  setNamespaceId(org.id);
-                }
-              }}
+              onChange={(event) => handleScopeChange(event.target.value as MemoryNamespace["scope"])}
             >
               {availableScopes.map((item) => (
                 <option key={item} value={item}>
@@ -246,17 +284,64 @@ export default function MemoryExplorer() {
               ))}
             </select>
           </Field>
-          <Field label="Namespace ID">
-            <input
-              className={fieldClass}
-              value={scope === "organization" ? org.id : namespaceId}
-              disabled={scope === "organization"}
-              onChange={(event) => setNamespaceId(event.target.value)}
-              placeholder={scope === "organization" ? org.id : "agent-id, workflow-id, …"}
-            />
+
+          <Field
+            label={
+              scope === "agent"
+                ? "Agent"
+                : scope === "workflow"
+                  ? "Workflow"
+                  : scope === "organization"
+                    ? "Organization"
+                    : "Namespace ID"
+            }
+          >
+            {scope === "agent" && agents.length > 0 ? (
+              <select
+                aria-label="Select agent"
+                className={`studio-select ${fieldClass}`}
+                value={namespaceId}
+                onChange={(event) => setNamespaceId(event.target.value)}
+              >
+                <option value="">Select an agent…</option>
+                {agents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name}
+                  </option>
+                ))}
+              </select>
+            ) : scope === "workflow" && workflows.length > 0 ? (
+              <select
+                aria-label="Select workflow"
+                className={`studio-select ${fieldClass}`}
+                value={namespaceId}
+                onChange={(event) => setNamespaceId(event.target.value)}
+              >
+                <option value="">Select a workflow…</option>
+                {workflows.map((wf) => (
+                  <option key={wf.id} value={wf.id}>
+                    {wf.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className={fieldClass}
+                value={scope === "organization" ? `${org.name} (${org.id})` : namespaceId}
+                disabled={scope === "organization"}
+                onChange={(event) => setNamespaceId(event.target.value)}
+                placeholder={
+                  scope === "organization"
+                    ? org.id
+                    : `Enter ${scope} ID…`
+                }
+              />
+            )}
           </Field>
+
           <Field label="Kind filter">
             <select
+              aria-label="Kind filter"
               className={`studio-select ${fieldClass}`}
               value={kind}
               onChange={(event) => setKind(event.target.value as MemoryKind | "")}
@@ -270,14 +355,21 @@ export default function MemoryExplorer() {
             </select>
           </Field>
         </div>
+
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[200px]">
-            <Field label="Search text (relevance-scored recall)">
+            <Field label="Semantic search (relevance-scored recall)">
               <input
                 className={fieldClass}
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Optional — leave blank and use List instead"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && searchText.trim()) {
+                    event.preventDefault();
+                    void search();
+                  }
+                }}
+                placeholder="Ask a question or search recalled facts…"
               />
             </Field>
           </div>
@@ -292,19 +384,28 @@ export default function MemoryExplorer() {
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
       </Section>
 
-      <Section title={`Results (${memories.length})`}>
+      <Section title={`Memories (${entries.length})`}>
         {busy && <p role="status" className="text-sm text-zinc-400">Loading…</p>}
-        {!busy && !memories.length && (
+        {!busy && !entries.length && (
           <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/30 px-6 py-10 text-center space-y-2">
             <Brain className="mx-auto h-7 w-7 text-zinc-500" aria-hidden="true" />
             <p className="text-sm text-zinc-400">
-              No memories loaded yet. Set a namespace above and choose List or Search.
+              No memories found in this scope yet. Choose a scope above and click List recent or Search.
             </p>
           </div>
         )}
         <ul className="space-y-2.5">
-          {memories.map((memory) => {
+          {entries.map((entry) => {
+            const { memory, score, scores, matchReasons } = entry;
             const isExpanded = expandedId === memory.id;
+            const relevancePct = typeof score === "number" ? Math.round(Math.max(0, Math.min(1, score)) * 100) : null;
+            const sourceAgentLabel = memory.source.agentId
+              ? agentNameById.get(memory.source.agentId) ?? memory.source.agentId
+              : null;
+            const sourceWorkflowLabel = memory.source.workflowId
+              ? workflowNameById.get(memory.source.workflowId) ?? memory.source.workflowId
+              : null;
+
             return (
               <li key={memory.id} className="rounded-xl border border-zinc-800 bg-zinc-950/50 p-3.5 transition-colors hover:border-zinc-700">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -322,7 +423,7 @@ export default function MemoryExplorer() {
                       )}
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <p className="break-words text-sm font-medium text-zinc-100">
-                          {memory.subject || memory.title || memory.content.slice(0, 80)}
+                          {memory.subject || memory.title || memory.content.slice(0, 120)}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
                           <span className="rounded-full border border-purple-500/30 bg-purple-950/30 px-2 py-0.5 text-[10px] font-medium text-purple-300">
@@ -331,16 +432,19 @@ export default function MemoryExplorer() {
                           <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
                             {memory.status}
                           </span>
+                          {relevancePct !== null && (
+                            <span
+                              data-testid="memory-relevance-badge"
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-950/40 px-2 py-0.5 text-[10px] font-semibold text-emerald-300"
+                            >
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {relevancePct}% match
+                            </span>
+                          )}
                           <span className="text-[11px] text-zinc-400">
                             importance {memory.importance} · created {formatDateTime(memory.createdAt)}
                           </span>
                         </div>
-                        <p className="text-xs text-zinc-500">
-                          Source: {memory.source.type}
-                          {memory.source.agentId ? ` · agent ${memory.source.agentId}` : ""}
-                          {memory.source.runId ? ` · run ${memory.source.runId}` : ""}
-                          {memory.source.workflowId ? ` · workflow ${memory.source.workflowId}` : ""}
-                        </p>
                       </div>
                     </div>
                   </button>
@@ -348,7 +452,7 @@ export default function MemoryExplorer() {
                     <Button
                       variant="destructive"
                       size="sm"
-                      onClick={() => void remove(memory.id)}
+                      onClick={() => setPendingDeleteId(memory.id)}
                       className="gap-1.5 text-xs"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -363,16 +467,177 @@ export default function MemoryExplorer() {
                     </span>
                   )}
                 </div>
+
+                {/* Clickable provenance links */}
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-xs text-zinc-500">
+                  <span>Source: {memory.source.type}</span>
+                  {memory.source.agentId && (
+                    <>
+                      <span>·</span>
+                      <Link
+                        href={orgUrl(`/org/agents/${encodeURIComponent(memory.source.agentId)}`)}
+                        className="text-indigo-300 hover:underline"
+                      >
+                        Agent: {sourceAgentLabel}
+                      </Link>
+                    </>
+                  )}
+                  {memory.source.runId && (
+                    <>
+                      <span>·</span>
+                      <Link
+                        href={orgUrl(`/runs/${encodeURIComponent(memory.source.runId)}`)}
+                        className="text-indigo-300 hover:underline"
+                      >
+                        Run: {memory.source.runId}
+                      </Link>
+                    </>
+                  )}
+                  {memory.source.workflowId && (
+                    <>
+                      <span>·</span>
+                      <Link
+                        href={orgUrl("/org")}
+                        className="text-indigo-300 hover:underline"
+                      >
+                        Workflow: {sourceWorkflowLabel}
+                      </Link>
+                    </>
+                  )}
+                </div>
+
+                {/* Structured reader when expanded */}
                 {isExpanded && (
-                  <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-800 bg-zinc-900/80 p-3 font-mono text-xs text-zinc-300">
-                    {JSON.stringify(memory, null, 2)}
-                  </pre>
+                  <div className="mt-3 ml-6 space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3.5">
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Content</p>
+                      <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-200">
+                        {memory.content}
+                      </p>
+                    </div>
+
+                    {scores && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                          Recall Score Breakdown
+                        </p>
+                        <div className="flex flex-wrap gap-2 text-[11px] text-zinc-300">
+                          <span className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5">
+                            Semantic: {Math.round(scores.semantic * 100)}%
+                          </span>
+                          <span className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5">
+                            Lexical: {Math.round(scores.lexical * 100)}%
+                          </span>
+                          <span className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5">
+                            Recency: {Math.round(scores.recency * 100)}%
+                          </span>
+                          <span className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5">
+                            Importance: {Math.round(scores.importance * 100)}%
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {matchReasons && matchReasons.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {matchReasons.map((reason) => (
+                          <span
+                            key={reason}
+                            className="rounded border border-indigo-500/30 bg-indigo-950/30 px-2 py-0.5 text-[10px] text-indigo-300"
+                          >
+                            {reason}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {(memory.situation || memory.action || memory.result || memory.lesson) && (
+                      <div className="grid gap-2 sm:grid-cols-2 text-xs">
+                        {memory.situation && (
+                          <div className="rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Situation</p>
+                            <p className="mt-0.5 text-zinc-300">{memory.situation}</p>
+                          </div>
+                        )}
+                        {memory.action && (
+                          <div className="rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Action</p>
+                            <p className="mt-0.5 text-zinc-300">{memory.action}</p>
+                          </div>
+                        )}
+                        {memory.result && (
+                          <div className="rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Result</p>
+                            <p className="mt-0.5 text-zinc-300">{memory.result}</p>
+                          </div>
+                        )}
+                        {memory.lesson && (
+                          <div className="rounded border border-emerald-500/20 bg-emerald-950/20 p-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">Lesson</p>
+                            <p className="mt-0.5 text-emerald-200">{memory.lesson}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {(memory.trigger || memory.procedure) && (
+                      <div className="grid gap-2 sm:grid-cols-2 text-xs">
+                        {memory.trigger && (
+                          <div className="rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Trigger</p>
+                            <p className="mt-0.5 text-zinc-300">{memory.trigger}</p>
+                          </div>
+                        )}
+                        {memory.procedure && (
+                          <div className="rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Procedure</p>
+                            <p className="mt-0.5 whitespace-pre-wrap text-zinc-300">{memory.procedure}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5 text-[10px] text-zinc-400">
+                      <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5">
+                        visibility: {memory.visibility}
+                      </span>
+                      {typeof memory.confidence === "number" && (
+                        <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5">
+                          confidence: {Math.round(memory.confidence * 100)}%
+                        </span>
+                      )}
+                      {typeof memory.accessCount === "number" && (
+                        <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5">
+                          accessed: {memory.accessCount}×
+                        </span>
+                      )}
+                    </div>
+
+                    <details className="text-xs">
+                      <summary className="cursor-pointer text-[11px] text-zinc-400 hover:text-zinc-200">
+                        Raw JSON record
+                      </summary>
+                      <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
+                        {JSON.stringify(memory, null, 2)}
+                      </pre>
+                    </details>
+                  </div>
                 )}
               </li>
             );
           })}
         </ul>
       </Section>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteId)}
+        title="Delete memory"
+        description="Delete this memory permanently? This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </PageContainer>
   );
 }

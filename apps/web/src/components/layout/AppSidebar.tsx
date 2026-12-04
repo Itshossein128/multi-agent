@@ -3,20 +3,24 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bot,
   Boxes,
   Building2,
   CalendarClock,
   ChevronsLeft,
   ChevronsRight,
   Columns3,
+  Database,
   FolderKanban,
   LayoutDashboard,
   Mail,
   Network,
-  Wallet,
+  Play,
   Settings,
+  Wallet,
   Webhook,
   Workflow,
+  Wrench,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -40,31 +44,34 @@ type NavGroup = {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Work",
+    label: "Studio",
     items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard, match: "exact" },
-      { href: "/tasks", label: "Tasks", icon: Columns3 },
-      { href: "/projects", label: "Projects", icon: FolderKanban },
-      { href: "/workspaces", label: "Project workspaces", icon: Boxes },
-    ],
-  },
-  {
-    label: "Orchestration",
-    items: [
-      { href: "/org", label: "Org", icon: Workflow },
-      { href: "/organization", label: "Goals", icon: Network },
-      { href: "/routines", label: "Routines", icon: CalendarClock },
+      { href: "/org", label: "Workflows", icon: Workflow, match: "exact" },
+      { href: "/org/agents", label: "Agents", icon: Bot },
+      { href: "/org/tools", label: "Tools & MCP", icon: Wrench },
+      { href: "/runs", label: "Runs", icon: Play },
+      { href: "/org/memory", label: "Memory", icon: Database },
     ],
   },
   {
     label: "Operations",
     items: [
+      { href: "/", label: "Dashboard", icon: LayoutDashboard, match: "exact" },
+      { href: "/tasks", label: "Tasks", icon: Columns3 },
+      { href: "/projects", label: "Projects", icon: FolderKanban },
+      { href: "/routines", label: "Routines", icon: CalendarClock },
       { href: "/budgets", label: "Budgets", icon: Wallet },
+      { href: "/organization", label: "Goals & Org", icon: Network },
+      { href: "/workspaces", label: "Workspaces", icon: Boxes },
       { href: "/webhooks", label: "Webhooks", icon: Webhook },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
+
+function normalizePath(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+}
 
 type AppSidebarProps = {
   open: boolean;
@@ -161,10 +168,12 @@ export function AppSidebar({
                   {group.items.map((item) => {
                     const relative = item.href === "/" ? "" : item.href;
                     const href = org ? orgPath(org.org.slug, relative) : item.href;
+                    const normalizedPath = normalizePath(pathname || "/");
+                    const normalizedHref = normalizePath(href);
                     const active =
                       item.match === "exact"
-                        ? pathname === href || Boolean(org && /^\/o\/[^/]+\/?$/.test(pathname) && item.href === "/")
-                        : pathname === href || pathname.startsWith(`${href}/`);
+                        ? normalizedPath === normalizedHref
+                        : normalizedPath === normalizedHref || normalizedPath.startsWith(`${normalizedHref}/`);
                     const Icon = item.icon;
                     return (
                       <li key={item.href}>

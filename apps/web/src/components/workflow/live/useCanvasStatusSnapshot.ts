@@ -3,7 +3,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { ApprovalRequest, Run, RunEvent } from "@multi-agent/types";
 import { useRunStore } from "@/store/useRunStore";
-import { isStatusChangingEvent } from "@/lib/runCanvasProjection";
+import { isCanvasProjectionEvent } from "@/lib/runCanvasProjection";
 
 export const CANVAS_STATUS_COMMIT_MS = 32;
 
@@ -22,7 +22,7 @@ function selectSnapshot(): CanvasStatusSnapshot {
   const state = useRunStore.getState();
   return {
     runId: state.runId,
-    events: state.events.filter(event => isStatusChangingEvent(event.type)),
+    events: state.events.filter(isCanvasProjectionEvent),
     run: state.run,
     approvals: state.approvals,
   };

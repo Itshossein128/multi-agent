@@ -47,16 +47,14 @@ export function ApprovalGateModal({
     return null;
   }
 
-  const report: ConsolidatedGapReport = context.consolidatedGapReport ?? {
-    totalUserStories: 0,
-    auditedCount: 0,
-    averageCompletenessScore: 0,
-    criticalGapsCount: 0,
-    allGaps: [],
-    remediationPlanSummary: "No gaps reported",
-    estimatedEffortHours: 0,
-    preparedAt: new Date().toISOString(),
-  };
+  const report: ConsolidatedGapReport | null = context.consolidatedGapReport ?? null;
+  const hasGapReport = Boolean(
+    report &&
+      (report.totalUserStories > 0 ||
+        report.auditedCount > 0 ||
+        report.allGaps.length > 0 ||
+        (report.remediationPlanSummary && report.remediationPlanSummary !== "No gaps reported")),
+  );
 
   const handleApprove = async () => {
     await onApprove(decisionNotes.trim() || undefined);
@@ -101,7 +99,7 @@ export function ApprovalGateModal({
                 id="approval-gate-title"
                 className="text-base font-semibold text-zinc-100 tracking-tight"
               >
-                Human Approval Gate — Remediation Authorization
+                {hasGapReport ? "Human Approval Gate — Review & Authorize" : "Human Approval Gate"}
               </h2>
               <p className="text-xs text-zinc-400">
                 Gate ID: <span className="font-mono text-zinc-300">{context.gateId}</span> &bull; Run:{" "}
@@ -126,110 +124,134 @@ export function ApprovalGateModal({
           <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4 text-xs text-amber-300">
             <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400 mt-0.5" />
             <div className="space-y-1">
-              <p className="font-medium">{context.message || "Approval required before modifying code."}</p>
+              <p className="font-medium">{context.message || "Human approval required before continuing execution."}</p>
               <p className="text-zinc-400">
-                Review the consolidated gap audit findings below before authorizing downstream code implementation.
-                Rejection cleanly halts execution without modifying sandbox files.
+                {hasGapReport
+                  ? "Review the structured findings below before authorizing downstream execution. Rejecting halts the branch cleanly."
+                  : "Review the run context and approve, request clarification, or reject to steer downstream execution."}
               </p>
             </div>
           </div>
 
-          {/* Metric KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">User Stories</div>
-              <div className="mt-1 text-2xl font-bold text-zinc-100">{report.totalUserStories}</div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Audited Count</div>
-              <div className="mt-1 text-2xl font-bold text-zinc-100">{report.auditedCount}</div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Avg Completeness</div>
-              <div
-                className={`mt-1 text-2xl font-bold ${
-                  report.averageCompletenessScore >= 80
-                    ? "text-emerald-400"
-                    : report.averageCompletenessScore >= 50
-                      ? "text-amber-400"
-                      : "text-rose-400"
-                }`}
-              >
-                {report.averageCompletenessScore}%
-              </div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Critical Gaps</div>
-              <div
-                className={`mt-1 text-2xl font-bold ${
-                  report.criticalGapsCount > 0 ? "text-rose-400" : "text-emerald-400"
-                }`}
-              >
-                {report.criticalGapsCount}
-              </div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Estimated Effort</div>
-              <div className="mt-1 text-2xl font-bold text-zinc-100">{report.estimatedEffortHours} hrs</div>
-            </div>
-          </div>
-
-          {/* Remediation Plan Summary */}
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              <FileCode2 className="h-4 w-4 text-indigo-400" />
-              Remediation Plan Summary
-            </div>
-            <p className="text-xs text-zinc-300 leading-relaxed whitespace-pre-wrap">
-              {report.remediationPlanSummary}
-            </p>
-          </div>
-
-          {/* Identified Gaps List */}
-          {report.allGaps && report.allGaps.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                  Identified Gaps ({report.allGaps.length})
-                </h3>
-              </div>
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {report.allGaps.map((gap, index) => (
+          {hasGapReport && report ? (
+            <>
+              {/* Metric KPI Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Items</div>
+                  <div className="mt-1 text-2xl font-bold text-zinc-100">{report.totalUserStories}</div>
+                </div>
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Reviewed</div>
+                  <div className="mt-1 text-2xl font-bold text-zinc-100">{report.auditedCount}</div>
+                </div>
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Completeness</div>
                   <div
-                    key={`${gap.title}-${index}`}
-                    className="rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-3 text-xs space-y-1.5"
+                    className={`mt-1 text-2xl font-bold ${
+                      report.averageCompletenessScore >= 80
+                        ? "text-emerald-400"
+                        : report.averageCompletenessScore >= 50
+                          ? "text-amber-400"
+                          : "text-rose-400"
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-zinc-200">{gap.title}</span>
-                      <span
-                        className={`inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${severityBadgeClass(
-                          gap.severity,
-                        )}`}
-                      >
-                        {gap.severity}
-                      </span>
-                    </div>
-                    <p className="text-zinc-400 text-[11px]">{gap.description}</p>
-                    {gap.missingFiles && gap.missingFiles.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {gap.missingFiles.map((file) => (
-                          <span
-                            key={file}
-                            className="font-mono text-[10px] bg-zinc-800/80 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-700/50"
-                          >
-                            {file}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {gap.suggestedFix && (
-                      <p className="text-[11px] text-emerald-400/90 pt-1">
-                        <span className="font-semibold text-emerald-500">Suggested Fix:</span> {gap.suggestedFix}
-                      </p>
-                    )}
+                    {report.averageCompletenessScore}%
                   </div>
-                ))}
+                </div>
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Critical Findings</div>
+                  <div
+                    className={`mt-1 text-2xl font-bold ${
+                      report.criticalGapsCount > 0 ? "text-rose-400" : "text-emerald-400"
+                    }`}
+                  >
+                    {report.criticalGapsCount}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Est. Effort</div>
+                  <div className="mt-1 text-2xl font-bold text-zinc-100">{report.estimatedEffortHours} hrs</div>
+                </div>
               </div>
+
+              {/* Plan Summary */}
+              {report.remediationPlanSummary && (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    <FileCode2 className="h-4 w-4 text-indigo-400" />
+                    Proposed Action Summary
+                  </div>
+                  <p className="text-xs text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                    {report.remediationPlanSummary}
+                  </p>
+                </div>
+              )}
+
+              {/* Identified Findings List */}
+              {report.allGaps && report.allGaps.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Findings ({report.allGaps.length})
+                    </h3>
+                  </div>
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {report.allGaps.map((gap, index) => (
+                      <div
+                        key={`${gap.title}-${index}`}
+                        className="rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-3 text-xs space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-zinc-200">{gap.title}</span>
+                          <span
+                            className={`inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${severityBadgeClass(
+                              gap.severity,
+                            )}`}
+                          >
+                            {gap.severity}
+                          </span>
+                        </div>
+                        <p className="text-zinc-400 text-[11px]">{gap.description}</p>
+                        {gap.missingFiles && gap.missingFiles.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {gap.missingFiles.map((file) => (
+                              <span
+                                key={file}
+                                className="font-mono text-[10px] bg-zinc-800/80 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-700/50"
+                              >
+                                {file}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {gap.suggestedFix && (
+                          <p className="text-[11px] text-emerald-400/90 pt-1">
+                            <span className="font-semibold text-emerald-500">Suggested Fix:</span> {gap.suggestedFix}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4 space-y-2 text-xs">
+              <div className="flex items-center gap-2 font-semibold uppercase tracking-wider text-zinc-400">
+                <FileCode2 className="h-4 w-4 text-indigo-400" />
+                Approval Context
+              </div>
+              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-zinc-300">
+                <div>
+                  <dt className="text-[10px] uppercase tracking-wider text-zinc-500">Node / Gate</dt>
+                  <dd className="font-mono text-xs">{context.nodeId || context.gateId}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] uppercase tracking-wider text-zinc-500">Workflow Run</dt>
+                  <dd className="font-mono text-xs">{context.runId}</dd>
+                </div>
+              </dl>
             </div>
           )}
 

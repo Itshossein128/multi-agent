@@ -9,6 +9,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowUpRight,
+  Plug,
   Plus,
   RefreshCw,
   Search,
@@ -16,9 +17,11 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { getMcpServerAlias } from "@multi-agent/types";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { workflowService } from "@/services/workflowService";
 import { Button } from "@/components/ui/button";
+import { McpServerImportPanel } from "@/components/tools/McpServerImportPanel";
 
 function impactBadgeClass(impact?: string): string {
   switch (impact) {
@@ -42,11 +45,17 @@ export default function ToolRegistry() {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [showMcpImport, setShowMcpImport] = useState(false);
 
   const tools = useQuery({
     queryKey: ["org", orgId, "tool-registry"],
     queryFn: () => workflowService.listTools(),
     refetchOnMount: "always",
+  });
+
+  const agents = useQuery({
+    queryKey: ["org", orgId, "agents"],
+    queryFn: () => workflowService.listAgents(),
   });
 
   const categories = useMemo(() => {
@@ -60,11 +69,13 @@ export default function ToolRegistry() {
     return rows.filter((tool) => {
       if (categoryFilter !== "all" && tool.category !== categoryFilter) return false;
       if (!q) return true;
+      const mcpAlias = getMcpServerAlias(tool);
       return (
         tool.name.toLowerCase().includes(q) ||
         (tool.description ?? "").toLowerCase().includes(q) ||
         tool.category.toLowerCase().includes(q) ||
-        (tool.impact ?? "").toLowerCase().includes(q)
+        (tool.impact ?? "").toLowerCase().includes(q) ||
+        (mcpAlias ?? "").toLowerCase().includes(q)
       );
     });
   }, [tools.data, search, categoryFilter]);
@@ -153,6 +164,22 @@ export default function ToolRegistry() {
           </Button>
           <Button
             type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={showMcpImport}
+            disabled={busy}
+            onClick={() => setShowMcpImport((prev) => !prev)}
+            className={`gap-1.5 text-xs cursor-pointer ${
+              showMcpImport
+                ? "border-violet-500/60 bg-violet-950/50 text-violet-200 hover:bg-violet-950/70"
+                : "border-violet-500/35 bg-violet-950/25 text-violet-300 hover:border-violet-400/60 hover:bg-violet-950/45 hover:text-violet-200"
+            }`}
+          >
+            <Plug className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Import from MCP Server
+          </Button>
+          <Button
+            type="button"
             size="sm"
             disabled={busy}
             onClick={() => void handleCreate()}
@@ -163,6 +190,18 @@ export default function ToolRegistry() {
           </Button>
         </div>
       </div>
+
+      {/* MCP Server Import Panel */}
+      {showMcpImport && (
+        <McpServerImportPanel
+          agents={agents.data ?? []}
+          onImported={() => {
+            void tools.refetch();
+            void agents.refetch();
+          }}
+          onClose={() => setShowMcpImport(false)}
+        />
+      )}
 
       {/* Search & Category Filter Toolbar */}
       {(tools.data?.length ?? 0) > 0 && (
@@ -285,6 +324,7 @@ export default function ToolRegistry() {
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filteredTools.map((tool) => {
             const enabled = tool.enabled !== false;
+            const mcpServer = getMcpServerAlias(tool);
             return (
               <li
                 key={tool.id}
@@ -326,9 +366,17 @@ export default function ToolRegistry() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-3 text-xs text-zinc-400">
-                  <span className="rounded-md border border-zinc-800 bg-zinc-950/60 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                    {tool.category}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-md border border-zinc-800 bg-zinc-950/60 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                      {tool.category}
+                    </span>
+                    {tool.category === "mcp" && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-950/40 px-2 py-0.5 font-mono text-[10px] font-medium text-violet-300">
+                        <Plug className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                        {mcpServer ? `MCP · ${mcpServer}` : "MCP · unconfigured"}
+                      </span>
+                    )}
+                  </div>
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${impactBadgeClass(tool.impact)}`}
                   >

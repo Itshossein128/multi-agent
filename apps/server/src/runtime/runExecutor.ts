@@ -979,7 +979,19 @@ export class RunExecutor {
         workflowId: request.workflow.id,
         tools: request.tools,
         stepBudget,
-        guardrails: this.guardrails,
+        guardrails: {
+          maxWorkflowSteps: this.guardrails.maxWorkflowSteps,
+          maxConcurrentBranches: this.guardrails.maxConcurrentBranches,
+          maxNodeRetryAttempts: this.guardrails.maxNodeRetryAttempts,
+          maxNodeRetryBackoffMs: this.guardrails.maxNodeRetryBackoffMs,
+          maxNodes: this.guardrails.maxNodes,
+          maxEdges: this.guardrails.maxEdges,
+          maxBranches: this.guardrails.maxBranches,
+          supportedToolCategories: this.guardrails.supportedToolCategories,
+          allowToolSideEffects: this.guardrails.allowToolSideEffects,
+          knownWorkflowIds: this.guardrails.knownWorkflowIds,
+          resolveWorkflowDefinition: this.guardrails.resolveWorkflowDefinition,
+        },
         branchSignals: this.branchControllers.get(runId),
         onAgentEvent: (event: Parameters<NonNullable<CompileOptions["onAgentEvent"]>>[0]) => {
           this.appendAgentEvent(runId, event);

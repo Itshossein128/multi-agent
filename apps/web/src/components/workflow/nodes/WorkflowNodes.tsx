@@ -17,7 +17,10 @@ import {
   GitMerge,
   LogIn,
   LogOut,
+  Plug,
+  Repeat,
   ShieldCheck,
+  Sparkles,
   Wrench,
 } from "lucide-react";
 import {
@@ -31,6 +34,8 @@ import {
   ToolRecord,
   WorkflowNode,
   agentBackendLabel,
+  getMcpServerAlias,
+  getMcpToolName,
 } from "@/lib/workflow/types";
 import { cn } from "@/lib/utils";
 import { APPROVAL_HANDLE_AFFORDANCES } from "@/lib/workflow/canvasRoutingHandles";
@@ -41,6 +46,8 @@ export interface WorkflowNodeData extends Record<string, unknown>, LiveWorkflowN
   node: WorkflowNode;
   agent?: AgentRecord;
   tool?: ToolRecord;
+  agentTools?: ToolRecord[];
+  isToolDropTarget?: boolean;
   issueCount: number;
   issueTitle?: string;
 }
@@ -80,6 +87,7 @@ interface NodeShellProps extends LiveWorkflowNodeDataFields {
   title: string;
   subtitle: string;
   issueTitle?: string;
+  isToolDropTarget?: boolean;
   showTarget?: boolean;
   showSource?: boolean;
   children?: React.ReactNode;
@@ -93,6 +101,7 @@ function NodeShell({
   node,
   issueCount,
   issueTitle,
+  isToolDropTarget,
   icon,
   title,
   subtitle,
@@ -110,6 +119,7 @@ function NodeShell({
         "w-56 rounded-xl border bg-zinc-950/95 px-3 py-2.5 shadow-xl backdrop-blur-md transition-all",
         selected ? cn(meta.borderSelected, "shadow-indigo-500/10") : meta.border,
         issueCount > 0 && "border-red-500/70 ring-1 ring-red-500/40",
+        isToolDropTarget && "ring-2 ring-amber-400 border-amber-400",
         liveStatus && liveClasses[waitingApproval ? "waiting_human" : liveStatus]
       )}
     >
@@ -141,8 +151,111 @@ function NodeShell({
   );
 }
 
+interface AgentToolChip {
+  key: string;
+  kind: "mcp" | "tool";
+  label: string;
+  title: string;
+  muted: boolean;
+}
+
+const MAX_VISIBLE_TOOL_CHIPS = 4;
+
+function formatCompactTokens(tokens: number): string {
+  if (tokens >= 1000) {
+    return `${(tokens / 1000).toFixed(1).replace(/\.0$/, "")}k tok`;
+  }
+  return `${Math.round(tokens)} tok`;
+}
+
+function formatCompactDuration(ms: number): string {
+  if (ms >= 1000) {
+    return `${(ms / 1000).toFixed(1).replace(/\.0$/, "")}s`;
+  }
+  return `${Math.round(ms)}ms`;
+}
+
+function buildAgentToolChips(
+  agent: AgentRecord,
+  agentTools: ToolRecord[] | undefined,
+  activeTools: string[] | undefined,
+): { chips: AgentToolChip[]; activeCount: number; toolsOffForStep: boolean } {
+  const byId = new Map((agentTools ?? []).map((t) => [t.id, t]));
+  const toolsOffForStep = Array.isArray(activeTools) && activeTools.length === 0;
+  const activeSet = Array.isArray(activeTools) ? new Set(activeTools) : null;
+
+  const mcpGroups = new Map<string, { id: string; name: string; active: boolean }[]>();
+  const regularTools: { id: string; name: string; active: boolean }[] = [];
+  let activeCount = 0;
+
+  for (const toolId of agent.tools) {
+    const resolved = byId.get(toolId);
+    const isActive = !toolsOffForStep && (activeSet === null || activeSet.has(toolId));
+    if (isActive) activeCount++;
+
+    if (resolved?.category === "mcp") {
+      const alias = getMcpServerAlias(resolved) ?? "mcp";
+      const list = mcpGroups.get(alias) ?? [];
+      list.push({ id: toolId, name: resolved.name, active: isActive });
+      mcpGroups.set(alias, list);
+    } else {
+      regularTools.push({
+        id: toolId,
+        name: resolved?.name ?? toolId,
+        active: isActive,
+      });
+    }
+  }
+
+  const chips: AgentToolChip[] = [];
+
+  for (const [alias, items] of mcpGroups.entries()) {
+    const activeInGroup = items.filter((item) => item.active).length;
+    const allMuted = activeInGroup === 0;
+    const isPartial = activeInGroup > 0 && activeInGroup < items.length;
+    const label = isPartial
+      ? `MCP: ${alias} (${activeInGroup}/${items.length})`
+      : items.length > 1
+        ? `MCP: ${alias} (${items.length})`
+        : `MCP: ${alias}`;
+    chips.push({
+      key: `mcp:${alias}`,
+      kind: "mcp",
+      label,
+      title: `MCP server ${alias}: ${items.map((i) => i.name).join(", ")}`,
+      muted: allMuted,
+    });
+  }
+
+  for (const item of regularTools) {
+    chips.push({
+      key: `tool:${item.id}`,
+      kind: "tool",
+      label: item.name,
+      title: item.active ? item.name : `${item.name} (inactive for this step)`,
+      muted: !item.active,
+    });
+  }
+
+  return { chips, activeCount, toolsOffForStep };
+}
+
 function AgentNodeComponent(props: NodeProps) {
-  const { node, agent, issueCount, issueTitle } = useNodeData(props);
+  const data = useNodeData(props);
+  const {
+    node,
+    agent,
+    agentTools,
+    isToolDropTarget,
+    issueCount,
+    issueTitle,
+    liveActiveTool,
+    liveToolCallCount,
+    liveIsThinking,
+    liveTokens,
+    liveDurationMs,
+    liveLoopIteration,
+  } = data;
   const config = node.config as AgentNodeConfig;
   const linked = Boolean(config.agentId && agent);
   const hasPersistentSession =
@@ -153,28 +266,120 @@ function AgentNodeComponent(props: NodeProps) {
       : config.sessionMode === "node"
         ? "Session: node-persistent"
         : null;
+
+  const toolSummary = agent
+    ? buildAgentToolChips(agent, agentTools, config.activeTools)
+    : null;
+  const toolsSubtitle = agent
+    ? Array.isArray(config.activeTools)
+      ? `${toolSummary?.activeCount ?? 0}/${agent.tools.length} tools`
+      : `${agent.tools.length} tools`
+    : null;
+  const visibleChips = toolSummary ? toolSummary.chips.slice(0, MAX_VISIBLE_TOOL_CHIPS) : [];
+  const hiddenChips = toolSummary ? toolSummary.chips.slice(MAX_VISIBLE_TOOL_CHIPS) : [];
+
+  const effectiveMode = config.executionMode ?? agent?.executionMode;
+  const isReact = Boolean(agent) && (toolSummary?.activeCount ?? 0) > 0 && effectiveMode !== "single_turn";
+  const hasLiveMetrics =
+    liveTokens !== undefined ||
+    liveDurationMs !== undefined ||
+    (liveLoopIteration !== undefined && liveLoopIteration > 0) ||
+    (liveToolCallCount !== undefined && liveToolCallCount > 0);
+  const hasLiveTelemetry = Boolean(liveActiveTool || liveIsThinking || hasLiveMetrics);
+
   return (
     <NodeShell
-      {...useNodeData(props)}
+      {...data}
       selected={Boolean(props.selected)}
       node={node}
       issueCount={issueCount}
       issueTitle={issueTitle}
+      isToolDropTarget={isToolDropTarget}
       icon={<Bot className="h-4 w-4" />}
       title={agent?.name ?? "Unlinked agent"}
-      subtitle={agent ? `${agentBackendLabel(agent.backend)} · ${agent.tools.length} tools` : "Not linked to an agent"}
+      subtitle={agent ? `${agentBackendLabel(agent.backend)} · ${toolsSubtitle}` : "Not linked to an agent"}
     >
-      {hasPersistentSession && sessionBadgeLabel && (
+      {(isReact || (hasPersistentSession && sessionBadgeLabel)) && (
         <div
-          data-testid="agent-node-session-badge"
-          className="mt-1.5 flex items-center gap-1 border-t border-zinc-800/80 pt-1.5"
+          data-testid={hasPersistentSession && sessionBadgeLabel ? "agent-node-session-badge" : "agent-node-mode-row"}
+          className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-zinc-800/80 pt-1.5"
         >
-          <span
-            className="truncate rounded bg-indigo-950/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-indigo-300"
-            title={sessionBadgeLabel}
-          >
-            {sessionBadgeLabel}
-          </span>
+          {isReact && (
+            <span
+              data-testid="agent-node-react-badge"
+              className="rounded border border-indigo-500/35 bg-indigo-950/60 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-indigo-300"
+            >
+              ReAct
+            </span>
+          )}
+          {hasPersistentSession && sessionBadgeLabel && (
+            <span
+              className="truncate rounded bg-indigo-950/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-indigo-300"
+              title={sessionBadgeLabel}
+            >
+              {sessionBadgeLabel}
+            </span>
+          )}
+        </div>
+      )}
+      {hasLiveTelemetry && (
+        <div
+          data-testid="agent-live-telemetry"
+          className="mt-1.5 space-y-1 border-t border-zinc-800/80 pt-1.5"
+        >
+          {liveActiveTool && (
+            <div
+              data-testid="agent-live-active-tool"
+              className="flex items-center gap-1.5 rounded-md border border-amber-500/35 bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-medium text-amber-200"
+            >
+              <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-amber-400" aria-hidden="true" />
+              <span className="truncate">Calling {liveActiveTool}…</span>
+            </div>
+          )}
+          {liveIsThinking && !liveActiveTool && (
+            <div
+              data-testid="agent-live-thinking"
+              className="flex items-center gap-1.5 rounded-md border border-violet-500/35 bg-violet-950/50 px-1.5 py-0.5 text-[10px] font-medium text-violet-200"
+            >
+              <Sparkles className="h-2.5 w-2.5 shrink-0 animate-pulse text-violet-300" aria-hidden="true" />
+              <span>Thinking…</span>
+            </div>
+          )}
+          {hasLiveMetrics && (
+            <div className="flex flex-wrap items-center gap-1">
+              {liveLoopIteration !== undefined && liveLoopIteration > 0 && (
+                <span
+                  data-testid="agent-live-loop-iteration"
+                  className="inline-flex items-center gap-0.5 rounded border border-sky-500/35 bg-sky-950/50 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200"
+                >
+                  <Repeat className="h-2.5 w-2.5" aria-hidden="true" />
+                  Iter {liveLoopIteration}
+                </span>
+              )}
+              {(liveTokens !== undefined || liveDurationMs !== undefined) && (
+                <span
+                  data-testid="agent-live-metrics"
+                  className="inline-flex items-center rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[9px] text-zinc-300"
+                >
+                  {[
+                    liveTokens !== undefined ? formatCompactTokens(liveTokens) : null,
+                    liveDurationMs !== undefined ? formatCompactDuration(liveDurationMs) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
+              {liveToolCallCount !== undefined && liveToolCallCount > 0 && (
+                <span
+                  data-testid="agent-live-tool-count"
+                  className="inline-flex items-center gap-0.5 rounded border border-amber-500/30 bg-amber-950/40 px-1.5 py-0.5 text-[9px] font-medium text-amber-200"
+                >
+                  <Wrench className="h-2.5 w-2.5" aria-hidden="true" />
+                  {liveToolCallCount}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
       {agent?.description && (
@@ -185,24 +390,96 @@ function AgentNodeComponent(props: NodeProps) {
       {linked && agent && agent.systemPrompt.trim() === "" && (
         <p className="mt-1 text-[10px] text-amber-400/90">No system prompt</p>
       )}
+      {agent && agent.tools.length > 0 && toolSummary && (
+        <div
+          data-testid="agent-node-tools-tray"
+          className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-zinc-800/80 pt-1.5"
+        >
+          {toolSummary.toolsOffForStep && (
+            <span
+              data-testid="agent-node-tools-off"
+              className="inline-flex items-center rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400"
+            >
+              Tools off for step
+            </span>
+          )}
+          {visibleChips.map((chip) => (
+            <span
+              key={chip.key}
+              title={chip.title}
+              data-tool-muted={chip.muted ? "true" : undefined}
+              className={cn(
+                "inline-flex max-w-[11rem] items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-medium leading-tight",
+                chip.kind === "mcp"
+                  ? "border-violet-500/35 bg-violet-950/60 text-violet-200"
+                  : "border-amber-500/30 bg-amber-950/40 text-amber-200",
+                chip.muted && "opacity-45 line-through",
+              )}
+            >
+              {chip.kind === "mcp" ? (
+                <Plug className="h-2.5 w-2.5 shrink-0 text-violet-300" aria-hidden="true" />
+              ) : (
+                <Wrench className="h-2.5 w-2.5 shrink-0 text-amber-300" aria-hidden="true" />
+              )}
+              <span className="truncate">{chip.label}</span>
+            </span>
+          ))}
+          {hiddenChips.length > 0 && (
+            <span
+              title={hiddenChips.map((c) => c.label).join(", ")}
+              className="inline-flex items-center rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-300"
+            >
+              +{hiddenChips.length}
+            </span>
+          )}
+        </div>
+      )}
+      {isToolDropTarget && (
+        <div
+          data-testid="agent-node-drop-hint"
+          className="mt-1.5 rounded-md border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-center text-[10px] font-semibold text-amber-200"
+        >
+          Drop to attach to agent
+        </div>
+      )}
     </NodeShell>
   );
 }
 
 function ToolNodeComponent(props: NodeProps) {
-  const { node, tool, issueCount, issueTitle } = useNodeData(props);
+  const data = useNodeData(props);
+  const { node, tool, issueCount, issueTitle } = data;
   const config = node.config as ToolNodeConfig;
+  const mcpServer = tool ? getMcpServerAlias(tool) : null;
+  const mcpToolName = tool ? getMcpToolName(tool) : null;
+  const categoryLabel =
+    tool?.category === "mcp"
+      ? mcpServer && mcpToolName
+        ? `MCP · ${mcpServer}/${mcpToolName}`
+        : mcpServer
+          ? `MCP · ${mcpServer}`
+          : "mcp"
+      : tool?.category ?? "";
+
   return (
     <NodeShell
-      {...useNodeData(props)}
+      {...data}
       selected={Boolean(props.selected)}
       node={node}
       issueCount={issueCount}
       issueTitle={issueTitle}
       icon={<Wrench className="h-4 w-4" />}
       title={tool?.name ?? "Unlinked tool"}
-      subtitle={tool ? `${tool.category}${tool.enabled ? "" : " · disabled"}` : "Not linked to a tool"}
+      subtitle={tool ? `${categoryLabel}${tool.enabled ? "" : " · disabled"}` : "Not linked to a tool"}
     >
+      <div className="mt-1.5 flex items-center gap-1 border-t border-zinc-800/80 pt-1.5">
+        <span
+          data-testid="tool-node-deterministic-badge"
+          className="rounded border border-amber-500/30 bg-amber-950/50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300"
+        >
+          Deterministic · no LLM
+        </span>
+      </div>
       {tool?.description && (
         <p className="mt-1.5 line-clamp-2 border-t border-zinc-800/80 pt-1.5 text-[10px] leading-snug text-zinc-500">
           {tool.description}
@@ -391,6 +668,7 @@ function OutputNodeComponent(props: NodeProps) {
 
 function ParallelSplitNodeComponent(props: NodeProps) {
   const data = useNodeData(props);
+  const summary = data.liveParallelSummary;
   return (
     <NodeShell
       {...data}
@@ -401,7 +679,23 @@ function ParallelSplitNodeComponent(props: NodeProps) {
       icon={<GitFork className="h-4 w-4" />}
       title={NODE_TYPE_META.parallel_split.label}
       subtitle={NODE_TYPE_META.parallel_split.description}
-    />
+    >
+      {summary && summary.total > 0 && (
+        <div
+          data-testid="parallel-live-summary"
+          className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-zinc-800/80 pt-1.5 text-[10px]"
+        >
+          <span className="font-medium text-sky-300">
+            Branches {summary.completed}/{summary.total}
+          </span>
+          {summary.failed > 0 && (
+            <span className="rounded bg-rose-950/60 px-1.5 py-0.5 text-[9px] font-semibold text-rose-300">
+              {summary.failed} failed
+            </span>
+          )}
+        </div>
+      )}
+    </NodeShell>
   );
 }
 
@@ -435,7 +729,18 @@ function SubgraphNodeComponent(props: NodeProps) {
       icon={<Boxes className="h-4 w-4" />}
       title={NODE_TYPE_META.subgraph.label}
       subtitle={workflowId}
-    />
+    >
+      {data.liveSubgraphDepth !== undefined && (
+        <div
+          data-testid="subgraph-live-depth"
+          className="mt-1.5 flex items-center gap-1 border-t border-zinc-800/80 pt-1.5"
+        >
+          <span className="rounded border border-indigo-500/35 bg-indigo-950/60 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-300">
+            Depth {data.liveSubgraphDepth}
+          </span>
+        </div>
+      )}
+    </NodeShell>
   );
 }
 
@@ -452,6 +757,8 @@ function DynamicFanoutNodeComponent(props: NodeProps) {
   const target = cfg.targetAgentId?.trim() || cfg.workflowId?.trim() || "unset";
   const field = cfg.itemsField?.trim() ? ` · ${cfg.itemsField.trim()}` : "";
   const concurrency = cfg.maxConcurrency ?? 4;
+  const fanout = data.liveFanoutSummary;
+  const pct = fanout && fanout.total > 0 ? Math.min(100, Math.round(((fanout.completed + fanout.failed) / fanout.total) * 100)) : 0;
   return (
     <NodeShell
       {...data}
@@ -462,7 +769,33 @@ function DynamicFanoutNodeComponent(props: NodeProps) {
       icon={<GitFork className="h-4 w-4" />}
       title={title}
       subtitle={`${target}${field} (×${concurrency})`}
-    />
+    >
+      {fanout && (
+        <div
+          data-testid="fanout-live-summary"
+          className="mt-1.5 space-y-1 border-t border-zinc-800/80 pt-1.5 text-[10px]"
+        >
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="font-medium text-sky-300">
+              {fanout.completed}/{fanout.total} items
+            </span>
+            {fanout.failed > 0 && (
+              <span className="rounded bg-rose-950/60 px-1.5 py-0.5 text-[9px] font-semibold text-rose-300">
+                {fanout.failed} failed
+              </span>
+            )}
+          </div>
+          {fanout.total > 0 && (
+            <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div
+                className={cn("h-full transition-all", fanout.failed > 0 ? "bg-amber-400" : "bg-emerald-400")}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </NodeShell>
   );
 }
 

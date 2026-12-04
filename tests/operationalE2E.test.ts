@@ -91,9 +91,28 @@ describe("Operational End-to-End Acceptance Test Suite", () => {
   let toolsApp: ReturnType<typeof createToolsRouter>;
   let memoriesApp: ReturnType<typeof createMemoriesRouter>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     runStore = new InMemoryRunStore();
     studioStore = new InMemoryStudioStore();
+    const membershipStamp = nowIso();
+    await studioStore.saveMembership({
+      organizationId: alice.tenantId,
+      userId: alice.userId,
+      role: "owner",
+      status: "active",
+      version: 1,
+      createdAt: membershipStamp,
+      updatedAt: membershipStamp,
+    });
+    await studioStore.saveMembership({
+      organizationId: bob.tenantId,
+      userId: bob.userId,
+      role: "owner",
+      status: "active",
+      version: 1,
+      createdAt: membershipStamp,
+      updatedAt: membershipStamp,
+    });
     memoryStore = new InMemoryMemoryStore();
     memoryService = new DefaultMemoryService(memoryStore, {
       embeddingProvider: {

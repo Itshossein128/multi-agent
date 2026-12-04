@@ -42,7 +42,22 @@ test("query watcher baselines existing items and retries an ambiguous delivery w
     await writeFile(config, JSON.stringify({ azureProjectUrl: base, queryId: "query", webhookUrl: `${base}/hook`,
       projectId: "project", workspaceId: "workspace", statePath }));
     const once = () => execute(process.execPath, [path.resolve("scripts/azure-query-watch.cjs"), config, "--once"], {
-      env: { ...process.env, AZURE_PAT: "test-pat", WEBHOOK_SECRET: "test-signing-secret" }, timeout: 10000, windowsHide: true,
+      env: {
+        ...process.env,
+        AZURE_PAT: "test-pat",
+        WEBHOOK_SECRET: "test-signing-secret",
+        NODE_USE_ENV_PROXY: "0",
+        HTTP_PROXY: "",
+        HTTPS_PROXY: "",
+        http_proxy: "",
+        https_proxy: "",
+        ALL_PROXY: "",
+        all_proxy: "",
+        NO_PROXY: "127.0.0.1,localhost",
+        no_proxy: "127.0.0.1,localhost",
+      },
+      timeout: 10000,
+      windowsHide: true,
     });
     await once();
     expect(deliveries).toHaveLength(0);

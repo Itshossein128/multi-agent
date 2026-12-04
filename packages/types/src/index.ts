@@ -735,8 +735,8 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
     chipBg: "bg-indigo-950/50",
   },
   tool: {
-    label: "Tool",
-    description: "Executable tool / function call",
+    label: "Tool Step",
+    description: "Deterministic tool step (runs without an LLM)",
     iconBg: "bg-amber-500/15",
     iconText: "text-amber-300",
     border: "border-amber-500/30",

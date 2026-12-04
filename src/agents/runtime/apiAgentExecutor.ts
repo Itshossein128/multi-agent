@@ -185,7 +185,7 @@ export class ApiAgentExecutor implements AgentExecutor {
         }
       };
       let toolRounds = 0;
-      let lastUsage: Record<string, unknown> | undefined;
+      const usageState: AccumulatedUsageState = { sawUsage: false };
       let lastFinish: unknown;
       let finalContent: unknown;
 
@@ -197,7 +197,7 @@ export class ApiAgentExecutor implements AgentExecutor {
             boundModel.invoke(transcript, { signal: input.signal })
           )
         );
-        lastUsage = result.usage_metadata;
+        accumulateUsage(usageState, result.usage_metadata);
         lastFinish = result.response_metadata?.finish_reason ?? result.response_metadata?.stop_reason;
         yield* noteThinking(result);
 
@@ -354,11 +354,12 @@ export class ApiAgentExecutor implements AgentExecutor {
         void iteration;
       }
 
+      const accumulatedUsage = finalizeAccumulatedUsage(usageState);
       yield baseEvent("llm.completed", input, {
         provider: agent.backend.provider,
         model: agent.backend.model,
         durationMs: Date.now() - startedAt,
-        ...(lastUsage ? { usage: lastUsage } : {}),
+        ...(accumulatedUsage ? { usage: accumulatedUsage } : {}),
         ...(lastFinish !== undefined ? { finishReason: lastFinish } : {}),
         toolRounds,
       });
@@ -700,4 +701,74 @@ function baseEvent(
 
 function loadLlmFactory(): LLMFactoryLike {
   return llmFactory as unknown as LLMFactoryLike;
+}
+
+type AccumulatedUsageState = {
+  sawUsage: boolean;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+};
+
+function finiteTokenCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function accumulateUsage(
+  state: AccumulatedUsageState,
+  usage: Record<string, unknown> | undefined
+): void {
+  if (!usage || typeof usage !== "object") return;
+  state.sawUsage = true;
+
+  const roundInput =
+    finiteTokenCount(usage.input_tokens) ??
+    finiteTokenCount(usage.inputTokens) ??
+    finiteTokenCount(usage.prompt_tokens) ??
+    finiteTokenCount(usage.promptTokens);
+  const roundOutput =
+    finiteTokenCount(usage.output_tokens) ??
+    finiteTokenCount(usage.outputTokens) ??
+    finiteTokenCount(usage.completion_tokens) ??
+    finiteTokenCount(usage.completionTokens);
+  const roundTotal =
+    finiteTokenCount(usage.total_tokens) ??
+    finiteTokenCount(usage.totalTokens) ??
+    (roundInput !== undefined || roundOutput !== undefined
+      ? (roundInput ?? 0) + (roundOutput ?? 0)
+      : undefined);
+
+  if (roundInput !== undefined) {
+    state.inputTokens = (state.inputTokens ?? 0) + roundInput;
+  }
+  if (roundOutput !== undefined) {
+    state.outputTokens = (state.outputTokens ?? 0) + roundOutput;
+  }
+  if (roundTotal !== undefined) {
+    state.totalTokens = (state.totalTokens ?? 0) + roundTotal;
+  }
+
+  const promptTokens = finiteTokenCount(usage.prompt_tokens);
+  if (promptTokens !== undefined) {
+    state.promptTokens = (state.promptTokens ?? 0) + promptTokens;
+  }
+  const completionTokens = finiteTokenCount(usage.completion_tokens);
+  if (completionTokens !== undefined) {
+    state.completionTokens = (state.completionTokens ?? 0) + completionTokens;
+  }
+}
+
+function finalizeAccumulatedUsage(
+  state: AccumulatedUsageState
+): Record<string, unknown> | undefined {
+  if (!state.sawUsage) return undefined;
+  const out: Record<string, unknown> = {};
+  if (state.inputTokens !== undefined) out.input_tokens = state.inputTokens;
+  if (state.outputTokens !== undefined) out.output_tokens = state.outputTokens;
+  if (state.totalTokens !== undefined) out.total_tokens = state.totalTokens;
+  if (state.promptTokens !== undefined) out.prompt_tokens = state.promptTokens;
+  if (state.completionTokens !== undefined) out.completion_tokens = state.completionTokens;
+  return Object.keys(out).length > 0 ? out : undefined;
 }

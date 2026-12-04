@@ -1,10 +1,12 @@
 "use client";
 
-import { useOrgPath } from "@/components/organization/OrgProvider";
+import { useOptionalOrg, useOrgPath } from "@/components/organization/OrgProvider";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useStudioStore } from "@/store/useStudioStore";
 import { useDashboardQuery } from "@/hooks/useDashboardQuery";
+import { workflowService } from "@/services/workflowService";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,14 +23,44 @@ import { formatDateTime } from "@/lib/formatDateTime";
 import { matchesTimeFilter } from "@/lib/dashboardFilters";
 import Link from "next/link";
 
+const FALLBACK_AGENT_ROLE = "Orchestrator Agent";
+
 export function QueueAndFailedSection() {
+  const orgId = useOptionalOrg()?.org.id ?? "none";
   const orgUrl = useOrgPath();
   const { queue, failedTasks, timeFilter } = useStudioStore();
-  const { retryTask, cancelTask, enqueueTask, isMutating } = useDashboardQuery();
+  const { retryTask, cancelTask, enqueueTask, isMutating } = useDashboardQuery({ enabled: true });
+
+  const agentsQuery = useQuery({
+    queryKey: ["org", orgId, "dashboard-agents"],
+    queryFn: () => workflowService.listAgents(),
+  });
+
+  const agentOptions = useMemo(() => {
+    const registered = agentsQuery.data ?? [];
+    if (registered.length > 0) {
+      return registered.map((agent) => ({
+        key: agent.id,
+        value: agent.name,
+        label: agent.name,
+      }));
+    }
+    return [
+      {
+        key: "fallback-orchestrator",
+        value: FALLBACK_AGENT_ROLE,
+        label: `${FALLBACK_AGENT_ROLE} (default)`,
+      },
+    ];
+  }, [agentsQuery.data]);
 
   const [newTaskTitle, setNewTaskTitle] = useState("");
-  const [targetRole, setTargetRole] = useState("Developer Agent");
+  const [targetRole, setTargetRole] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
+
+  const effectiveRole = agentOptions.some((option) => option.value === targetRole)
+    ? targetRole
+    : (agentOptions[0]?.value ?? FALLBACK_AGENT_ROLE);
 
   const filteredQueue = queue.filter((item) => matchesTimeFilter(item.period, timeFilter));
   const filteredFailed = failedTasks.filter((item) => matchesTimeFilter(item.period, timeFilter));
@@ -38,7 +70,7 @@ export function QueueAndFailedSection() {
     if (!newTaskTitle.trim()) return;
     enqueueTask({
       title: newTaskTitle.trim(),
-      role: targetRole,
+      role: effectiveRole,
       priority: "medium",
     });
     setNewTaskTitle("");
@@ -115,13 +147,15 @@ export function QueueAndFailedSection() {
               <div className="flex items-center justify-between gap-2">
                 <select
                   aria-label="Target agent role"
-                  value={targetRole}
+                  value={effectiveRole}
                   onChange={(e) => setTargetRole(e.target.value)}
                   className="studio-select rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
-                  <option value="Developer Agent">Developer Agent</option>
-                  <option value="Doc Generator Agent">Doc Generator Agent</option>
-                  <option value="Orchestrator Agent">Orchestrator Agent</option>
+                  {agentOptions.map((option) => (
+                    <option key={option.key} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
                 <div className="flex gap-2">
                   <Button

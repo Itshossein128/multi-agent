@@ -1,16 +1,20 @@
 "use client";
 
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { useDashboardQuery } from "@/hooks/useDashboardQuery";
 import { useStudioStore } from "@/store/useStudioStore";
-import { Layers, Menu, PanelLeftClose, PanelLeftOpen, Radio, Sparkles, X } from "lucide-react";
+import { workflowService } from "@/services/workflowService";
+import { Layers, Menu, Radio, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useOptionalOrg } from "@/components/organization/OrgProvider";
 import { orgPath } from "@/lib/orgRoute";
 import { AppearanceToggle } from "./AppearanceToggle";
 import { UserMenu } from "./UserMenu";
+
+const FALLBACK_AGENT_ROLE = "Orchestrator Agent";
 
 type AppHeaderProps = {
   onMenuClick?: () => void;
@@ -22,19 +26,53 @@ type AppHeaderProps = {
 export function AppHeader({
   onMenuClick,
   menuOpen = false,
-  onCollapseClick,
-  collapsed = false,
 }: AppHeaderProps) {
+  const pathname = usePathname() || "/";
   const { isLive } = useStudioStore();
-  const { enqueueTask, isMutating } = useDashboardQuery();
+  // Mutations only: avoid triggering a 3s dashboard poll on non-dashboard routes.
+  const { enqueueTask, isMutating } = useDashboardQuery({ enabled: false });
   const org = useOptionalOrg();
+  const orgId = org?.org.id ?? "none";
   const homeHref = org ? orgPath(org.org.slug, "/") : "/";
+  const isDashboardRoute =
+    pathname === "/" || /^\/o\/[^/]+\/?$/.test(pathname);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [taskPrompt, setTaskPrompt] = useState("");
+  const [selectedRole, setSelectedRole] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogTitleId = useId();
   const taskPromptId = useId();
+  const agentSelectId = useId();
+
+  const agentsQuery = useQuery({
+    queryKey: ["org", orgId, "dashboard-agents"],
+    queryFn: () => workflowService.listAgents(),
+    enabled: modalOpen,
+  });
+
+  const agentOptions = useMemo(() => {
+    const registered = agentsQuery.data ?? [];
+    if (registered.length > 0) {
+      return registered.map((agent) => ({
+        key: agent.id,
+        value: agent.name,
+        label: agent.name,
+      }));
+    }
+    return [
+      {
+        key: "fallback-orchestrator",
+        value: FALLBACK_AGENT_ROLE,
+        label: `${FALLBACK_AGENT_ROLE} (default)`,
+      },
+    ];
+  }, [agentsQuery.data]);
+
+  const effectiveRole = agentOptions.some((option) => option.value === selectedRole)
+    ? selectedRole
+    : (agentOptions[0]?.value ?? FALLBACK_AGENT_ROLE);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -76,7 +114,7 @@ export function AppHeader({
     if (!taskPrompt.trim()) return;
     enqueueTask({
       title: taskPrompt.trim(),
-      role: "Orchestrator Agent",
+      role: effectiveRole,
       priority: "high",
     });
     setTaskPrompt("");
@@ -101,23 +139,6 @@ export function AppHeader({
               {menuOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
             </Button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onCollapseClick}
-              aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-              aria-expanded={!collapsed}
-              aria-controls="app-sidebar"
-              className="hidden h-9 w-9 shrink-0 p-0 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 lg:inline-flex"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              )}
-            </Button>
-
             <Link
               href={homeHref}
               className="flex min-w-0 items-center gap-2 sm:gap-3 hover:opacity-80 transition-opacity"
@@ -130,25 +151,34 @@ export function AppHeader({
                   <span className="truncate font-bold text-xs sm:text-sm tracking-tight text-zinc-100">
                     AGENT STUDIO
                   </span>
-                  <Badge
-                    variant="outline"
-                    className="hidden text-[10px] text-zinc-400 border-zinc-700 bg-zinc-900/60 sm:inline-flex"
-                  >
-                    Live React-Query
-                  </Badge>
                 </div>
                 <p className="hidden truncate text-[11px] text-zinc-400 sm:block">
-                  Multi-Agent Orchestration & Observability
+                  Multi-Agent Orchestration &amp; Observability
                 </p>
               </div>
             </Link>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <div className="hidden items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-950/30 px-2.5 py-1 text-xs font-medium text-emerald-400 md:flex">
-              <Radio className="h-3 w-3 animate-pulse text-emerald-400" aria-hidden="true" />
-              <span>{isLive ? "Live" : "Connecting..."}</span>
-            </div>
+            {isDashboardRoute && (
+              <div
+                className={
+                  isLive
+                    ? "hidden items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-950/30 px-2.5 py-1 text-xs font-medium text-emerald-400 md:flex"
+                    : "hidden items-center gap-2 rounded-full border border-zinc-700/80 bg-zinc-900/70 px-2.5 py-1 text-xs font-medium text-zinc-400 md:flex"
+                }
+              >
+                <Radio
+                  className={
+                    isLive
+                      ? "h-3 w-3 animate-pulse text-emerald-400"
+                      : "h-3 w-3 text-zinc-500"
+                  }
+                  aria-hidden="true"
+                />
+                <span>{isLive ? "Live" : "Offline"}</span>
+              </div>
+            )}
 
             <Button
               ref={triggerRef}
@@ -201,6 +231,30 @@ export function AppHeader({
             </div>
 
             <form onSubmit={handleLaunchTask} className="space-y-3">
+              <div className="space-y-1.5">
+                <label htmlFor={agentSelectId} className="block text-xs font-medium text-zinc-300">
+                  Target agent
+                </label>
+                <select
+                  id={agentSelectId}
+                  value={effectiveRole}
+                  onChange={(e) => setSelectedRole(e.target.value)}
+                  disabled={agentsQuery.isLoading}
+                  className="studio-select w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  {agentOptions.map((option) => (
+                    <option key={option.key} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                {!agentsQuery.isLoading && (agentsQuery.data?.length ?? 0) === 0 && (
+                  <p className="text-[11px] text-zinc-500">
+                    No registered agents yet — falling back to {FALLBACK_AGENT_ROLE}.
+                  </p>
+                )}
+              </div>
+
               <div className="space-y-1.5">
                 <label htmlFor={taskPromptId} className="block text-xs font-medium text-zinc-300">
                   Task requirement

@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Plus, Trash2, Workflow, Wrench } from "lucide-react";
-import type { AgentRecord, ToolRecord, WorkflowDefinition } from "@multi-agent/types";
+import { ArrowUpRight, Plug, Plus, Trash2, Workflow, Wrench } from "lucide-react";
+import {
+  getMcpServerAlias,
+  getMcpToolName,
+  type AgentRecord,
+  type ToolRecord,
+  type WorkflowDefinition,
+} from "@multi-agent/types";
 import { useOrgPath } from "@/components/organization/OrgProvider";
 import { Button } from "@/components/ui/button";
 import { fieldClass, Section } from "./AgentFields";
@@ -21,8 +27,33 @@ export function AgentToolsPanel({
 }) {
   const orgUrl = useOrgPath();
   const [toolId, setToolId] = useState("");
+  const [mcpServerAlias, setMcpServerAlias] = useState("");
   const catalog = new Map(tools.map((tool) => [tool.id, tool]));
   const available = tools.filter((tool) => !agent.tools.includes(tool.id));
+
+  const unassignedMcpServers = useMemo(() => {
+    const grouped = new Map<string, ToolRecord[]>();
+    for (const tool of available) {
+      const alias = getMcpServerAlias(tool);
+      if (!alias) continue;
+      const list = grouped.get(alias) ?? [];
+      list.push(tool);
+      grouped.set(alias, list);
+    }
+    return Array.from(grouped.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [available]);
+
+  const selectedMcpServerEntry = unassignedMcpServers.find(([alias]) => alias === mcpServerAlias);
+
+  const attachMcpServer = (alias: string) => {
+    const entry = unassignedMcpServers.find(([serverAlias]) => serverAlias === alias);
+    if (!entry) return;
+    const existing = new Set(agent.tools);
+    const newIds = entry[1].map((tool) => tool.id).filter((id) => !existing.has(id));
+    if (!newIds.length) return;
+    onChange([...agent.tools, ...newIds]);
+    setMcpServerAlias("");
+  };
 
   return (
     <Section
@@ -63,6 +94,8 @@ export function AgentToolsPanel({
         <ul className="space-y-2">
           {agent.tools.map((id) => {
             const tool = catalog.get(id);
+            const mcpServer = getMcpServerAlias(tool);
+            const mcpToolName = getMcpToolName(tool);
             return (
               <li
                 key={id}
@@ -78,6 +111,12 @@ export function AgentToolsPanel({
                         <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300">
                           {tool.category}
                         </span>
+                        {tool.category === "mcp" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-950/40 px-2 py-0.5 font-mono text-[11px] font-medium text-violet-300">
+                            <Plug className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            {mcpServer ? `MCP · ${mcpServer}` : "MCP"}
+                          </span>
+                        ) : null}
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[11px] ${
                             tool.enabled
@@ -94,7 +133,10 @@ export function AgentToolsPanel({
                       </span>
                     )}
                   </div>
-                  <p className="break-all font-mono text-[11px] text-zinc-500">{id}</p>
+                  <p className="break-all font-mono text-[11px] text-zinc-500">
+                    {id}
+                    {mcpToolName ? ` · mcp:${mcpToolName}` : ""}
+                  </p>
                   {tool ? (
                     <p className="text-xs text-zinc-400">{tool.description || "No description."}</p>
                   ) : null}
@@ -118,37 +160,80 @@ export function AgentToolsPanel({
       )}
 
       {editing ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-zinc-800/80 bg-zinc-950/40 p-3.5 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <label className="block space-y-1.5 text-sm">
-              <span className="block text-xs font-medium text-zinc-200">Tool</span>
-              <select
-                className={fieldClass}
-                value={toolId}
-                onChange={(event) => setToolId(event.target.value)}
+        <div className="space-y-3">
+          {unassignedMcpServers.length > 0 ? (
+            <div className="flex flex-col gap-3 rounded-lg border border-violet-500/30 bg-violet-950/15 p-3.5 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label className="block space-y-1.5 text-sm">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-200">
+                    <Plug className="h-3.5 w-3.5 shrink-0 text-violet-300" aria-hidden="true" />
+                    Attach MCP server
+                  </span>
+                  <select
+                    data-testid="assign-mcp-server-select"
+                    aria-label="Attach MCP server"
+                    className={`studio-select ${fieldClass}`}
+                    value={mcpServerAlias}
+                    onChange={(event) => setMcpServerAlias(event.target.value)}
+                  >
+                    <option value="">— select an MCP server —</option>
+                    {unassignedMcpServers.map(([alias, serverTools]) => (
+                      <option key={alias} value={alias}>
+                        {alias} ({serverTools.length}{" "}
+                        {serverTools.length === 1 ? "tool" : "tools"})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <Button
+                type="button"
+                disabled={!selectedMcpServerEntry}
+                onClick={() => attachMcpServer(mcpServerAlias)}
+                className="gap-1.5 bg-violet-600 text-xs text-white hover:bg-violet-500 cursor-pointer"
               >
-                <option value="">— select a registered tool —</option>
-                {available.map((tool) => (
-                  <option key={tool.id} value={tool.id}>
-                    {tool.name}
-                    {tool.enabled ? "" : " (disabled)"}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <Plug className="h-3.5 w-3.5" aria-hidden="true" />
+                Attach MCP server
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-3 rounded-lg border border-zinc-800/80 bg-zinc-950/40 p-3.5 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label className="block space-y-1.5 text-sm">
+                <span className="block text-xs font-medium text-zinc-200">Tool</span>
+                <select
+                  className={fieldClass}
+                  value={toolId}
+                  onChange={(event) => setToolId(event.target.value)}
+                >
+                  <option value="">— select a registered tool —</option>
+                  {available.map((tool) => {
+                    const alias = getMcpServerAlias(tool);
+                    return (
+                      <option key={tool.id} value={tool.id}>
+                        {alias ? `[MCP · ${alias}] ` : ""}
+                        {tool.name}
+                        {tool.enabled ? "" : " (disabled)"}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            </div>
+            <Button
+              type="button"
+              disabled={!toolId.trim()}
+              onClick={() => {
+                onChange([...agent.tools, toolId.trim()]);
+                setToolId("");
+              }}
+              className="gap-1.5"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Assign tool
+            </Button>
           </div>
-          <Button
-            type="button"
-            disabled={!toolId.trim()}
-            onClick={() => {
-              onChange([...agent.tools, toolId.trim()]);
-              setToolId("");
-            }}
-            className="gap-1.5"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Assign tool
-          </Button>
         </div>
       ) : null}
     </Section>

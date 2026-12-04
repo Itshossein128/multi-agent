@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import {
+  AgentNodeConfig,
   AgentRecord,
   CreateEdgeInput,
   NodeContract,
@@ -98,6 +99,9 @@ interface WorkflowStoreState {
     agentId: string,
     patch: Partial<Omit<AgentRecord, "id" | "createdAt">>
   ) => void;
+  assignToolToAgent: (agentId: string, toolId: string, nodeId?: string) => void;
+  assignToolsToAgent: (agentId: string, toolIds: string[], nodeId?: string) => void;
+  unassignToolFromAgent: (agentId: string, toolId: string) => void;
   deleteAgent: (agentId: string) => Promise<void>;
   updateToolRecord: (
     toolId: string,
@@ -574,6 +578,87 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         void workflowService.updateAgent(agentId, recordPatch).catch(() => {
           set({ saveError: "Failed to persist agent changes" });
         });
+      }
+    },
+
+    assignToolsToAgent: (agentId, toolIds, nodeId) => {
+      const uniqueIds = Array.from(new Set(toolIds.filter((id) => typeof id === "string" && id.trim().length > 0)));
+      if (uniqueIds.length === 0) return;
+      const agent = get().agents.find((a) => a.id === agentId);
+      if (!agent) return;
+      const existing = new Set(agent.tools);
+      const merged = [...agent.tools];
+      for (const id of uniqueIds) {
+        if (!existing.has(id)) {
+          existing.add(id);
+          merged.push(id);
+        }
+      }
+      if (merged.length !== agent.tools.length) {
+        get().updateAgentRecord(agentId, { tools: merged });
+      }
+      if (nodeId) {
+        const targetNode = get().definition.nodes.find((n) => n.id === nodeId);
+        if (targetNode && targetNode.type === "agent") {
+          const config = targetNode.config as AgentNodeConfig;
+          if (Array.isArray(config.activeTools) && config.activeTools.length > 0) {
+            const activeSet = new Set(config.activeTools);
+            const nextActiveTools = [...config.activeTools];
+            for (const id of uniqueIds) {
+              if (!activeSet.has(id)) {
+                activeSet.add(id);
+                nextActiveTools.push(id);
+              }
+            }
+            if (nextActiveTools.length !== config.activeTools.length) {
+              get().updateNodeConfig(nodeId, { activeTools: nextActiveTools });
+            }
+          }
+        }
+      }
+    },
+
+    assignToolToAgent: (agentId, toolId, nodeId) => {
+      get().assignToolsToAgent(agentId, [toolId], nodeId);
+    },
+
+    unassignToolFromAgent: (agentId, toolId) => {
+      const agent = get().agents.find((a) => a.id === agentId);
+      if (!agent) return;
+      if (agent.tools.includes(toolId)) {
+        const nextTools = agent.tools.filter((id) => id !== toolId);
+        get().updateAgentRecord(agentId, { tools: nextTools });
+      }
+      const affectedNodes = get().definition.nodes.filter((n) => {
+        if (n.type !== "agent") return false;
+        const config = n.config as AgentNodeConfig;
+        return (
+          config.agentId === agentId &&
+          Array.isArray(config.activeTools) &&
+          config.activeTools.includes(toolId)
+        );
+      });
+      if (affectedNodes.length > 0) {
+        pushHistoryCoalesced(`agent-tools:${agentId}`);
+        withDefinition(
+          (draft) => {
+            for (const node of draft.nodes) {
+              if (node.type !== "agent") continue;
+              const config = node.config as AgentNodeConfig;
+              if (
+                config.agentId === agentId &&
+                Array.isArray(config.activeTools) &&
+                config.activeTools.includes(toolId)
+              ) {
+                node.config = {
+                  ...config,
+                  activeTools: config.activeTools.filter((id) => id !== toolId),
+                };
+              }
+            }
+          },
+          { keepSelection: true }
+        );
       }
     },
 

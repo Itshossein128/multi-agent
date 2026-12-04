@@ -1,8 +1,161 @@
+import { randomUUID } from "node:crypto";
 import type { CredentialGateway } from "../security/credentialGateway";
 import { credentialEnvironmentName, credentialGatewayFromEnvironment } from "../security/credentialGateway";
 import type { ToolExecutionInput, ToolExecutor } from "./types";
 
 export type McpFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+const MCP_ENDPOINT_ENV_PATTERN = /^TOOL_MCP_([A-Z0-9_]+)_URL$/;
+const MAX_DISCOVERY_PAGES = 10;
+const MAX_DISCOVERY_TOOLS = 200;
+const MAX_TOOL_NAME_LENGTH = 128;
+const MAX_TOOL_DESCRIPTION_LENGTH = 1000;
+
+export class McpConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "McpConfigurationError";
+  }
+}
+
+export class McpUpstreamError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "McpUpstreamError";
+  }
+}
+
+export interface DiscoverMcpServerToolsOptions {
+  alias: string;
+  gateway?: CredentialGateway;
+  fetchImpl?: McpFetch;
+  environment?: Readonly<Record<string, string | undefined>>;
+  credentialPrincipal: { tenantId: string; principalId: string };
+  runId?: string;
+  signal?: AbortSignal;
+}
+
+export interface DiscoveredMcpTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+/**
+ * Enumerate server-configured MCP aliases from environment variables matching
+ * `TOOL_MCP_<ALIAS>_URL`. Never exposes raw endpoint URLs or credentials.
+ */
+export function listConfiguredMcpServerAliases(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string[] {
+  const aliases = new Set<string>();
+  for (const [key, rawValue] of Object.entries(environment)) {
+    const match = MCP_ENDPOINT_ENV_PATTERN.exec(key);
+    if (!match) continue;
+    if (typeof rawValue !== "string" || !rawValue.trim()) continue;
+    const normalized = match[1]!.toLowerCase();
+    try {
+      const validAlias = serverAlias(normalized);
+      if (endpointEnvironmentName(validAlias) !== key) continue;
+      safeEndpoint(rawValue.trim());
+      aliases.add(validAlias);
+    } catch {
+      // Skip invalid aliases or unsafe/malformed endpoints.
+    }
+  }
+  return Array.from(aliases).sort();
+}
+
+/**
+ * Connect to a server-configured MCP endpoint using a single-use credential
+ * lease and enumerate its tools via Streamable HTTP (`initialize`,
+ * `notifications/initialized`, `tools/list`).
+ */
+export async function discoverMcpServerTools(
+  options: DiscoverMcpServerToolsOptions,
+): Promise<DiscoveredMcpTool[]> {
+  const alias = serverAlias(options.alias);
+  const environment = options.environment ?? process.env;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const endpoint = environment[endpointEnvironmentName(alias)];
+  if (!endpoint || !endpoint.trim()) {
+    throw new McpConfigurationError(`MCP server "${alias}" has no server-configured endpoint.`);
+  }
+  const url = safeEndpoint(endpoint.trim());
+  if (!options.credentialPrincipal?.tenantId || !options.credentialPrincipal?.principalId) {
+    throw new McpConfigurationError("MCP discovery requires an authenticated principal context.");
+  }
+  const gateway = options.gateway ?? credentialGatewayFromEnvironment(environment);
+  const runId = options.runId?.trim() || `mcp-discover-${randomUUID()}`;
+  const toolId = `mcp-discover:${alias}`;
+  const leaseRequest = {
+    provider: "mcp" as const,
+    alias,
+    tenantId: options.credentialPrincipal.tenantId,
+    principalId: options.credentialPrincipal.principalId,
+    runId,
+    toolId,
+    purpose: "mcp",
+  };
+  const lease = await gateway.issue(leaseRequest);
+  const token = await gateway.consume(lease, leaseRequest);
+  const headers: Record<string, string> = {
+    Accept: "application/json, text/event-stream",
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const initialized = await rpc(
+    fetchImpl,
+    url,
+    headers,
+    "initialize",
+    {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "multi-agent-platform", version: "1.0" },
+    },
+    options.signal,
+  );
+  const sessionId = initialized.sessionId;
+  const sessionHeaders = sessionId ? { ...headers, "Mcp-Session-Id": sessionId } : headers;
+  await rpc(fetchImpl, url, sessionHeaders, "notifications/initialized", undefined, options.signal, true);
+
+  const discovered: DiscoveredMcpTool[] = [];
+  const seenNames = new Set<string>();
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+
+  for (let page = 0; page < MAX_DISCOVERY_PAGES && discovered.length < MAX_DISCOVERY_TOOLS; page += 1) {
+    const response = await rpc(
+      fetchImpl,
+      url,
+      sessionHeaders,
+      "tools/list",
+      cursor !== undefined ? { cursor } : {},
+      options.signal,
+    );
+    const result = response.result;
+    if (!result || typeof result !== "object" || Array.isArray(result)) break;
+    const rawTools = (result as { tools?: unknown }).tools;
+    if (Array.isArray(rawTools)) {
+      for (const entry of rawTools) {
+        if (discovered.length >= MAX_DISCOVERY_TOOLS) break;
+        const sanitized = sanitizeDiscoveredTool(entry);
+        if (!sanitized || seenNames.has(sanitized.name)) continue;
+        seenNames.add(sanitized.name);
+        discovered.push(sanitized);
+      }
+    }
+    const nextCursor = (result as { nextCursor?: unknown }).nextCursor;
+    if (typeof nextCursor !== "string" || !nextCursor.trim() || seenCursors.has(nextCursor)) {
+      break;
+    }
+    seenCursors.add(nextCursor);
+    cursor = nextCursor;
+  }
+
+  return discovered;
+}
 
 /** Minimal Streamable HTTP MCP client with server-owned endpoint/token configuration. */
 export class McpToolExecutor implements ToolExecutor {
@@ -17,7 +170,7 @@ export class McpToolExecutor implements ToolExecutor {
     const toolName = String(tool.configuration.tool ?? tool.configuration.toolName ?? "").trim();
     if (!toolName || toolName.length > 128 || /[\r\n\0]/.test(toolName)) throw new Error("MCP tool requires a safe configuration.tool name.");
     const endpoint = this.environment[endpointEnvironmentName(alias)];
-    if (!endpoint) throw new Error(`MCP server "${alias}" has no server-configured endpoint.`);
+    if (!endpoint) throw new McpConfigurationError(`MCP server "${alias}" has no server-configured endpoint.`);
     const url = safeEndpoint(endpoint);
     if (!credentialPrincipal || !runId) throw new Error("MCP tool requires an authenticated run context.");
     const lease = await this.gateway.issue({ provider: "mcp", alias, tenantId: credentialPrincipal.tenantId, principalId: credentialPrincipal.principalId, runId, toolId: tool.id, purpose: "mcp" });
@@ -35,8 +188,8 @@ export class McpToolExecutor implements ToolExecutor {
 async function rpc(fetchImpl: McpFetch, url: URL, headers: Record<string, string>, method: string, params: unknown, signal: AbortSignal | undefined, notification = false) {
   const response = await fetchImpl(url, { method: "POST", headers, signal, body: JSON.stringify({ jsonrpc: "2.0", ...(notification ? {} : { id: `${Date.now()}-${Math.random().toString(36).slice(2)}` }), method, ...(params === undefined ? {} : { params }) }) });
   const body = await parseResponse(response);
-  if (!response.ok) throw new Error(`MCP server returned ${response.status}.`);
-  if (body?.error) throw new Error(`MCP request "${method}" failed.`);
+  if (!response.ok) throw new McpUpstreamError(`MCP server returned ${response.status}.`);
+  if (body?.error) throw new McpUpstreamError(`MCP request "${method}" failed.`);
   return { result: body?.result, sessionId: response.headers.get("mcp-session-id") ?? undefined };
 }
 
@@ -44,7 +197,12 @@ async function parseResponse(response: Response): Promise<any> {
   const type = response.headers.get("content-type") ?? "";
   if (type.includes("text/event-stream")) {
     const text = await response.text();
-    const data = text.split(/\r?\n/).filter(line => line.startsWith("data:")).at(-1)?.slice(5).trim();
+    const data = text
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trim())
+      .filter((line) => line.length > 0)
+      .at(-1);
     if (!data) return {};
     try {
       return JSON.parse(data);
@@ -60,7 +218,28 @@ async function parseResponse(response: Response): Promise<any> {
   }
 }
 
-function serverAlias(value: string | number | boolean | undefined) { const alias = String(value ?? "").trim(); if (!/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(alias)) throw new Error("MCP tool requires a safe server-owned configuration.server alias."); return alias; }
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function sanitizeDiscoveredTool(entry: unknown): DiscoveredMcpTool | null {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const record = entry as Record<string, unknown>;
+  if (typeof record.name !== "string" || /[\r\n\0]/.test(record.name)) return null;
+  const name = record.name.trim();
+  if (!name || name.length > MAX_TOOL_NAME_LENGTH) return null;
+  const description = typeof record.description === "string"
+    ? record.description.slice(0, MAX_TOOL_DESCRIPTION_LENGTH)
+    : "";
+  const inputSchema = isPlainObject(record.inputSchema)
+    ? { ...record.inputSchema }
+    : { type: "object", properties: {} };
+  return { name, description, inputSchema };
+}
+
+function serverAlias(value: string | number | boolean | undefined) { const alias = String(value ?? "").trim(); if (!/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(alias)) throw new McpConfigurationError("MCP tool requires a safe server-owned configuration.server alias."); return alias; }
 function endpointEnvironmentName(alias: string) { return `TOOL_MCP_${alias.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_URL`; }
 export function mcpCredentialEnvironmentName(alias: string) { return credentialEnvironmentName({ provider: "mcp", alias }); }
-function safeEndpoint(raw: string) { let url: URL; try { url = new URL(raw); } catch { throw new Error("MCP endpoint must be a valid HTTP(S) URL."); } if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error("MCP endpoint must be HTTP(S) without embedded credentials."); return url; }
+function safeEndpoint(raw: string) { let url: URL; try { url = new URL(raw); } catch { throw new McpConfigurationError("MCP endpoint must be a valid HTTP(S) URL."); } if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new McpConfigurationError("MCP endpoint must be HTTP(S) without embedded credentials."); return url; }

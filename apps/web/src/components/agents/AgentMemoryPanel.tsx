@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import type {
   AgentMemoryConfig,
   LongTermMemoryConfig,
   MemoryKind,
   MemoryNamespace,
 } from "@multi-agent/types";
+import { useOrgPath } from "@/components/organization/OrgProvider";
 import { Field, fieldClass, Section } from "./AgentFields";
 
 export function AgentMemoryPanel({
@@ -19,6 +22,7 @@ export function AgentMemoryPanel({
   workflows?: { id: string; name: string }[];
   onChange: (value: AgentMemoryConfig) => void;
 }) {
+  const orgUrl = useOrgPath();
   const value: AgentMemoryConfig = memory ?? {
     enabled: false,
     type: "run",
@@ -37,10 +41,21 @@ export function AgentMemoryPanel({
   const setRetrieval = (patch: NonNullable<LongTermMemoryConfig["retrieval"]>) =>
     updateLongTerm({ retrieval: { ...longTerm.retrieval, ...patch } });
 
+  const explorerHref = orgUrl(`/org/memory?scope=agent&scopeId=${encodeURIComponent(agentId)}`);
+
   return (
     <Section
       title="Agent memory"
       description="Configure short-term thread context and cross-run long-term memory scopes."
+      action={
+        <Link
+          href={explorerHref}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 text-xs font-medium text-purple-200 transition-colors hover:border-purple-400/50 hover:bg-purple-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <span>Explore stored memories</span>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </Link>
+      }
     >
       <label className="flex min-h-7 cursor-pointer items-center gap-2 text-sm text-zinc-200">
         <input

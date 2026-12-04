@@ -20,6 +20,7 @@ export default function BudgetsPage() {
   const [thresholdPercent, setThresholdPercent] = useState("80");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
     const response = await fetch(scopedApiPath("/api/execution/studio/budgets"));
     const body = await response.json();
@@ -27,11 +28,21 @@ export default function BudgetsPage() {
     setData(body);
   }, []);
   useEffect(() => {
-    void reload().catch(cause => setError(cause instanceof Error ? cause.message : "Unable to load budgets"));
+    let active = true;
+    setLoading(true);
+    void reload()
+      .catch(cause => {
+        if (active) setError(cause instanceof Error ? cause.message : "Unable to load budgets");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     void Promise.all([fetch(scopedApiPath("/api/execution/studio/agents")), fetch(scopedApiPath("/api/execution/studio/projects"))]).then(async ([a,p]) => {
       const [agentRows, projectRows] = await Promise.all([a.json(), p.json()]);
+      if (!active) return;
       setAgents(Array.isArray(agentRows) ? agentRows : []); setProjects(Array.isArray(projectRows) ? projectRows : []);
     }).catch(() => {});
+    return () => { active = false; };
   }, [reload]);
   const configure = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
@@ -140,7 +151,11 @@ export default function BudgetsPage() {
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-zinc-100">Current period</h2>
-        {data.budgets.length === 0 ? (
+        {loading ? (
+          <div role="status" className="rounded-xl border border-zinc-800 bg-zinc-900/30 px-6 py-8 text-center text-sm text-zinc-400">
+            Loading budgets…
+          </div>
+        ) : data.budgets.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/20 px-6 py-8 text-center">
             <Wallet className="mx-auto mb-2 h-6 w-6 text-zinc-500" aria-hidden="true" />
             <p className="text-sm font-medium text-zinc-300">No budgets configured.</p>
@@ -151,7 +166,10 @@ export default function BudgetsPage() {
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {data.budgets.map(budget => {
-              const pct = Math.min(100, ((budget.spentUsd + budget.reservedUsd) / budget.limitUsd) * 100);
+              const pct =
+                budget.limitUsd > 0
+                  ? Math.min(100, Math.max(0, ((budget.spentUsd + budget.reservedUsd) / budget.limitUsd) * 100))
+                  : 0;
               const barColor =
                 pct >= 100
                   ? "bg-red-500"

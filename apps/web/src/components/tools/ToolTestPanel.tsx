@@ -14,7 +14,7 @@ export function ToolTestPanel({ tool, dirty }: { tool: ToolRecord; dirty: boolea
   return (
     <Section
       title="Test tool"
-      description='Runs the saved tool with sample input through the execution server. Only the "function" category is implemented; other categories report an explicit not-implemented error.'
+      description="Runs the tool through the server's ToolRuntime (supported categories: function, http, database, search, mcp; unimplemented categories report an explicit error)."
     >
       {dirty && (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">

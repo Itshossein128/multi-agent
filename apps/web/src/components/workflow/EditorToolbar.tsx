@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { runService } from "@/services/runService";
 import { parseWorkflowRunInput, type WorkflowRunInputMode } from "@/lib/workflowRunInput";
+import { useToastStore } from "@/store/useToastStore";
 
 function ToolButton({
   title,
@@ -53,8 +54,8 @@ function ToolButton({
   );
 }
 
-export function EditorToolbar({ session }: { session: Pick<LiveCanvasController, "mode" | "enterLive" | "exitLive"> }) {
-  const live = session.mode === "live";
+export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController, "mode" | "enterLive" | "exitLive"> } = {}) {
+  const live = session?.mode === "live";
   const [runInput, setRunInput] = React.useState("");
   const [inputMode, setInputMode] = React.useState<WorkflowRunInputMode>("text");
   const [inputError, setInputError] = React.useState<string | null>(null);
@@ -155,7 +156,7 @@ export function EditorToolbar({ session }: { session: Pick<LiveCanvasController,
         </span>
       </div>
       <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
-        {live && <Button size="sm" variant="outline" onClick={session.exitLive}>Exit Live</Button>}
+        {live && session && <Button size="sm" variant="outline" onClick={session.exitLive}>Exit Live</Button>}
         <Button
           variant="outline"
           disabled={live}
@@ -221,9 +222,9 @@ export function EditorToolbar({ session }: { session: Pick<LiveCanvasController,
             try {
               const { runId } = await runService.startRun(definition, agents, input, undefined, tools);
               try { sessionStorage.setItem(`run-definition:${runId}`, JSON.stringify(definition)); } catch { /* Server snapshot remains available when browser storage is full. */ }
-              await session.enterLive(runId, definition);
+              await session?.enterLive(runId, definition);
             } catch (error) {
-              window.alert(error instanceof Error ? error.message : String(error));
+              useToastStore.getState().push(error instanceof Error ? error.message : String(error), "error");
             } finally {
               setIsStarting(false);
             }

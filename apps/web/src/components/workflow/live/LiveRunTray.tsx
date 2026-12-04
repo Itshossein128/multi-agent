@@ -1,36 +1,74 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { WorkflowDefinition } from "@multi-agent/types";
+import {
+  NODE_TYPE_META,
+  type AgentNodeConfig,
+  type AgentRecord,
+  type ToolNodeConfig,
+  type ToolRecord,
+  type WorkflowDefinition,
+  type WorkflowNode,
+} from "@multi-agent/types";
 import { ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
 import { useOrgPath } from "@/components/organization/OrgProvider";
 import { useRunStore } from "@/store/useRunStore";
+import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { runService } from "@/services/runService";
 import { buildLiveRunTrayModel } from "@/lib/liveRunTray";
 import { explainRunError, extractLatestAgentBlockerContext, formatAnyValueForReading, summarizeEventPreview } from "@/lib/readableAgentText";
 import { ReadableContent } from "@/components/runs/ReadableContent";
+import { cn } from "@/lib/utils";
 import type { LiveTrayEventFilter } from "./liveCanvas.types";
+
+export const STUDIO_INSPECT_NODE_EVENT = "studio:inspect-node";
 
 export interface LiveRunTrayProps {
   runId: string;
   definition?: WorkflowDefinition | null;
   onRetarget: (runId: string) => Promise<void> | void;
+  onInspectNode?: (nodeId: string) => void;
 }
 
 const controlClass = "rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-50";
+const activeFilterClass = "bg-indigo-500/20 text-indigo-200 border-indigo-500/40 hover:bg-indigo-500/30";
+
+function resolveReadableNodeLabel(
+  node: WorkflowNode | undefined,
+  agentsById: Map<string, AgentRecord>,
+  toolsById: Map<string, ToolRecord>,
+  fallbackId: string,
+): string {
+  if (!node) return fallbackId;
+  if (node.type === "agent") {
+    const agentId = (node.config as AgentNodeConfig).agentId;
+    const agent = agentId ? agentsById.get(agentId) : undefined;
+    return agent?.name || NODE_TYPE_META.agent.label;
+  }
+  if (node.type === "tool") {
+    const toolId = (node.config as ToolNodeConfig).toolId;
+    const tool = toolId ? toolsById.get(toolId) : undefined;
+    return tool?.name || NODE_TYPE_META.tool.label;
+  }
+  const configLabel = (node.config as { label?: string }).label?.trim();
+  if (configLabel) return configLabel;
+  return NODE_TYPE_META[node.type]?.label ?? fallbackId;
+}
 
 // Reset pending controls and timer state when retry changes the observation target.
 export function LiveRunTray(props: LiveRunTrayProps) {
   return <RunTray key={props.runId} {...props} />;
 }
 
-function RunTray({ runId, definition, onRetarget }: LiveRunTrayProps) {
+function RunTray({ runId, definition, onRetarget, onInspectNode }: LiveRunTrayProps) {
   const orgUrl = useOrgPath();
   const run = useRunStore(state => state.run?.id === runId ? state.run : null);
   const events = useRunStore(state => state.events);
   const streamStatus = useRunStore(state => state.streamStatus);
   const streamError = useRunStore(state => state.error);
+  const agents = useWorkflowStore(state => state.agents);
+  const tools = useWorkflowStore(state => state.tools);
   const [collapsed, setCollapsed] = useState(false);
   const [eventFilter, setEventFilter] = useState<LiveTrayEventFilter>("all");
   const [now, setNow] = useState(() => Date.now());
@@ -42,6 +80,61 @@ function RunTray({ runId, definition, onRetarget }: LiveRunTrayProps) {
   const mounted = useRef(true);
   const feedId = useId();
   const active = !!run && ["queued", "running", "waiting_for_human"].includes(run.status);
+
+  const nodesById = useMemo(
+    () => new Map((definition?.nodes ?? []).map((node) => [node.id, node])),
+    [definition?.nodes],
+  );
+  const agentsById = useMemo(
+    () => new Map(agents.map((agent) => [agent.id, agent])),
+    [agents],
+  );
+  const toolsById = useMemo(
+    () => new Map(tools.map((tool) => [tool.id, tool])),
+    [tools],
+  );
+
+  const resolveEventSubject = useCallback(
+    (nodeId?: string, toolId?: string): { label: string; inspectNodeId?: string } => {
+      if (nodeId) {
+        const itemSplit = nodeId.indexOf(":item:");
+        if (itemSplit > 0) {
+          const baseId = nodeId.slice(0, itemSplit);
+          const itemIdx = nodeId.slice(itemSplit + ":item:".length);
+          const baseNode = nodesById.get(baseId);
+          const baseLabel = resolveReadableNodeLabel(baseNode, agentsById, toolsById, baseId);
+          return {
+            label: `${baseLabel} #${itemIdx}`,
+            inspectNodeId: baseNode ? baseId : nodeId,
+          };
+        }
+        const node = nodesById.get(nodeId);
+        return {
+          label: resolveReadableNodeLabel(node, agentsById, toolsById, nodeId),
+          inspectNodeId: nodeId,
+        };
+      }
+      if (toolId) {
+        return { label: toolsById.get(toolId)?.name ?? toolId };
+      }
+      return { label: "" };
+    },
+    [nodesById, agentsById, toolsById],
+  );
+
+  const handleInspectNode = useCallback(
+    (targetNodeId: string) => {
+      if (onInspectNode) {
+        onInspectNode(targetNodeId);
+        return;
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(STUDIO_INSPECT_NODE_EVENT, { detail: { nodeId: targetNodeId } }));
+      }
+    },
+    [onInspectNode],
+  );
+
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -97,7 +190,7 @@ function RunTray({ runId, definition, onRetarget }: LiveRunTrayProps) {
       <span className="text-xs text-zinc-300">Elapsed {elapsed}</span>
       <span className="text-xs text-zinc-300">Step {model.stepCurrent} / {model.stepMax}</span>
       <span className={model.streamStatus === "error" ? "text-xs text-amber-300" : "text-xs text-zinc-400"}>Stream: {model.streamStatus}</span>
-      <span className="text-[11px] text-indigo-300">Tip: Click any node on canvas to inspect its logs & output</span>
+      <span className="text-[11px] text-indigo-300">Tip: Click any node or event row to inspect its logs &amp; output</span>
       <div className="ml-auto flex items-center gap-2">
         <Link
           href={orgUrl(`/runs/${encodeURIComponent(runId)}`)}
@@ -137,6 +230,7 @@ function RunTray({ runId, definition, onRetarget }: LiveRunTrayProps) {
       {run?.error && (() => {
         const explained = explainRunError(run.error, run.result?.error?.code);
         const blocker = extractLatestAgentBlockerContext(events);
+        const blockerLabel = blocker?.nodeId ? resolveEventSubject(blocker.nodeId).label : "agent";
         return (
           <div className="mb-2 rounded-lg border border-red-800/60 bg-red-950/20 p-2.5 text-xs">
             <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -148,7 +242,7 @@ function RunTray({ runId, definition, onRetarget }: LiveRunTrayProps) {
             <p dir="auto" className="text-red-100">{explained.explanation}</p>
             {blocker && blocker.blockers.length > 0 && (
               <p dir="auto" className="mt-1 text-amber-200">
-                <strong className="font-semibold">Blocker ({blocker.nodeId ?? "agent"}):</strong> {blocker.blockers[0]}
+                <strong className="font-semibold">Blocker ({blockerLabel}):</strong> {blocker.blockers[0]}
               </p>
             )}
           </div>
@@ -168,18 +262,49 @@ function RunTray({ runId, definition, onRetarget }: LiveRunTrayProps) {
         </div>
       )}
       <div className="mb-2 flex gap-2" role="group" aria-label="Timeline event filter">
-        {(["all", "node", "error", "tool"] as const).map(filter => <button key={filter} type="button" className={controlClass} aria-pressed={eventFilter === filter} onClick={() => setEventFilter(filter)}>{filter[0].toUpperCase() + filter.slice(1)}</button>)}
+        {(["all", "node", "error", "tool"] as const).map(filter => (
+          <button
+            key={filter}
+            type="button"
+            className={cn(controlClass, eventFilter === filter && activeFilterClass)}
+            aria-pressed={eventFilter === filter}
+            onClick={() => setEventFilter(filter)}
+          >
+            {filter[0].toUpperCase() + filter.slice(1)}
+          </button>
+        ))}
       </div>
       <ol aria-label="Run events" className="max-h-36 space-y-1 overflow-y-auto text-xs">
         {model.events.slice(-100).map(event => {
           const preview = summarizeEventPreview(event);
-          return (
-            <li key={event.id} className="flex flex-wrap gap-x-3 rounded bg-zinc-900/50 px-2 py-1">
+          const subject = resolveEventSubject(event.nodeId, event.toolId);
+          const content = (
+            <>
               <span className="font-medium text-zinc-200">{event.type}</span>
-              <span className="truncate text-zinc-400">{event.nodeId ?? event.toolId ?? ""}</span>
+              {subject.label && (
+                <span className="truncate text-zinc-400" title={event.nodeId ?? event.toolId}>
+                  {subject.label}
+                </span>
+              )}
               {typeof event.payload.error === "string"
                 ? <span dir="auto" className="text-red-300">{explainRunError(event.payload.error, typeof event.payload.code === "string" ? event.payload.code : undefined).explanation}</span>
                 : preview && <span dir="auto" className="truncate text-zinc-300">{preview}</span>}
+            </>
+          );
+          return (
+            <li key={event.id} className="rounded bg-zinc-900/50">
+              {subject.inspectNodeId ? (
+                <button
+                  type="button"
+                  onClick={() => handleInspectNode(subject.inspectNodeId!)}
+                  title={`Inspect ${subject.label}`}
+                  className="flex w-full cursor-pointer flex-wrap gap-x-3 rounded px-2 py-1 text-left transition-colors hover:bg-zinc-800/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-400"
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className="flex flex-wrap gap-x-3 px-2 py-1">{content}</div>
+              )}
             </li>
           );
         })}
