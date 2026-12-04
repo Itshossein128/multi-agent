@@ -55,6 +55,8 @@ export type AgentBackend =
     model?: string;
     executable?: string;
     args?: string[];
+    /** Optional typed settings. Codex currently supports `reasoningEffort` only. */
+    settings?: AgentModelSettings;
   }
   | {
     type: "local";
@@ -285,6 +287,11 @@ export function migrateAgentRecord(raw: unknown): AgentRecord {
     backend = { ...backend, provider: "process" } as any;
   } else if (backend.type === "webhook" && !(backend as any).provider) {
     backend = { ...backend, provider: "webhook" } as any;
+  }
+
+  if (backend?.type === "cli" && "hostProfile" in backend) {
+    const { hostProfile: _removed, ...managedBackend } = backend;
+    backend = managedBackend;
   }
 
   const executionMode =

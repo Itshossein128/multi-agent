@@ -2,7 +2,6 @@ import path from "node:path";
 import type { AgentRecord } from "@multi-agent/types";
 import { defaultCliExecutable } from "./cliProviderDefaults";
 import { SandboxExecutionBarrier } from "../../security/sandboxExecutionBarrier";
-import { SandboxBoundaryViolationError, SandboxHostProtectionViolationError } from "../../security/types";
 
 function deliverySandboxBarrier(): SandboxExecutionBarrier {
   const root = process.env.SANDBOX_CANONICAL_ROOT?.trim();
@@ -82,13 +81,7 @@ export function assertExecutionPolicy(agent: AgentRecord): void {
 
   const workspaceRoot = (backend.type === "process" ? backend.workspaceRoot : undefined) || policy?.workspaceRoot;
   if ((backend.type === "cli" || backend.type === "process") && workspaceRoot) {
-    const barrier = deliverySandboxBarrier();
-    try {
-      barrier.assertPathAllowed(workspaceRoot, "read");
-    } catch (error) {
-      if (error instanceof SandboxHostProtectionViolationError || error instanceof SandboxBoundaryViolationError) throw error;
-      throw error;
-    }
+    deliverySandboxBarrier().assertPathAllowed(workspaceRoot, "read");
   }
 
   if ((backend.type === "api" || backend.type === "local" || backend.type === "webhook") && policy?.network === false) {

@@ -1,9 +1,21 @@
 import { nowIso } from "@multi-agent/types";
+import { Agent, fetch as undiciFetch } from "undici";
+import { configuredAgentTimeout } from "./agentTimeout";
 import type { AgentExecutionEvent, AgentExecutionInput, AgentExecutor } from "./types";
 import { AgentExecutionFailedError } from "./errors";
 import { noneThinkingLog } from "./thinkingText";
 
-export type LocalFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+type LocalRequest = { method: "POST"; headers: Record<string, string>; signal?: AbortSignal; body: string };
+export type LocalFetch = (input: URL, init: LocalRequest) => Promise<Pick<Response, "json" | "ok" | "status">>;
+
+// The same overall timeout applies to connection, model evaluation and reading
+// the response. Slow CPU inference may send no headers until its answer is ready.
+const localDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+const fetchLocalModel: LocalFetch = (url, init) => {
+  const deadline = AbortSignal.timeout(configuredAgentTimeout());
+  const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
+  return undiciFetch(url, { ...init, signal, dispatcher: localDispatcher, redirect: "error" });
+};
 
 export interface LocalRuntimePolicy { allowedOrigins: string[]; }
 
@@ -17,7 +29,7 @@ export function localRuntimePolicyFromEnvironment(env: Readonly<Record<string, s
 
 /** Ollama and LM Studio adapters use their documented local HTTP APIs; no API key is persisted. */
 export class LocalAgentExecutor implements AgentExecutor {
-  constructor(private readonly fetchImpl: LocalFetch = fetch, private readonly runtimePolicy: LocalRuntimePolicy = localRuntimePolicyFromEnvironment()) {}
+  constructor(private readonly fetchImpl: LocalFetch = fetchLocalModel, private readonly runtimePolicy: LocalRuntimePolicy = localRuntimePolicyFromEnvironment()) {}
 
   async *execute(input: AgentExecutionInput): AsyncIterable<AgentExecutionEvent> {
     if (input.agent.backend.type !== "local") throw new AgentExecutionFailedError("LocalAgentExecutor requires a local backend.");

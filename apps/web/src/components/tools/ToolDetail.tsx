@@ -63,6 +63,7 @@ export function ToolDetail({ toolId }: { toolId: string }) {
   const [configJsonText, setConfigJsonText] = useState("");
   const [configJsonError, setConfigJsonError] = useState<string | null>(null);
   const [metadata, setMetadata] = useState("");
+  const [jsonFields, setJsonFields] = useState({ configuration: "", inputSchema: "", outputSchema: "" });
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [copiedId, setCopiedId] = useState(false);
@@ -75,7 +76,9 @@ export function ToolDetail({ toolId }: { toolId: string }) {
     draft &&
       (JSON.stringify(draft) !== JSON.stringify(detail.tool.data) ||
         configJsonText !== JSON.stringify(detail.tool.data?.configuration, null, 2) ||
-        metadata !== JSON.stringify(detail.tool.data?.metadata, null, 2)),
+        metadata !== JSON.stringify(detail.tool.data?.metadata, null, 2) ||
+        jsonFields.inputSchema !== JSON.stringify(detail.tool.data?.inputSchema, null, 2) ||
+        jsonFields.outputSchema !== JSON.stringify(detail.tool.data?.outputSchema, null, 2)),
   );
   const busy = detail.save.isPending || detail.remove.isPending;
 
@@ -128,6 +131,11 @@ export function ToolDetail({ toolId }: { toolId: string }) {
     setConfigJsonText(JSON.stringify(detail.tool.data.configuration, null, 2));
     setConfigJsonError(null);
     setMetadata(JSON.stringify(detail.tool.data.metadata, null, 2));
+    setJsonFields({
+      configuration: JSON.stringify(detail.tool.data.configuration, null, 2),
+      inputSchema: JSON.stringify(detail.tool.data.inputSchema, null, 2),
+      outputSchema: JSON.stringify(detail.tool.data.outputSchema, null, 2),
+    });
     setEditing(true);
     setErrors([]);
     setNotice("");
@@ -144,8 +152,10 @@ export function ToolDetail({ toolId }: { toolId: string }) {
     }
     try {
       assertNoCredentials({ configuration: nextConfig });
+      const formatted = JSON.stringify(nextConfig, null, 2);
       setDraft({ ...draft, configuration: nextConfig });
-      setConfigJsonText(JSON.stringify(nextConfig, null, 2));
+      setConfigJsonText(formatted);
+      setJsonFields((current) => ({ ...current, configuration: formatted }));
       setConfigJsonError(null);
       setNotice("");
     } catch (error) {
@@ -155,6 +165,7 @@ export function ToolDetail({ toolId }: { toolId: string }) {
 
   const handleConfigJsonChange = (nextText: string) => {
     setConfigJsonText(nextText);
+    setJsonFields((current) => ({ ...current, configuration: nextText }));
     setNotice("");
     let parsed: unknown;
     try {
@@ -180,41 +191,38 @@ export function ToolDetail({ toolId }: { toolId: string }) {
 
   const save = async () => {
     if (!draft) return;
-    let parsedConfig: unknown;
+    let candidate: ToolRecord;
     try {
-      parsedConfig = JSON.parse(configJsonText);
-    } catch (error) {
-      const msg = error instanceof Error ? `Configuration JSON is invalid: ${error.message}` : "Configuration must be a valid JSON object.";
-      setConfigJsonError(msg);
-      setErrors([msg]);
-      return;
-    }
-    if (!parsedConfig || typeof parsedConfig !== "object" || Array.isArray(parsedConfig)) {
-      const msg = "Configuration must be a JSON object.";
-      setConfigJsonError(msg);
-      setErrors([msg]);
-      return;
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(metadata);
-    } catch {
-      setErrors(["Metadata must be a valid JSON object."]);
-      return;
-    }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      setErrors(["Metadata must be a JSON object."]);
-      return;
-    }
-    const candidate: ToolRecord = {
-      ...draft,
-      configuration: parsedConfig as ToolRecord["configuration"],
-      metadata: parsed as ToolRecord["metadata"],
-    };
-    try {
+      const readObject = (value: string, label: string) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(value);
+        } catch (error) {
+          throw new Error(
+            error instanceof Error
+              ? `${label} JSON is invalid: ${error.message}`
+              : `${label} must contain valid JSON.`,
+          );
+        }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error(`${label} must contain a JSON object.`);
+        }
+        return parsed as Record<string, unknown>;
+      };
+      const parsedConfig = readObject(configJsonText, "Configuration") as ToolRecord["configuration"];
+      setConfigJsonError(null);
+      candidate = {
+        ...draft,
+        metadata: readObject(metadata, "Metadata") as ToolRecord["metadata"],
+        configuration: parsedConfig,
+        inputSchema: readObject(jsonFields.inputSchema, "Input schema"),
+        outputSchema: readObject(jsonFields.outputSchema, "Output schema"),
+      };
       assertNoCredentials(candidate);
     } catch (error) {
-      setErrors([error instanceof Error ? error.message : String(error)]);
+      const msg = error instanceof Error ? error.message : "The tool configuration is invalid.";
+      if (msg.startsWith("Configuration")) setConfigJsonError(msg);
+      setErrors([msg]);
       return;
     }
     const validation = validateTool(candidate);
@@ -751,7 +759,11 @@ export function ToolDetail({ toolId }: { toolId: string }) {
                         TOOL_MCP_&lt;ALIAS&gt;_URL
                       </code>{" "}
                       and leases authentication tokens via the Credential Broker—never place URLs or
-                      secrets directly in tool configuration.
+                      secrets directly in tool configuration. Use{" "}
+                      <code className="rounded bg-zinc-950 px-1 py-0.5 font-mono text-zinc-200">
+                        resultMode: &quot;structured&quot;
+                      </code>{" "}
+                      for an object-valued workflow handoff.
                     </p>
                   </div>
                 ) : null}
@@ -777,6 +789,23 @@ export function ToolDetail({ toolId }: { toolId: string }) {
                     </p>
                   ) : null}
                 </Field>
+                {(
+                  [
+                    ["inputSchema", "Input schema (JSON)"],
+                    ["outputSchema", "Output schema (JSON)"],
+                  ] as const
+                ).map(([field, label]) => (
+                  <Field key={field} label={label}>
+                    <textarea
+                      className={`${fieldClass} font-mono`}
+                      rows={6}
+                      value={editing ? jsonFields[field] : JSON.stringify(tool[field], null, 2)}
+                      onChange={(event) =>
+                        setJsonFields((current) => ({ ...current, [field]: event.target.value }))
+                      }
+                    />
+                  </Field>
+                ))}
                 <Field label="Metadata (JSON, no credentials)">
                   <textarea
                     className={`${fieldClass} font-mono`}

@@ -4,6 +4,7 @@ import { toolExecutorFactory } from "./toolExecutorFactory";
 import type { ToolExecutorFactory } from "./toolExecutorFactory";
 import { boundJsonValue, boundedBytesFromEnvironment } from "../runtime/boundedValue";
 import type { CredentialGateway } from "../security/credentialGateway";
+import { mcpManagedPolicy } from "./mcpManagedPolicy";
 
 import { ToolPolicyError } from "./errors";
 export { ToolPolicyError } from "./errors";
@@ -46,7 +47,11 @@ export class ToolRuntime {
     // Boundary: validate the declared input contract before the tool executes.
     // Stable codes make rejections machine-readable; diagnostics never echo values.
     enforceSchema(tool.inputSchema as JsonSchema, input, { code: "TOOL_INPUT_INVALID", phase: "tool input" });
-    const signal = parentSignal ? AbortSignal.any([parentSignal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
+    const managed = mcpManagedPolicy(tool);
+    const allowedTimeout = context?.credentialPrincipal && managed?.tenants.has(context.credentialPrincipal.tenantId) &&
+      managed.tools.has(managed.name) ? managed.timeoutMs : undefined;
+    const deadline = AbortSignal.timeout(allowedTimeout ?? this.timeoutMs);
+    const signal = parentSignal ? AbortSignal.any([parentSignal, deadline]) : deadline;
     const output = await this.executors.create(tool.category, tool.name).execute({ tool, input, signal, ...context, idempotencyKey });
     // Boundary: bound first, then validate the *bounded* output against the
     // declared output contract before it can reach events or persistence.

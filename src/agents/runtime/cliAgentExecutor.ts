@@ -27,6 +27,15 @@ export interface CliRuntimePolicy {
 
 export type CliWorkerMode = "local" | "container";
 
+export function localAgyExecutable(env: Readonly<Record<string, string | undefined>> = process.env): string | undefined {
+  const executable = env.CLI_AGY_LOCAL_EXECUTABLE?.trim();
+  if (env.NODE_ENV === "production" || !executable) return undefined;
+  if (!path.isAbsolute(executable) || !/^agy(?:\.exe)?$/i.test(path.basename(executable))) {
+    throw new Error("CLI_AGY_LOCAL_EXECUTABLE must be the absolute path to the host agy binary.");
+  }
+  return executable;
+}
+
 export function cliWorkerModeFromEnvironment(env: Readonly<Record<string, string | undefined>> = process.env): CliWorkerMode {
   const configured = env.CLI_WORKER_MODE?.trim() || "local";
   if (configured === "local" || configured === "container") return configured;
@@ -120,6 +129,7 @@ export class CliAgentExecutor implements AgentExecutor {
     workerRuntime: WorkerRuntime | undefined = undefined,
     private readonly runtimePolicy: CliRuntimePolicy = cliRuntimePolicyFromEnvironment(),
     private readonly credentialResolver: WorkerCredentialResolver = NO_WORKER_CREDENTIALS,
+    private readonly restrictedLocalAgy = false,
   ) {
     this.workerRuntime = workerRuntime ?? (runtimePolicy.workerMode === "container"
       ? new ContainerWorkerRuntime(runtimePolicy, containerWorkerPolicyFromEnvironment())
@@ -128,8 +138,18 @@ export class CliAgentExecutor implements AgentExecutor {
 
   async *execute(input: AgentExecutionInput): AsyncIterable<AgentExecutionEvent> {
     if (input.agent.backend.type !== "cli") throw new AgentExecutionFailedError("CliAgentExecutor requires a CLI backend.");
-    const backend = input.agent.backend;
+    let backend = input.agent.backend;
     const policy = input.agent.executionPolicy!;
+    if (this.restrictedLocalAgy) {
+      if (backend.provider !== "agy" || policy.filesystem !== "read" || policy.shell !== "restricted" || !policy.network) {
+        throw new AgentExecutionFailedError("Local Antigravity requires a read-only workspace, restricted shell and network access.");
+      }
+      backend = { ...backend, executable: undefined, args: ["--settings", JSON.stringify({
+        allowNonWorkspaceAccess: false,
+        toolPermission: "request-review",
+        permissions: { deny: ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)", "read_url(*)", "execute_url(*)"] },
+      })] };
+    }
     const executable = backend.executable || defaultCliExecutable(backend.provider);
 
     // The worker runtime also asserts policy, but doing it here provides an early rejection
@@ -240,6 +260,10 @@ export class CliAgentExecutor implements AgentExecutor {
         maxOutputBytes: this.runtimePolicy.maxOutputBytes,
         workspaceAccess: policy.filesystem === "read-write" ? "read-write" : "read-only",
         network: policy.network === true,
+        ...(this.restrictedLocalAgy ? { env: {
+          HTTP_PROXY: process.env.CLI_AGY_LOCAL_PROXY,
+          HTTPS_PROXY: process.env.CLI_AGY_LOCAL_PROXY,
+        } } : {}),
       };
 
       const mcpToolsSection = mcpBridge ? formatCliMcpToolsPromptSection(resolvedTools) : "";
@@ -528,7 +552,7 @@ function commandArgs(backend: Extract<AgentBackend, { type: "cli" }>, workerMode
       args.push("--model", backend.model);
     }
   }
-  return args;
+  return applyCodexReasoningEffortArgs(backend, args);
 }
 
 const AGY_BLOCKED_FLAGS = new Set([
@@ -913,6 +937,65 @@ export function codexArgs(explicit: string[] | undefined, workerMode: CliWorkerM
   return ["exec", ...autoFlags, ...custom, ...(custom.includes("-") ? [] : ["-"])];
 }
 
+const CODEX_REASONING_EFFORT_VALUES = new Set(["low", "medium", "high"]);
+
+function isCodexReasoningEffortConfig(value: string): boolean {
+  return /^model_reasoning_effort\s*=/.test(value.trim());
+}
+
+/** Drop existing `-c model_reasoning_effort=...` pairs so a structured setting can win uniquely. */
+export function stripCodexReasoningEffortArgs(args: string[]): string[] {
+  const result: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "-c" || arg === "--config") {
+      const next = args[i + 1];
+      if (typeof next === "string" && isCodexReasoningEffortConfig(next)) {
+        i += 1;
+        continue;
+      }
+      result.push(arg);
+      continue;
+    }
+    if (arg.startsWith("-c=") || arg.startsWith("--config=")) {
+      const value = arg.slice(arg.indexOf("=") + 1);
+      if (isCodexReasoningEffortConfig(value)) continue;
+    }
+    result.push(arg);
+  }
+  return result;
+}
+
+/**
+ * When `backend.settings.reasoningEffort` is set for Codex, inject a single
+ * `-c model_reasoning_effort="..."` override ahead of the final stdin `-`
+ * (and ahead of `sessionId -` for resume). Otherwise leave argv untouched.
+ */
+export function applyCodexReasoningEffortArgs(
+  backend: Extract<AgentBackend, { type: "cli" }>,
+  args: string[],
+): string[] {
+  if (backend.provider.toLowerCase() !== "codex") return args;
+  const effort = backend.settings?.reasoningEffort;
+  if (effort === undefined) return args;
+  if (!CODEX_REASONING_EFFORT_VALUES.has(effort)) return args;
+
+  const cleaned = stripCodexReasoningEffortArgs(args);
+  const override = ["-c", `model_reasoning_effort="${effort}"`];
+  const endsWithDash = cleaned[cleaned.length - 1] === "-";
+  const isResume = cleaned.includes("resume");
+  if (isResume && endsWithDash && cleaned.length >= 3) {
+    cleaned.splice(cleaned.length - 2, 0, ...override);
+    return cleaned;
+  }
+  if (endsWithDash) {
+    cleaned.splice(cleaned.length - 1, 0, ...override);
+    return cleaned;
+  }
+  cleaned.push(...override);
+  return cleaned;
+}
+
 const CODEX_EXEC_ONLY_VALUE_FLAGS = new Set([
   "-s",
   "--sandbox",
@@ -1002,7 +1085,10 @@ export function sessionCommandArgs(
   const explicit = backend.args?.filter((arg) => arg.length > 0);
   if (backend.provider === "codex") {
     return {
-      args: codexSessionArgs(explicit, workerMode, resumeSessionId, backend.model),
+      args: applyCodexReasoningEffortArgs(
+        backend,
+        codexSessionArgs(explicit, workerMode, resumeSessionId, backend.model),
+      ),
     };
   }
   if (backend.provider === "claude-code") {

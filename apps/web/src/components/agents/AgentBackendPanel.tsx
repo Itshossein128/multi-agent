@@ -119,7 +119,13 @@ export function AgentBackendPanel({
       </Field>
 
       {(backend.type === "api" || backend.type === "cli" || backend.type === "local") && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div
+          className={`grid gap-4 ${
+            backend.type === "cli" && backend.provider.toLowerCase() === "codex"
+              ? "md:grid-cols-3"
+              : "md:grid-cols-2"
+          }`}
+        >
           <Field label="Provider">
             <input
               className={fieldClass}
@@ -134,6 +140,15 @@ export function AgentBackendPanel({
                 ) {
                   const nextSettings: AgentModelSettings = { ...backend.settings };
                   delete nextSettings.reasoningEffort;
+                  onChange({ ...backend, provider: nextProvider, settings: nextSettings });
+                  return;
+                }
+                if (backend.type === "cli") {
+                  const settings = { ...backend.settings };
+                  if (nextProvider.trim().toLowerCase() !== "codex") {
+                    delete settings.reasoningEffort;
+                  }
+                  const nextSettings = Object.keys(settings).length > 0 ? settings : undefined;
                   onChange({ ...backend, provider: nextProvider, settings: nextSettings });
                   return;
                 }
@@ -159,6 +174,32 @@ export function AgentBackendPanel({
               <option key={modelName} value={modelName} />
             ))}
           </datalist>
+          {backend.type === "cli" && backend.provider.toLowerCase() === "codex" ? (
+            <Field label="Reasoning effort">
+              <select
+                className={fieldClass}
+                value={backend.settings?.reasoningEffort ?? ""}
+                onChange={(event) => {
+                  const settings = { ...backend.settings };
+                  const value = event.target.value;
+                  if (value === "low" || value === "medium" || value === "high") {
+                    settings.reasoningEffort = value;
+                  } else {
+                    delete settings.reasoningEffort;
+                  }
+                  onChange({
+                    ...backend,
+                    settings: Object.keys(settings).length > 0 ? settings : undefined,
+                  });
+                }}
+              >
+                <option value="">Provider default</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </Field>
+          ) : null}
         </div>
       )}
 
@@ -247,6 +288,7 @@ export function AgentBackendPanel({
 
       {backend.type === "cli" && (
         <div className="space-y-4">
+          <p className="text-xs text-zinc-400">CLI agents use the managed worker and its server execution policy.</p>
           <Field label="Executable (optional)">
             <input
               className={`${fieldClass} font-mono`}
