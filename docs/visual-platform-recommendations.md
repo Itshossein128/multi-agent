@@ -15,9 +15,9 @@ This audit evaluates the repository against its primary mission: **to make it co
 ### The Core Finding
 The project has established an **enterprise-grade backend and security infrastructure**:
 - Multi-tenancy backed by PostgreSQL Row Level Security (RLS) across 28 tables.
-- A zero-trust [Credential Broker](file:///E:/hossein/ai_agent/multi-agent/src/broker/service.ts) delivering single-use, bounded leases without long-lived process environment leaks.
-- Strict isolation via [`ContainerWorkerRuntime`](file:///E:/hossein/ai_agent/multi-agent/src/agents/runtime/workerRuntime.ts) (read-only rootfs, dropped capabilities, no network) for untrusted CLI agents (Codex, Claude-Code).
-- Strong typing with versioned [Node Contracts](file:///E:/hossein/ai_agent/multi-agent/packages/types/src/nodeContract.ts), payload bounds, and durable PostgreSQL checkpointing for human approval resume.
+- A zero-trust [Credential Broker](../src/broker/service.ts) delivering single-use, bounded leases without long-lived process environment leaks.
+- Strict isolation via [`ContainerWorkerRuntime`](../src/agents/runtime/workerRuntime.ts) (read-only rootfs, dropped capabilities, no network) for untrusted CLI agents (Codex, Claude-Code).
+- Strong typing with versioned [Node Contracts](../packages/types/src/nodeContract.ts), payload bounds, and durable PostgreSQL checkpointing for human approval resume.
 
 **However, the visual environment currently behaves as a static pipeline diagrammer rather than an interactive, observable multi-agent studio.**
 
@@ -58,12 +58,12 @@ flowchart TD
 ## 3. In-Depth Technical Findings & Recommendations
 
 ### Finding 1: In-Canvas Live Execution & Observability — **SHIPPED** (feature `011-canvas-live-observability`)
-* **Location:** [`EditorToolbar.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/EditorToolbar.tsx), [`WorkflowEditor.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/WorkflowEditor.tsx), [`FlowCanvas.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/FlowCanvas.tsx), `apps/web/src/components/workflow/live/*`
+* **Location:** [`EditorToolbar.tsx`](../apps/web/src/components/workflow/EditorToolbar.tsx), [`WorkflowEditor.tsx`](../apps/web/src/components/workflow/WorkflowEditor.tsx), [`FlowCanvas.tsx`](../apps/web/src/components/workflow/FlowCanvas.tsx), `apps/web/src/components/workflow/live/*`
 * **Current behavior (implemented):**
   - **Design | Live dual mode** on `/o/{org}/org?workflowId=&runId=`. Clicking **Run** calls `runService.startRun` and `enterLive(runId)` — operators stay on React Flow (no primary redirect to `/runs/[runId]`).
   - Live chrome: status rings / skipped dimming, traversed edge animation, Node Execution Inspector, approval banner + gate modal, collapsible run tray (cancel/retry/filters), Exit Live → Design.
   - Topology for Live prefers the run execution snapshot (`getRunDefinition` / sessionStorage); the editable draft is not silently shown as the observed graph.
-  - Standalone [`/runs/[runId]`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/app/(authenticated)/o/[orgSlug]/runs/[runId]/page.tsx) remains for bookmarks and exposes **Open on canvas**.
+  - Standalone [`/runs/[runId]`](../apps/web/src/app/%28authenticated%29/o/%5BorgSlug%5D/runs/%5BrunId%5D/page.tsx) remains for bookmarks and exposes **Open on canvas**.
 * **Remaining polish / follow-ups (non-blocking):**
   - Continuous-stream FPS / SC-005 field measurement under production-like token volume.
   - Further HITL clarification edge cases as product policy evolves.
@@ -72,7 +72,7 @@ flowchart TD
 ---
 
 ### Finding 2: Autonomous Agent Loop (ReAct) — **SHIPPED** (feature `012-react-agent-loop`)
-* **Location:** [`src/agents/runtime/apiAgentExecutor.ts`](file:///E:/hossein/ai_agent/multi-agent/src/agents/runtime/apiAgentExecutor.ts), [`src/agents/runtime/toolBinding.ts`](file:///E:/hossein/ai_agent/multi-agent/src/agents/runtime/toolBinding.ts), [`apps/server/src/compiler/workflowCompiler.ts`](file:///E:/hossein/ai_agent/multi-agent/apps/server/src/compiler/workflowCompiler.ts), [`NodeForms.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/properties/NodeForms.tsx)
+* **Location:** [`src/agents/runtime/apiAgentExecutor.ts`](../src/agents/runtime/apiAgentExecutor.ts), [`src/agents/runtime/toolBinding.ts`](../src/agents/runtime/toolBinding.ts), [`apps/server/src/compiler/workflowCompiler.ts`](../apps/server/src/compiler/workflowCompiler.ts), [`NodeForms.tsx`](../apps/web/src/components/workflow/properties/NodeForms.tsx)
 * **Current behavior (implemented):**
   - API agents in `executionMode: "react"` (default when tools are assigned) call `bindTools`, run a bounded reason–act–observe loop, and execute only assigned tools through `ToolRuntime`.
   - `maxToolSteps` clamped to 1–10 (default 5); ceiling fails closed with `AGENT_TOOL_LIMIT_EXCEEDED`.
@@ -87,7 +87,7 @@ flowchart TD
 ---
 
 ### Finding 3: Implicit Data Passing (`state.lastValue`) vs. Explicit Port/Variable Mapping
-* **Location:** [`apps/server/src/compiler/workflowCompiler.ts`](file:///E:/hossein/ai_agent/multi-agent/apps/server/src/compiler/workflowCompiler.ts#L879-L895) (`valueForNode`)
+* **Location:** [`apps/server/src/compiler/workflowCompiler.ts`](../apps/server/src/compiler/workflowCompiler.ts#L1764) (`valueForNode`)
 * **Problem:**
   ```ts
   function valueForNode(node: WorkflowNode, state: RuntimeState, definition: WorkflowDefinition): unknown {
@@ -119,7 +119,7 @@ flowchart TD
 ---
 
 ### Finding 4: Shared Registry Mutation vs. Step-Specific Configuration — **SHIPPED** (feature `013-agent-step-config`)
-* **Location:** [`NodeForms.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/properties/NodeForms.tsx), [`packages/types/src/agentStepConfig.ts`](file:///E:/hossein/ai_agent/multi-agent/packages/types/src/agentStepConfig.ts), compiler + agent runtime executors
+* **Location:** [`NodeForms.tsx`](../apps/web/src/components/workflow/properties/NodeForms.tsx), [`packages/types/src/agentStepConfig.ts`](../packages/types/src/agentStepConfig.ts), compiler + agent runtime executors
 * **Current behavior (implemented):**
   - Agent node properties are a step-config surface: Base Agent selector, read-only base summary, Step Instructions, model inherit/override/clear, active-tools inherit/empty/subset, node execution overrides.
   - Ordinary panel edits call `updateNodeConfig` only — no `updateAgentRecord` from `AgentForm`.
@@ -130,7 +130,7 @@ flowchart TD
 ---
 
 ### Finding 5: Topology Constraints & Missing Multi-Agent Archetypes — **IN PROGRESS** (feature `014-workflow-topology-expansion`)
-* **Location:** [`packages/types/src/archetype.ts`](file:///E:/hossein/ai_agent/multi-agent/packages/types/src/archetype.ts), [`apps/server/src/compiler/validation.ts`](file:///E:/hossein/ai_agent/multi-agent/apps/server/src/compiler/validation.ts), [`apps/server/src/compiler/topologyValidation.ts`](file:///E:/hossein/ai_agent/multi-agent/apps/server/src/compiler/topologyValidation.ts)
+* **Location:** [`packages/types/src/archetype.ts`](../packages/types/src/archetype.ts), [`apps/server/src/compiler/validation.ts`](../apps/server/src/compiler/validation.ts), [`apps/server/src/compiler/topologyValidation.ts`](../apps/server/src/compiler/topologyValidation.ts)
 * **Spec / plan:** `specs/014-workflow-topology-expansion/`
 * **Current behavior (landing):**
   - Archetypes extended with `evaluator-optimizer` and `autonomous-swarm` (scaffolds + create-dialog options).
@@ -142,7 +142,7 @@ flowchart TD
 ---
 
 ### Finding 6: Canvas Usability & Edge Routing Friction — **SHIPPED** (feature `015-canvas-routing-usability`)
-* **Location:** [`WorkflowNodes.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/nodes/WorkflowNodes.tsx), [`FlowCanvas.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/FlowCanvas.tsx), [`EditorToolbar.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/EditorToolbar.tsx), [`topologyScaffolds.ts`](file:///E:/hossein/ai_agent/multi-agent/apps/server/src/api/studio/topologyScaffolds.ts), `useWorkflowStore.ts`
+* **Location:** [`WorkflowNodes.tsx`](../apps/web/src/components/workflow/nodes/WorkflowNodes.tsx), [`FlowCanvas.tsx`](../apps/web/src/components/workflow/FlowCanvas.tsx), [`EditorToolbar.tsx`](../apps/web/src/components/workflow/EditorToolbar.tsx), [`topologyScaffolds.ts`](../apps/server/src/api/studio/topologyScaffolds.ts), `useWorkflowStore.ts`
 * **Current behavior (implemented):**
   - Approval nodes expose labeled, color-coded outcome handles (`approved` / `rejected` / `needs_clarification`); connecting from a handle creates a conditional edge with the matching `branchKey` (no properties-panel step required).
   - Condition branches use chip-aligned, non-overlapping handles with on-canvas labels; edge chips still show branch keys.
@@ -157,7 +157,7 @@ flowchart TD
 * **Problem:**
   Only 7 primitives exist: `agent`, `tool`, `approval`, `memory`, `condition`, `input`, `output`.
 * **Recommendations:**
-  Add four essential node primitives to the [`NodePalette.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/NodePalette.tsx):
+  Add four essential node primitives to the [`NodePalette.tsx`](../apps/web/src/components/workflow/NodePalette.tsx):
   1. **`Code / Transform` Node**:
      - Runs a sandboxed JavaScript function (e.g. `(input) => ({ code: input.rawText.match(/```ts([\s\S]*?)```/)[1] })`) to reshape payloads between agents without wasting LLM tokens.
   2. **`Prompt / LLM` Node**:
@@ -170,7 +170,7 @@ flowchart TD
 ---
 
 ### Finding 8: Navigation & Information Architecture
-* **Location:** [`apps/web/src/components/layout/AppSidebar.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/layout/AppSidebar.tsx#L50-L54)
+* **Location:** [`apps/web/src/components/layout/AppSidebar.tsx`](../apps/web/src/components/layout/AppSidebar.tsx#L50-L54)
 * **Problem:**
   In `AppSidebar.tsx`, the primary workflow editor is labeled **"Org"** with href `/org` under "Orchestration", while organization goals are at `/organization` ("Goals"), and org settings are at `/settings`.
 * **Why it matters:**
@@ -206,27 +206,27 @@ timeline
 ```
 
 ### Phase 1: In-Canvas Live Execution & Observability (Quick Win, High Impact)
-1. In [`FlowCanvas.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/FlowCanvas.tsx), accept an optional `runId` or subscribe to `useRunStore`.
+1. In [`FlowCanvas.tsx`](../apps/web/src/components/workflow/FlowCanvas.tsx), accept an optional `runId` or subscribe to `useRunStore`.
 2. Map `run.events` to:
    - Node status borders (pulsing cyan for running, green for completed, amber for paused).
    - Edge animation (`animated: true` on traversed edge IDs).
-3. In [`EditorToolbar.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/EditorToolbar.tsx), update "Run" to toggle canvas into "Live Mode" with a bottom timeline drawer rather than navigating away.
-4. Add an "Auto-Layout" button in [`EditorToolbar.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/EditorToolbar.tsx) using `@dagrejs/dagre`.
+3. In [`EditorToolbar.tsx`](../apps/web/src/components/workflow/EditorToolbar.tsx), update "Run" to toggle canvas into "Live Mode" with a bottom timeline drawer rather than navigating away.
+4. Add an "Auto-Layout" button in [`EditorToolbar.tsx`](../apps/web/src/components/workflow/EditorToolbar.tsx) using `@dagrejs/dagre`.
 
 ### Phase 2: Autonomous ReAct Engine & Step Configuration
 1. ~~In `apiAgentExecutor.ts`, add tool calling via provider tools API / `bindTools`.~~ **Done** (`012-react-agent-loop`).
 2. ~~Bounded loop with `maxToolSteps` via `ToolRuntime.execute()`.~~ **Done**.
 3. ~~Expand `AgentNodeConfig` with `taskInstruction`, `modelSettingsOverride`, and `activeTools` (persona vs step separation).~~ **Done** (`013-agent-step-config`).
 4. ~~Update `NodeForms.tsx` so agent-node editing does not mutate the shared `AgentRecord`; registry edits require explicit “Edit Agent in Registry”.~~ **Done** (`013-agent-step-config`).
-5. Update [`WorkflowNodes.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/nodes/WorkflowNodes.tsx) to give `ApprovalNodeComponent` distinct `approved` and `rejected` handles.
+5. Update [`WorkflowNodes.tsx`](../apps/web/src/components/workflow/nodes/WorkflowNodes.tsx) to give `ApprovalNodeComponent` distinct `approved` and `rejected` handles.
 
 ### Phase 3: Explicit Variable Mapping & Transform Nodes
-1. Implement template interpolation in [`workflowCompiler.ts`](file:///E:/hossein/ai_agent/multi-agent/apps/server/src/compiler/workflowCompiler.ts) (e.g. resolve `{{nodes.<id>.output.<field>}}` against `state.nodeResults`).
+1. Implement template interpolation in [`workflowCompiler.ts`](../apps/server/src/compiler/workflowCompiler.ts) (e.g. resolve `{{nodes.<id>.output.<field>}}` against `state.nodeResults`).
 2. Add a `transform` node type allowing lightweight JavaScript transformations between agent outputs.
-3. Add starter archetype templates in [`CreateWorkflowDialog.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/CreateWorkflowDialog.tsx).
+3. Add starter archetype templates in [`CreateWorkflowDialog.tsx`](../apps/web/src/components/workflow/CreateWorkflowDialog.tsx).
 
 ### Phase 4: Topology Expansion & Subgraphs
-1. Introduce the `evaluator-optimizer` archetype in [`archetype.ts`](file:///E:/hossein/ai_agent/multi-agent/packages/types/src/archetype.ts) with built-in feedback edge validation.
+1. Introduce the `evaluator-optimizer` archetype in [`archetype.ts`](../packages/types/src/archetype.ts) with built-in feedback edge validation.
 2. Implement `parallel_split` and `parallel_join` nodes using LangGraph branching.
 3. Implement `subgraph` nodes to enable reusable nested workflows.
 
@@ -240,13 +240,13 @@ timeline
 ## 5. Summary of Key Files to Touch
 
 - **Visual Canvas & Nodes:**
-  - [`apps/web/src/components/workflow/FlowCanvas.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/FlowCanvas.tsx) (Live mode, animated edges, node status rings)
-  - [`apps/web/src/components/workflow/nodes/WorkflowNodes.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/nodes/WorkflowNodes.tsx) (Multi-handle approval, transform nodes)
-  - [`apps/web/src/components/workflow/EditorToolbar.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/EditorToolbar.tsx) (In-canvas run, Dagre auto-layout)
-  - [`apps/web/src/components/workflow/properties/NodeForms.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/workflow/properties/NodeForms.tsx) (Decouple agent persona from step instructions)
+  - [`apps/web/src/components/workflow/FlowCanvas.tsx`](../apps/web/src/components/workflow/FlowCanvas.tsx) (Live mode, animated edges, node status rings)
+  - [`apps/web/src/components/workflow/nodes/WorkflowNodes.tsx`](../apps/web/src/components/workflow/nodes/WorkflowNodes.tsx) (Multi-handle approval, transform nodes)
+  - [`apps/web/src/components/workflow/EditorToolbar.tsx`](../apps/web/src/components/workflow/EditorToolbar.tsx) (In-canvas run, Dagre auto-layout)
+  - [`apps/web/src/components/workflow/properties/NodeForms.tsx`](../apps/web/src/components/workflow/properties/NodeForms.tsx) (Decouple agent persona from step instructions)
 - **Compiler & Execution:**
-  - [`apps/server/src/compiler/workflowCompiler.ts`](file:///E:/hossein/ai_agent/multi-agent/apps/server/src/compiler/workflowCompiler.ts) (Template variable interpolation, transform nodes)
-  - [`src/agents/runtime/apiAgentExecutor.ts`](file:///E:/hossein/ai_agent/multi-agent/src/agents/runtime/apiAgentExecutor.ts) (ReAct tool-calling loop with `bindTools`)
-  - [`packages/types/src/index.ts`](file:///E:/hossein/ai_agent/multi-agent/packages/types/src/index.ts) & [`packages/types/src/archetype.ts`](file:///E:/hossein/ai_agent/multi-agent/packages/types/src/archetype.ts) (AgentNodeConfig, Evaluator-Optimizer archetype)
+  - [`apps/server/src/compiler/workflowCompiler.ts`](../apps/server/src/compiler/workflowCompiler.ts) (Template variable interpolation, transform nodes)
+  - [`src/agents/runtime/apiAgentExecutor.ts`](../src/agents/runtime/apiAgentExecutor.ts) (ReAct tool-calling loop with `bindTools`)
+  - [`packages/types/src/index.ts`](../packages/types/src/index.ts) & [`packages/types/src/archetype.ts`](../packages/types/src/archetype.ts) (AgentNodeConfig, Evaluator-Optimizer archetype)
 - **Navigation & Routing:**
-  - [`apps/web/src/components/layout/AppSidebar.tsx`](file:///E:/hossein/ai_agent/multi-agent/apps/web/src/components/layout/AppSidebar.tsx) (Fix route label from "Org" to "Workflows")
+  - [`apps/web/src/components/layout/AppSidebar.tsx`](../apps/web/src/components/layout/AppSidebar.tsx) (Fix route label from "Org" to "Workflows")

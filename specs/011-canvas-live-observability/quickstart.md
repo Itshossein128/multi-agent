@@ -9,7 +9,7 @@ Use this guide to prove Design|Live dual-mode end-to-end after implementation. P
 
 ## Prerequisites
 
-- Repo root: `e:\hossein\ai_agent\multi-agent`
+- Run the commands from the repository root.
 - Dependencies installed (`pnpm install`)
 - Auth session for an org with a runnable workflow (agents/tools provisioned as today)
 - Dev stack: `pnpm dev:all` (or `dev:web` + `dev:server`)

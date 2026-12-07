@@ -1,5 +1,5 @@
 
-> multi-agent-platform@1.0.0 test /home/hossein/Desktop/projects/multi-agent
+> multi-agent-platform@1.0.0 test REPO_ROOT
 > node --experimental-vm-modules node_modules/jest/bin/jest.js --detectOpenHandles --forceExit --runInBand --json --outputFile=/tmp/us2-tdd/full-report.json
 
 PASS tests/organizationStrategyAtomicity.test.ts (21.453 s)
@@ -6679,7 +6679,7 @@ PASS tests/toolExecution.test.ts
   ● Console
 
     console.info
-      {"timestamp":"2026-10-11T18:52:53.295Z","level":"info","event":"worker.started","workerId":"worker-94591434-6479-42c8-8cba-50158e7c8773","runId":"tool-repo-tests-10dc0bb2-f9ea-4a71-8296-c839c32a4c9d","agentId":"tool-repo-tests","nodeId":"repo-tests","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T18:52:53.295Z","level":"info","event":"worker.started","workerId":"worker-94591434-6479-42c8-8cba-50158e7c8773","runId":"tool-repo-tests-10dc0bb2-f9ea-4a71-8296-c839c32a4c9d","agentId":"tool-repo-tests","nodeId":"repo-tests","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -6797,18 +6797,18 @@ PASS tests/agents.test.ts
 
     console.warn
       LLM document maturity evaluation failed, falling back to heuristic evaluation. Error: Unsupported API provider: offline-test
-          at LLMFactory.getModel (/home/hossein/Desktop/projects/multi-agent/src/agents/core/llmFactory.ts:102:11)
-          at getLLM (/home/hossein/Desktop/projects/multi-agent/src/agents/core/llmFactory.ts:111:25)
-          at LLMDocumentEvaluator.evaluate (/home/hossein/Desktop/projects/multi-agent/src/agents/orchestrator/documentEvaluator.ts:43:25)
-          at OrchestratorAgent.run (/home/hossein/Desktop/projects/multi-agent/src/agents/orchestrator/orchestratorAgent.ts:220:41)
-          at RunnableCallable.func (/home/hossein/Desktop/projects/multi-agent/src/agents/core/graphEngine.ts:111:25)
-          at RunnableCallable.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-          at RunnableSequence.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-          at Object._runWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-          at PregelRunner._executeTasksWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-          at PregelRunner.tick (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-          at CompiledStateGraph._runLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-          at createAndRunLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+          at LLMFactory.getModel (REPO_ROOT/src/agents/core/llmFactory.ts:102:11)
+          at getLLM (REPO_ROOT/src/agents/core/llmFactory.ts:111:25)
+          at LLMDocumentEvaluator.evaluate (REPO_ROOT/src/agents/orchestrator/documentEvaluator.ts:43:25)
+          at OrchestratorAgent.run (REPO_ROOT/src/agents/orchestrator/orchestratorAgent.ts:220:41)
+          at RunnableCallable.func (REPO_ROOT/src/agents/core/graphEngine.ts:111:25)
+          at RunnableCallable.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+          at RunnableSequence.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+          at Object._runWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+          at PregelRunner._executeTasksWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+          at PregelRunner.tick (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+          at CompiledStateGraph._runLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+          at createAndRunLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
       60 |       };
       61 |     } catch (error) {
@@ -7444,18 +7444,18 @@ PASS tests/agents.test.ts
 
     console.warn
       LLM document maturity evaluation failed, falling back to heuristic evaluation. Error: Unsupported API provider: offline-test
-          at LLMFactory.getModel (/home/hossein/Desktop/projects/multi-agent/src/agents/core/llmFactory.ts:102:11)
-          at getLLM (/home/hossein/Desktop/projects/multi-agent/src/agents/core/llmFactory.ts:111:25)
-          at LLMDocumentEvaluator.evaluate (/home/hossein/Desktop/projects/multi-agent/src/agents/orchestrator/documentEvaluator.ts:43:25)
-          at OrchestratorAgent.run (/home/hossein/Desktop/projects/multi-agent/src/agents/orchestrator/orchestratorAgent.ts:170:49)
-          at RunnableCallable.func (/home/hossein/Desktop/projects/multi-agent/src/agents/core/graphEngine.ts:111:25)
-          at RunnableCallable.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-          at RunnableSequence.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-          at Object._runWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-          at PregelRunner._executeTasksWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-          at PregelRunner.tick (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-          at CompiledStateGraph._runLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-          at createAndRunLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+          at LLMFactory.getModel (REPO_ROOT/src/agents/core/llmFactory.ts:102:11)
+          at getLLM (REPO_ROOT/src/agents/core/llmFactory.ts:111:25)
+          at LLMDocumentEvaluator.evaluate (REPO_ROOT/src/agents/orchestrator/documentEvaluator.ts:43:25)
+          at OrchestratorAgent.run (REPO_ROOT/src/agents/orchestrator/orchestratorAgent.ts:170:49)
+          at RunnableCallable.func (REPO_ROOT/src/agents/core/graphEngine.ts:111:25)
+          at RunnableCallable.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+          at RunnableSequence.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+          at Object._runWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+          at PregelRunner._executeTasksWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+          at PregelRunner.tick (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+          at CompiledStateGraph._runLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+          at createAndRunLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
       60 |       };
       61 |     } catch (error) {
@@ -7735,7 +7735,7 @@ PASS tests/agents.test.ts
 
     console.log
 
-      [AGENT NOTIFICATION]: Repository successfully cloned to workspace: "/home/hossein/Desktop/projects/multi-agent/workspaces/MainProject-Backend".
+      [AGENT NOTIFICATION]: Repository successfully cloned to workspace: "REPO_ROOT/workspaces/MainProject-Backend".
 
       at CLIHumanAdapter.notify (src/adapters/humanAdapter.ts:42:13)
 
@@ -7747,18 +7747,18 @@ PASS tests/agents.test.ts
 
     console.warn
       LLM document maturity evaluation failed, falling back to heuristic evaluation. Error: Unsupported API provider: offline-test
-          at LLMFactory.getModel (/home/hossein/Desktop/projects/multi-agent/src/agents/core/llmFactory.ts:102:11)
-          at getLLM (/home/hossein/Desktop/projects/multi-agent/src/agents/core/llmFactory.ts:111:25)
-          at LLMDocumentEvaluator.evaluate (/home/hossein/Desktop/projects/multi-agent/src/agents/orchestrator/documentEvaluator.ts:43:25)
-          at OrchestratorAgent.run (/home/hossein/Desktop/projects/multi-agent/src/agents/orchestrator/orchestratorAgent.ts:170:49)
-          at RunnableCallable.func (/home/hossein/Desktop/projects/multi-agent/src/agents/core/graphEngine.ts:111:25)
-          at RunnableCallable.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-          at RunnableSequence.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-          at Object._runWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-          at PregelRunner._executeTasksWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-          at PregelRunner.tick (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-          at CompiledStateGraph._runLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-          at createAndRunLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+          at LLMFactory.getModel (REPO_ROOT/src/agents/core/llmFactory.ts:102:11)
+          at getLLM (REPO_ROOT/src/agents/core/llmFactory.ts:111:25)
+          at LLMDocumentEvaluator.evaluate (REPO_ROOT/src/agents/orchestrator/documentEvaluator.ts:43:25)
+          at OrchestratorAgent.run (REPO_ROOT/src/agents/orchestrator/orchestratorAgent.ts:170:49)
+          at RunnableCallable.func (REPO_ROOT/src/agents/core/graphEngine.ts:111:25)
+          at RunnableCallable.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+          at RunnableSequence.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+          at Object._runWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+          at PregelRunner._executeTasksWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+          at PregelRunner.tick (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+          at CompiledStateGraph._runLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+          at createAndRunLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
       60 |       };
       61 |     } catch (error) {
@@ -7901,7 +7901,7 @@ PASS tests/agents.test.ts
 
     console.log
 
-      [AGENT NOTIFICATION]: Repository successfully cloned to workspace: "/home/hossein/Desktop/projects/multi-agent/workspaces/MainProject-Backend".
+      [AGENT NOTIFICATION]: Repository successfully cloned to workspace: "REPO_ROOT/workspaces/MainProject-Backend".
 
       at CLIHumanAdapter.notify (src/adapters/humanAdapter.ts:42:13)
 
@@ -8153,7 +8153,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-11T18:53:06.277Z","level":"info","event":"worker.started","workerId":"worker-0ff1a4b7-879e-4892-b4f7-9b41407900ac","runId":"run-mv46l17o-ssy8lw","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T18:53:06.277Z","level":"info","event":"worker.started","workerId":"worker-0ff1a4b7-879e-4892-b4f7-9b41407900ac","runId":"run-mv46l17o-ssy8lw","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -8164,7 +8164,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-11T18:53:06.287Z","level":"info","event":"worker.started","workerId":"worker-eaf15a4c-2047-4b52-af64-c65a08445a7e","runId":"run-mv46l17y-wb55jp","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T18:53:06.287Z","level":"info","event":"worker.started","workerId":"worker-eaf15a4c-2047-4b52-af64-c65a08445a7e","runId":"run-mv46l17y-wb55jp","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -8186,7 +8186,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-11T18:53:06.309Z","level":"info","event":"worker.started","workerId":"worker-86e1ea3d-57a6-4dd2-8bb0-920cf3baf780","runId":"run-mv46l18l-9o1vpx","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T18:53:06.309Z","level":"info","event":"worker.started","workerId":"worker-86e1ea3d-57a6-4dd2-8bb0-920cf3baf780","runId":"run-mv46l18l-9o1vpx","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -10731,17 +10731,17 @@ PASS tests/localGit.test.ts
   ● Console
 
     console.log
-      [LocalGit] Cloning test-owner/my-repo into /home/hossein/Desktop/projects/multi-agent/tests/tmp_workspace/my-repo...
+      [LocalGit] Cloning test-owner/my-repo into REPO_ROOT/tests/tmp_workspace/my-repo...
 
       at LocalGitClient.cloneOrPull (src/integrations/localGit.ts:74:15)
 
     console.log
-      [LocalGit] Cloning test-owner/repo; touch /tmp/pwned; $(whoami) into /home/hossein/Desktop/projects/multi-agent/tests/tmp_workspace/repo; touch /tmp/pwned; $(whoami)...
+      [LocalGit] Cloning test-owner/repo; touch /tmp/pwned; $(whoami) into REPO_ROOT/tests/tmp_workspace/repo; touch /tmp/pwned; $(whoami)...
 
       at LocalGitClient.cloneOrPull (src/integrations/localGit.ts:74:15)
 
     console.log
-      [LocalGit] Updating existing clone at /home/hossein/Desktop/projects/multi-agent/tests/tmp_workspace/test-repo...
+      [LocalGit] Updating existing clone at REPO_ROOT/tests/tmp_workspace/test-repo...
 
       at LocalGitClient.cloneOrPull (src/integrations/localGit.ts:81:15)
 
@@ -10778,12 +10778,12 @@ PASS tests/executionBff.test.ts
 
     console.error
       [execution proxy] Upstream unreachable at http://localhost:4000: TypeError: fetch failed
-          at Object.<anonymous> (/home/hossein/Desktop/projects/multi-agent/tests/executionBff.test.ts:62:19)
-          at /home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:397:39
-          at Object.<anonymous> (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:404:13)
-          at Object.mockConstructor [as fetchImpl] (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:148:19)
-          at proxyExecutionWith (/home/hossein/Desktop/projects/multi-agent/apps/web/src/lib/executionBff.ts:46:33)
-          at Object.<anonymous> (/home/hossein/Desktop/projects/multi-agent/tests/executionBff.test.ts:66:20) {
+          at Object.<anonymous> (REPO_ROOT/tests/executionBff.test.ts:62:19)
+          at REPO_ROOT/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:397:39
+          at Object.<anonymous> (REPO_ROOT/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:404:13)
+          at Object.mockConstructor [as fetchImpl] (REPO_ROOT/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:148:19)
+          at proxyExecutionWith (REPO_ROOT/apps/web/src/lib/executionBff.ts:46:33)
+          at Object.<anonymous> (REPO_ROOT/tests/executionBff.test.ts:66:20) {
         cause: { code: 'ECONNREFUSED' }
       }
 
@@ -10808,20 +10808,20 @@ PASS tests/executionBffRoute.test.ts
 
     console.error
       [execution proxy] Unhandled error: Error: Connection refused
-          at Object.<anonymous> (/home/hossein/Desktop/projects/multi-agent/tests/executionBffRoute.test.ts:151:41)
-          at Promise.then.completed (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:298:28)
+          at Object.<anonymous> (REPO_ROOT/tests/executionBffRoute.test.ts:151:41)
+          at Promise.then.completed (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:298:28)
           at new Promise (<anonymous>)
-          at callAsyncCircusFn (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:231:10)
-          at _callCircusTest (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:316:40)
-          at _runTest (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:252:3)
-          at _runTestsForDescribeBlock (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:126:9)
-          at _runTestsForDescribeBlock (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
-          at _runTestsForDescribeBlock (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
-          at run (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:71:3)
-          at runAndTransformResultsToJestFormat (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
-          at jestAdapter (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
-          at runTestInternal (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:367:16)
-          at runTest (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:444:34)
+          at callAsyncCircusFn (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:231:10)
+          at _callCircusTest (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:316:40)
+          at _runTest (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:252:3)
+          at _runTestsForDescribeBlock (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:126:9)
+          at _runTestsForDescribeBlock (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
+          at _runTestsForDescribeBlock (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
+          at run (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:71:3)
+          at runAndTransformResultsToJestFormat (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
+          at jestAdapter (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
+          at runTestInternal (REPO_ROOT/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:367:16)
+          at runTest (REPO_ROOT/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:444:34)
 
        6 |     return await proxyExecution(request, `/${path.join("/")}`);
        7 |   } catch (error) {

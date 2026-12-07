@@ -1,5 +1,5 @@
 
-> multi-agent-platform@1.0.0 test /home/hossein/Desktop/projects/multi-agent
+> multi-agent-platform@1.0.0 test REPO_ROOT
 > node --experimental-vm-modules node_modules/jest/bin/jest.js --detectOpenHandles --forceExit --runInBand tests/organizationContextResolver.test.ts tests/organizationHomeRedirect.test.ts tests/organizationBffPrincipal.test.ts
 
 FAIL tests/organizationBffPrincipal.test.ts
@@ -71,7 +71,7 @@ FAIL tests/organizationHomeRedirect.test.ts
           6 | import { getDbPool } from "../apps/web/src/lib/db";
 
       at tests/organizationHomeRedirect.test.ts:3:83
-      at AuthenticatedHomePage (/home/hossein/Desktop/projects/multi-agent/apps/web/src/app/(authenticated)../../../../../page.tsx:43:13)
+      at AuthenticatedHomePage (REPO_ROOT/apps/web/src/app/(authenticated)../../../../../page.tsx:43:13)
       at Object.<anonymous> (tests/organizationHomeRedirect.test.ts:11:3)
       at Object.toThrow (node_modules/.pnpm/expect@29.7.0/node_modules/expect/build/index.js:218:22)
       at Object.<anonymous> (tests/organizationHomeRedirect.test.ts:11:32)
@@ -92,7 +92,7 @@ FAIL tests/organizationHomeRedirect.test.ts
           6 | import { getDbPool } from "../apps/web/src/lib/db";
 
       at tests/organizationHomeRedirect.test.ts:3:83
-      at AuthenticatedHomePage (/home/hossein/Desktop/projects/multi-agent/apps/web/src/app/(authenticated)../../../../../page.tsx:43:13)
+      at AuthenticatedHomePage (REPO_ROOT/apps/web/src/app/(authenticated)../../../../../page.tsx:43:13)
       at Object.<anonymous> (tests/organizationHomeRedirect.test.ts:15:3)
       at Object.toThrow (node_modules/.pnpm/expect@29.7.0/node_modules/expect/build/index.js:218:22)
       at Object.<anonymous> (tests/organizationHomeRedirect.test.ts:15:32)

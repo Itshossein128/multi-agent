@@ -216,6 +216,33 @@ describe("M1 AgentService.diagnostics Provider Readiness", () => {
     return dir;
   }
 
+  test("recognizes the configured local executable after its absolute path is normalized", async () => {
+    const binDir = makeFakeBinDir(["agy"]);
+    try {
+      const store = new InMemoryStudioStore();
+      const agent = await store.saveAgent({
+        ...createAgentRecord({ name: "Antigravity", backend: { type: "cli", provider: "agy" } }),
+        tenantId: principal.tenantId,
+      }, principal);
+      const filename = process.platform === "win32" ? "agy.exe" : "agy";
+      const executable = [binDir, ".", filename].join("/");
+      const service = new AgentService(store, fetch, {
+        CLI_AGENT_ENABLED: "true",
+        CLI_WORKER_MODE: "container",
+        CLI_AGENT_ALLOWED_EXECUTABLES: "codex",
+        CLI_AGY_LOCAL_EXECUTABLE: executable,
+        CLI_AGY_LOCAL_PROXY: "http://127.0.0.1:8080",
+      });
+
+      await expect(service.diagnostics(agent.id, principal)).resolves.toMatchObject({
+        status: "unknown",
+        details: { workerMode: "local", executableAllowlisted: true, executableAvailable: true },
+      });
+    } finally {
+      fs.rmSync(binDir, { recursive: true, force: true });
+    }
+  });
+
   test("cursor, codex, claude-code, agy, and broker-leased api diagnostics report accurate non-secret status", async () => {
     const binDir = makeFakeBinDir(["agent", "codex", "claude", "agy"]);
     const credDir = fs.mkdtempSync(path.join(os.tmpdir(), "m1-diag-cred-"));

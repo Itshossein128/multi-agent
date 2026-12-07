@@ -1693,7 +1693,7 @@ Nodes (12): R10 — Pagination, R1 — First-class Workspace vs existing `/studi
 
 ### Community 293 - "Velora Read-Only & SpecKit/Knowledge Integration Analysis"
 Cohesion: 0.17
-Nodes (11): 1. Velora Git Baseline (`/home/hossein/Desktop/projects/building-management`), 2.1 `AGENTS.md` Rules & Operational Constraints, 2.2 Live Knowledge Index & Embedding Job State (Observed), 2.3 `graphify-out/` & `graphify` CLI, 2. Velora Knowledge System, `AGENTS.md`, and `graphify-out/`, 3. Velora Delivery Plan UI, Live Endpoints & Next Phase, 4. Velora `output/`, `.specify/`, `specs/`, `.agents/skills/`, 5.1 SpecKit & Scripts Mismatch (+3 more)
+Nodes (11): 1. Velora Git Baseline (`PROTECTED_CHECKOUT`), 2.1 `AGENTS.md` Rules & Operational Constraints, 2.2 Live Knowledge Index & Embedding Job State (Observed), 2.3 `graphify-out/` & `graphify` CLI, 2. Velora Knowledge System, `AGENTS.md`, and `graphify-out/`, 3. Velora Delivery Plan UI, Live Endpoints & Next Phase, 4. Velora `output/`, `.specify/`, `specs/`, `.agents/skills/`, 5.1 SpecKit & Scripts Mismatch (+3 more)
 
 ### Community 294 - "toolConfiguration.ts"
 Cohesion: 0.15

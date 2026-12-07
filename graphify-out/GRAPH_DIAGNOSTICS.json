@@ -23,7 +23,7 @@
     "post_build_edge_count": 4345,
     "post_build_error": "",
     "producer_suppression": {
-      "path": "/home/hossein/.local/lib/python3.12/site-packages/graphify/extract.py",
+      "path": "USER_LOCAL_INSTALL/lib/python3.12/site-packages/graphify/extract.py",
       "total_sites": 12,
       "sites": [
         {
@@ -236,7 +236,7 @@
     "post_build_edge_count": 16080,
     "post_build_error": "",
     "producer_suppression": {
-      "path": "/home/hossein/.local/lib/python3.12/site-packages/graphify/extract.py",
+      "path": "USER_LOCAL_INSTALL/lib/python3.12/site-packages/graphify/extract.py",
       "total_sites": 12,
       "sites": [
         {
@@ -317,32 +317,32 @@
     "examples": []
   },
   "failed_sources": [
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-styling/scripts/tests/coverage-ui.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/data/catalog-summary.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/data/data-provenance.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/data/google-font-licenses.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-api.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-catalog.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-metadata.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-overrides.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-core.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-package.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-exports.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-package.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-baseline.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-cases.json",
-    "/home/hossein/Desktop/projects/multi-agent/.agents/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-thresholds.json",
-    "/home/hossein/Desktop/projects/multi-agent/.specify/init-options.json",
-    "/home/hossein/Desktop/projects/multi-agent/.specify/integration.json",
-    "/home/hossein/Desktop/projects/multi-agent/.specify/integrations/cursor-agent.manifest.json",
-    "/home/hossein/Desktop/projects/multi-agent/.specify/integrations/speckit.manifest.json",
-    "/home/hossein/Desktop/projects/multi-agent/.specify/memory/.constitution-template.json",
-    "/home/hossein/Desktop/projects/multi-agent/.specify/workflows/workflow-registry.json",
-    "/home/hossein/Desktop/projects/multi-agent/.vscode/settings.json",
-    "/home/hossein/Desktop/projects/multi-agent/LIVE_EMBEDDING_REPORT.json",
-    "/home/hossein/Desktop/projects/multi-agent/apps/web/public/workspaces/pisa-organization-workflow.json",
-    "/home/hossein/Desktop/projects/multi-agent/examples/workspaces/pisa-organization-workflow.json",
-    "/home/hossein/Desktop/projects/multi-agent/examples/workspaces/velora-development-workflow.json"
+    ".agents/skills/ui-styling/scripts/tests/coverage-ui.json",
+    ".agents/skills/ui-ux-pro-max/data/catalog-summary.json",
+    ".agents/skills/ui-ux-pro-max/data/data-provenance.json",
+    ".agents/skills/ui-ux-pro-max/data/google-font-licenses.json",
+    ".agents/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-api.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-catalog.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-metadata.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-overrides.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-core.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-package.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-exports.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-package.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-baseline.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-cases.json",
+    ".agents/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-thresholds.json",
+    ".specify/init-options.json",
+    ".specify/integration.json",
+    ".specify/integrations/cursor-agent.manifest.json",
+    ".specify/integrations/speckit.manifest.json",
+    ".specify/memory/.constitution-template.json",
+    ".specify/workflows/workflow-registry.json",
+    ".vscode/settings.json",
+    "LIVE_EMBEDDING_REPORT.json",
+    "apps/web/public/workspaces/pisa-organization-workflow.json",
+    "examples/workspaces/pisa-organization-workflow.json",
+    "examples/workspaces/velora-development-workflow.json"
   ]
 }

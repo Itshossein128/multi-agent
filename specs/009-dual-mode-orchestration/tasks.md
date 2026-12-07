@@ -80,9 +80,9 @@
 
 ## Phase 4: User Story 3 (P1) - Sandboxed Workspace Isolation & Host Repository Protection
 
-**Goal**: Confine all agent file inspection, test execution, and code generation strictly to `workspaces/building-management-sandbox`, strictly protecting host repository `/home/hossein/Desktop/projects/building-management` from write or delete access and blocking path traversals fail-closed.
+**Goal**: Confine all agent file inspection, test execution, and code generation strictly to `workspaces/sandbox`, strictly protecting host repository `/path/to/protected/checkout` from write or delete access and blocking path traversals fail-closed.
 
-**Independent Test**: Launch file read/write operations inside `workspaces/building-management-sandbox` and verify success; execute write attempts targeting `/home/hossein/Desktop/projects/building-management` or path traversal escapes (`../../`) and verify that `SandboxHostProtectionViolationError` is thrown and host `git status --short` remains 0 changes.
+**Independent Test**: Launch file read/write operations inside `workspaces/sandbox` and verify success; execute write attempts targeting `/path/to/protected/checkout` or path traversal escapes (`../../`) and verify that `SandboxHostProtectionViolationError` is thrown and host `git status --short` remains 0 changes.
 
 ### Tests for User Story 3
 
@@ -90,9 +90,9 @@
 
 ### Implementation for User Story 3
 
-- [x] T021 [US3] Implement `SandboxExecutionBarrier` in `src/security/sandboxExecutionBarrier.ts` using `fs.realpathSync.native` and `path.resolve` to enforce sandbox root confinement (`workspaces/building-management-sandbox`) and block forbidden host paths (`/home/hossein/Desktop/projects/building-management`), throwing `SandboxHostProtectionViolationError` and `SandboxBoundaryViolationError`
+- [x] T021 [US3] Implement `SandboxExecutionBarrier` in `src/security/sandboxExecutionBarrier.ts` using `fs.realpathSync.native` and `path.resolve` to enforce sandbox root confinement (`workspaces/sandbox`) and block forbidden host paths (`/path/to/protected/checkout`), throwing `SandboxHostProtectionViolationError` and `SandboxBoundaryViolationError`
 - [x] T022 [US3] Wire `SandboxExecutionBarrier` into `src/security/executionPolicy.ts` to assert agent `workspaceRoot` validity and block unauthorized file system mutations
-- [x] T023 [US3] Integrate `SandboxExecutionBarrier` into subprocess execution in `src/security/workerRuntimeBarrier.ts` forcing CLI process `cwd` to `workspaces/building-management-sandbox` and denying commands targeting external paths
+- [x] T023 [US3] Integrate `SandboxExecutionBarrier` into subprocess execution in `src/security/workerRuntimeBarrier.ts` forcing CLI process `cwd` to `workspaces/sandbox` and denying commands targeting external paths
 - [x] T024 [US3] Export `SandboxExecutionBarrier` and security error types in `src/security/index.ts`
 
 **Checkpoint**: User Story 3 complete and independently testable - all agent operations execute within the sandbox and the host repository is provably protected.

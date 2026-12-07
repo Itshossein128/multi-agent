@@ -39,8 +39,9 @@ Thumbs.db
 # Isolated agent provider credentials (never the developer ~/.codex / ~/.claude homes)
 .local/
 
-# Local runtime data (repo-root agent worktrees only)
+# Local runtime data and agent workspaces
 /workspaces/
+/apps/server/workspaces/
 .langgraph_api
 .taskboard.json
 

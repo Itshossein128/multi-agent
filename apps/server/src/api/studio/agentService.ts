@@ -440,7 +440,11 @@ export class AgentService {
         };
       }
       const executable = resolveCliSpawnExecutable(configuredExecutable, policy.allowedExecutables, this.env, policy.workerMode);
-      const allowed = policy.allowedExecutables.some((item) => item === executable || (!item.includes("/") && !item.includes("\\") && item === configuredExecutable));
+      const allowed = policy.allowedExecutables.some((item) =>
+        path.isAbsolute(item) && path.isAbsolute(executable)
+          ? path.relative(item, executable) === ""
+          : item === executable || (!item.includes("/") && !item.includes("\\") && item === configuredExecutable),
+      );
       if (!allowed) {
         return {
           status: "misconfigured",

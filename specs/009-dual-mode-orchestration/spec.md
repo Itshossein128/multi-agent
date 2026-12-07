@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Dual-Mode Multi-Agent Orchestration (Linear Pipeline & Hierarchical Supervisor with Board Sync) supporting core reusable workflow archetypes in @multi-agent/types, Studio task management tool in src/tools/, workflow switcher coexistence in Studio UI (WorkflowSwitcher.tsx), registration and testing in org-building-gap, sandboxed execution barrier (workspaces/building-management-sandbox), and human approval gates."
+**Input**: User description: "Dual-Mode Multi-Agent Orchestration (Linear Pipeline & Hierarchical Supervisor with Board Sync) supporting core reusable workflow archetypes in @multi-agent/types, Studio task management tool in src/tools/, workflow switcher coexistence in Studio UI (WorkflowSwitcher.tsx), registration and testing in org-building-gap, sandboxed execution barrier (workspaces/sandbox), and human approval gates."
 
 ---
 
@@ -55,7 +55,7 @@ When executing large-scale multi-feature delivery (such as the 42 building manag
 
 ### User Story 3 - Sandboxed Workspace Isolation & Host Repository Protection (Priority: P1)
 
-All file operations, code inspections, automated testing, and code remediation performed by agents in either workflow mode must execute strictly within an isolated sandbox environment (`workspaces/building-management-sandbox`). The host production repository (`/home/hossein/Desktop/projects/building-management`) must be strictly protected from any write access, modification, or deletion.
+All file operations, code inspections, automated testing, and code remediation performed by agents in either workflow mode must execute strictly within an isolated sandbox environment (`workspaces/sandbox`). The host production repository (`/path/to/protected/checkout`) must be strictly protected from any write access, modification, or deletion.
 
 **Why this priority**: Preventing host repository contamination or inadvertent overwrites is an absolute safety requirement for autonomous agent code generation and execution.
 
@@ -63,8 +63,8 @@ All file operations, code inspections, automated testing, and code remediation p
 
 **Acceptance Scenarios**:
 
-1. **Given** an agent executing in the delivery workflow, **When** it creates, edits, or inspects files, **Then** all file paths resolve strictly inside `workspaces/building-management-sandbox`.
-2. **Given** any agent operation attempting to write to or modify files in the host repository (`/home/hossein/Desktop/projects/building-management`), **When** the operation is evaluated, **Then** the execution barrier blocks the operation immediately and logs a security policy violation.
+1. **Given** an agent executing in the delivery workflow, **When** it creates, edits, or inspects files, **Then** all file paths resolve strictly inside `workspaces/sandbox`.
+2. **Given** any agent operation attempting to write to or modify files in the host repository (`/path/to/protected/checkout`), **When** the operation is evaluated, **Then** the execution barrier blocks the operation immediately and logs a security policy violation.
 3. **Given** an agent attempting path traversal (e.g., `../../` escapes), **When** canonical path resolution occurs, **Then** any path resolving outside the designated sandbox root is rejected.
 4. **Given** a complete workflow execution run, **When** the host repository directory is checked post-run, **Then** its `git status` confirms zero uncommitted changes, zero untracked files, and zero modified timestamps.
 
@@ -146,8 +146,8 @@ When code remediation is implemented in the sandbox, the Delivery QA Verifier no
 - **FR-018**: System prompts and persona definitions for `Spec Delivery Lead Orchestrator`, `Spec & Code Gap Auditor`, `Gap Report Consolidator`, `Gap Implementation Engineer`, and `Delivery QA Verifier` MUST be configured and bound to their respective workflow nodes.
 
 #### Sandboxed Execution Barrier & Human Approval Gate
-- **FR-019**: All execution steps involving file inspection, test execution, and code generation MUST be bound to the sandbox directory path (`workspaces/building-management-sandbox`).
-- **FR-020**: The system MUST enforce a strict security barrier preventing any agent write or delete access to the primary project repository (`/home/hossein/Desktop/projects/building-management`).
+- **FR-019**: All execution steps involving file inspection, test execution, and code generation MUST be bound to the sandbox directory path (`workspaces/sandbox`).
+- **FR-020**: The system MUST enforce a strict security barrier preventing any agent write or delete access to the primary project repository (`/path/to/protected/checkout`).
 - **FR-021**: The workflow MUST incorporate a Human Approval Gate positioned strictly between gap report consolidation and any code implementation or modification action.
 - **FR-022**: Execution of implementation actions MUST be blocked fail-closed until explicit human approval is received.
 - **FR-023**: Rejection at the approval gate MUST terminate the delivery run cleanly with full audit logging and without modifying any source files.
@@ -160,7 +160,7 @@ When code remediation is implemented in the sandbox, the Delivery QA Verifier no
 - **Studio Task Management Tool**: The capability interface exposed to orchestrator agents enabling programmatic discovery, status updates, assignment, and comment creation on Studio tasks. Key attributes include allowed actions (`query`, `update_status`, `assign`, `add_comment`), parameter validation schemas, and tenant context bindings.
 - **Task Board Sync Record**: Represents the synchronization payload between an agent's internal execution state and the durable Studio task board. Key attributes include task identifier, previous status, updated status, assigned agent, comment content, and verification evidence payload.
 - **Human Approval Gate**: An interception checkpoint within the workflow graph that halts autonomous execution before sensitive actions (such as code mutation) can occur. Key attributes include checkpoint ID, gate status (`pending`, `approved`, `rejected`), consolidated summary payload, reviewer principal, and decision timestamp.
-- **Sandbox Execution Boundary**: The security isolation policy governing agent file system and process access. Key attributes include canonical workspace root (`workspaces/building-management-sandbox`), forbidden paths list (including `/home/hossein/Desktop/projects/building-management`), write permission boundaries, and timeout limits.
+- **Sandbox Execution Boundary**: The security isolation policy governing agent file system and process access. Key attributes include canonical workspace root (`workspaces/sandbox`), forbidden paths list (including `/path/to/protected/checkout`), write permission boundaries, and timeout limits.
 
 ---
 
@@ -180,7 +180,7 @@ When code remediation is implemented in the sandbox, the Delivery QA Verifier no
 ## Assumptions
 
 - **Tenant & Organization Context**: The organization `org-building-gap` and its existing 42 task board items already exist and are maintained in the Studio database.
-- **Sandbox Repository State**: The sandbox workspace at `workspaces/building-management-sandbox` contains a valid checkout of the building management codebase and specification documents required for audit and remediation.
-- **Host Repository Immutability**: The user's primary project repository `/home/hossein/Desktop/projects/building-management` is considered production/pristine and must never be altered by automated agent actions.
+- **Sandbox Repository State**: The sandbox workspace at `workspaces/sandbox` contains a valid checkout of the building management codebase and specification documents required for audit and remediation.
+- **Host Repository Immutability**: The user's primary project repository `/path/to/protected/checkout` is considered production/pristine and must never be altered by automated agent actions.
 - **Security & Authorization**: The Studio Task Management tool uses the internal service principal or authenticated execution context to perform task queries and updates on behalf of the workflow orchestrator.
 - **Database Availability**: The Studio PostgreSQL database (`studio_memory`) is available for persisting workflow records, task board updates, and audit comment logs.

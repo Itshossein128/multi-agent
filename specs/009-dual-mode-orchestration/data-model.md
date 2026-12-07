@@ -260,9 +260,9 @@ Defines the isolation rules and error structures preventing write operations out
 ```typescript
 export interface SandboxExecutionPolicy {
   /** Canonical directory where agent read/write/exec operations are confined */
-  canonicalSandboxRoot: string; // e.g. "/absolute/path/to/workspaces/building-management-sandbox"
+  canonicalSandboxRoot: string; // e.g. "/absolute/path/to/workspaces/sandbox"
   /** Explicitly forbidden host paths (read/write forbidden) */
-  forbiddenHostPaths: string[]; // e.g. ["/home/hossein/Desktop/projects/building-management"]
+  forbiddenHostPaths: string[]; // e.g. ["/path/to/protected/checkout"]
   /** Allowed command binaries in the sandbox */
   allowedExecutables: string[]; // e.g. ["git", "pnpm", "npm", "pytest", "node", "python3"]
   /** Maximum execution duration per process (ms) */
@@ -306,7 +306,7 @@ Defines the concrete records seeded into the PostgreSQL database / Studio store:
   - `name`: `"Building Management Sandbox Workspace"`
   - `tenantId`: `"org-building-gap"`
   - `projectId`: `"project-building-gap"`
-  - `settings`: `{ storageRoot: "workspaces/building-management-sandbox" }`
+  - `settings`: `{ storageRoot: "workspaces/sandbox" }`
 
 ### Specialist Agents (5 Personas)
 1. **Spec Delivery Lead Orchestrator (`agent-lead-orchestrator`)**
@@ -319,11 +319,11 @@ Defines the concrete records seeded into the PostgreSQL database / Studio store:
 3. **Gap Report Consolidator (`agent-gap-consolidator`)**
    - Role: Synthesizes individual spec audits into an executive gap matrix and remediation roadmap.
 4. **Gap Implementation Engineer (`agent-gap-engineer`)**
-   - Role: Writes code, fixes gaps, generates patches inside `workspaces/building-management-sandbox`.
-   - Execution Policy: `filesystem: "read-write"`, `workspaceRoot: "workspaces/building-management-sandbox"`.
+   - Role: Writes code, fixes gaps, generates patches inside `workspaces/sandbox`.
+   - Execution Policy: `filesystem: "read-write"`, `workspaceRoot: "workspaces/sandbox"`.
 5. **Delivery QA Verifier (`agent-qa-verifier`)**
    - Role: Runs test suites (`pnpm test`, `pytest`) in sandbox, reports pass/fail evidence back to supervisor.
-   - Execution Policy: `shell: "restricted"`, `workspaceRoot: "workspaces/building-management-sandbox"`.
+   - Execution Policy: `shell: "restricted"`, `workspaceRoot: "workspaces/sandbox"`.
 
 ### Workflows (Dual Modes)
 1. **Linear Spec-to-Code Pipeline (`linear-spec-pipeline`)**:

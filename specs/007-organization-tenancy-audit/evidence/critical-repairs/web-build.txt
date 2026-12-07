@@ -1,5 +1,5 @@
 
-> web@0.1.0 build /home/hossein/Desktop/projects/multi-agent/apps/web
+> web@0.1.0 build REPO_ROOT/apps/web
 > next build --webpack
 
 ▲ Next.js 16.3.4 (webpack)

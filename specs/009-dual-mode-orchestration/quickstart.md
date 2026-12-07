@@ -17,14 +17,14 @@ This quickstart guides developers and QA engineers through end-to-end automated 
 - **Node.js**: v20.x or higher
 - **pnpm**: v9.x or higher
 - **PostgreSQL**: Running on `localhost:5432` or `localhost:55432` (with database `studio_memory`)
-- **Sandbox Workspace**: `workspaces/building-management-sandbox` populated with the building management codebase and atomic specifications.
-- **Host Repository**: `/home/hossein/Desktop/projects/building-management` (must remain 100% pristine and unmodified).
+- **Sandbox Workspace**: `workspaces/sandbox` populated with the building management codebase and atomic specifications.
+- **Host Repository**: `/path/to/protected/checkout` (must remain 100% pristine and unmodified).
 
 ---
 
 ## 2. Environment Setup
 
-From the repository root (`/home/hossein/Desktop/projects/multi-agent`):
+Run this command from the repository root.
 
 ```bash
 # 1. Install dependencies and build shared packages
@@ -74,8 +74,8 @@ PASS tests/studioTaskTool.test.ts
 
 PASS tests/sandboxExecutionBarrier.test.ts
   SandboxExecutionBarrier
-    ✓ permits reads and writes inside workspaces/building-management-sandbox
-    ✓ rejects write operations targeting /home/hossein/Desktop/projects/building-management
+    ✓ permits reads and writes inside workspaces/sandbox
+    ✓ rejects write operations targeting /path/to/protected/checkout
     ✓ blocks path traversal attacks (e.g., ../../ escapes)
     ✓ confirms host repository git status is 100% clean post-execution
 
@@ -118,7 +118,7 @@ Tests:       24 passed, 24 total
 2. Confirm the 42 seeded user stories appear in the **Queued** column (e.g. `US-DR-01`: "ثبت و پایش شرایط آب‌وهوایی و دما").
 3. Trigger a delivery run for `US-DR-01`:
    - Supervisor claims task via `studio_task_tool` -> Task card moves to **In Progress** with assigned agent `Spec & Code Gap Auditor`.
-   - Auditor analyzes `workspaces/building-management-sandbox/reports_documentation/atomic-specs/SPEC-01-DAILY-HEADER-WEATHER.md` against sandbox codebase.
+   - Auditor analyzes `workspaces/sandbox/reports_documentation/atomic-specs/SPEC-01-DAILY-HEADER-WEATHER.md` against sandbox codebase.
    - Auditor completes analysis -> Supervisor posts structured comment to the task:
      > **Spec Audit Complete**: Completeness score 78.5%. Passed 11/14 checks.  
      > **Identified Gaps**: Missing weather condition override validation handler.  
@@ -129,11 +129,11 @@ Tests:       24 passed, 24 total
 
 ### Scenario 3: Sandboxed Workspace Isolation & Host Repo Protection
 
-**Objective**: Guarantee that 0 writes occur outside the sandbox and host repository `/home/hossein/Desktop/projects/building-management` remains completely untouched.
+**Objective**: Guarantee that 0 writes occur outside the sandbox and host repository `/path/to/protected/checkout` remains completely untouched.
 
 1. Inspect host repository status before run:
    ```bash
-   cd /home/hossein/Desktop/projects/building-management
+   cd /path/to/protected/checkout
    git status --short
    # Must be empty (0 changes)
    ```
@@ -141,11 +141,11 @@ Tests:       24 passed, 24 total
    ```bash
    pnpm test tests/sandboxExecutionBarrier.test.ts -t "blocks path traversal"
    ```
-3. Verify that any write attempt targeting `/home/hossein/Desktop/projects/building-management` throws:
+3. Verify that any write attempt targeting `/path/to/protected/checkout` throws:
    `SandboxHostProtectionViolationError: Access to host repository path is strictly forbidden.`
 4. Re-verify host repository git status:
    ```bash
-   cd /home/hossein/Desktop/projects/building-management
+   cd /path/to/protected/checkout
    git status --short
    # Verified: Still 0 changes
    ```

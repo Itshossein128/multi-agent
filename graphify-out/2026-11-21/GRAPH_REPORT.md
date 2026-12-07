@@ -2062,7 +2062,7 @@ Nodes (8): 56. Testing Requirements, Isolation, Retrieval, Retry behavior, RunEv
 
 ### Community 387 - "Project: Agentic Velora Delivery System (`multi-agent` Enhancements + `agentic-velora` Studio Registration)"
 Cohesion: 0.25
-Nodes (7): `CliAgentExecutor` (`cursor` provider) ↔ `workerCredentials` / `sandboxExecutionBarrier`, Code Layout, Feature Inventory, Interface Contracts, Milestones, Project: Agentic Velora Delivery System (`multi-agent` Enhancements + `agentic-velora` Studio Registration), `Velora Delivery Tools` ↔ `/home/hossein/Desktop/projects/building-management`
+Nodes (7): `CliAgentExecutor` (`cursor` provider) ↔ `workerCredentials` / `sandboxExecutionBarrier`, Code Layout, Feature Inventory, Interface Contracts, Milestones, Project: Agentic Velora Delivery System (`multi-agent` Enhancements + `agentic-velora` Studio Registration), `Velora Delivery Tools` ↔ `PROTECTED_CHECKOUT`
 
 ### Community 388 - "Functional Requirements"
 Cohesion: 0.20

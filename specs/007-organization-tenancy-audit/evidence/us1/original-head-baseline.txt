@@ -383,7 +383,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-11T17:50:26.578Z","level":"info","event":"worker.started","workerId":"worker-27167e79-51e2-483e-a003-c259e6de5e0e","runId":"run-mv44cg7l-zllc0z","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T17:50:26.578Z","level":"info","event":"worker.started","workerId":"worker-27167e79-51e2-483e-a003-c259e6de5e0e","runId":"run-mv44cg7l-zllc0z","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -394,7 +394,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-11T17:50:26.587Z","level":"info","event":"worker.started","workerId":"worker-15a293a0-91e0-4ac5-ae00-33f660e2d45d","runId":"run-mv44cg7v-ujbpjs","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T17:50:26.587Z","level":"info","event":"worker.started","workerId":"worker-15a293a0-91e0-4ac5-ae00-33f660e2d45d","runId":"run-mv44cg7v-ujbpjs","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -416,7 +416,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-11T17:50:26.611Z","level":"info","event":"worker.started","workerId":"worker-2ad1578b-18db-487e-978d-736eeac39ff8","runId":"run-mv44cg8i-damhyq","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T17:50:26.611Z","level":"info","event":"worker.started","workerId":"worker-2ad1578b-18db-487e-978d-736eeac39ff8","runId":"run-mv44cg8i-damhyq","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -755,7 +755,7 @@ FAIL tests/dashboardSourceOfTruth.test.ts
       610 |            id, title, description, priority, status, assigned_agent, dependencies, output,
       611 |            retry_count, paused, created_at, updated_at, owner_id, tenant_id,
 
-      at ../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.0/node_modules/pg-pool/index.js:45:11
+      at ../..REPO_ROOT/node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.0/node_modules/pg-pool/index.js:45:11
       at PostgresStudioStore.saveTask (src/studio/infrastructure/postgres-studio-store.ts:608:7)
       at Object.<anonymous> (tests/dashboardSourceOfTruth.test.ts:460:7)
 
@@ -767,7 +767,7 @@ PASS tests/toolExecution.test.ts
   ● Console
 
     console.info
-      {"timestamp":"2026-10-11T17:50:46.746Z","level":"info","event":"worker.started","workerId":"worker-ebf7e7c6-ab42-4717-a5e3-22ed19202f1e","runId":"tool-repo-tests-48c1a373-fb8c-4c69-8ffe-42afc3353486","agentId":"tool-repo-tests","nodeId":"repo-tests","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-11T17:50:46.746Z","level":"info","event":"worker.started","workerId":"worker-ebf7e7c6-ab42-4717-a5e3-22ed19202f1e","runId":"tool-repo-tests-48c1a373-fb8c-4c69-8ffe-42afc3353486","agentId":"tool-repo-tests","nodeId":"repo-tests","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -1222,19 +1222,19 @@ PASS tests/executionBffRoute.test.ts
     console.error
       [execution proxy] Unhandled error: Error: Connection refused
           at Object.<anonymous> (/tmp/us1-red-checkout/tests/executionBffRoute.test.ts:151:41)
-          at Promise.then.completed (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:298:28)
+          at Promise.then.completed (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:298:28)
           at new Promise (<anonymous>)
-          at callAsyncCircusFn (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:231:10)
-          at _callCircusTest (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:316:40)
-          at _runTest (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:252:3)
-          at _runTestsForDescribeBlock (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:126:9)
-          at _runTestsForDescribeBlock (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
-          at _runTestsForDescribeBlock (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
-          at run (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:71:3)
-          at runAndTransformResultsToJestFormat (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
-          at jestAdapter (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
-          at runTestInternal (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:367:16)
-          at runTest (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:444:34)
+          at callAsyncCircusFn (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/utils.js:231:10)
+          at _callCircusTest (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:316:40)
+          at _runTest (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:252:3)
+          at _runTestsForDescribeBlock (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:126:9)
+          at _runTestsForDescribeBlock (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
+          at _runTestsForDescribeBlock (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:121:9)
+          at run (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/run.js:71:3)
+          at runAndTransformResultsToJestFormat (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
+          at jestAdapter (REPO_ROOT/node_modules/.pnpm/jest-circus@29.7.0/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
+          at runTestInternal (REPO_ROOT/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:367:16)
+          at runTest (REPO_ROOT/node_modules/.pnpm/jest-runner@29.7.0/node_modules/jest-runner/build/runTest.js:444:34)
 
        6 |     return await proxyExecution(request, `/${path.join("/")}`);
        7 |   } catch (error) {
@@ -1424,13 +1424,13 @@ PASS tests/agents.test.ts
       at LLMIntentClassifier.classify (src/agents/orchestrator/intentClassifier.ts:76:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:41:50)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -1492,13 +1492,13 @@ PASS tests/agents.test.ts
           at LLMDocumentEvaluator.evaluate (/tmp/us1-red-checkout/src/agents/orchestrator/documentEvaluator.ts:43:25)
           at OrchestratorAgent.run (/tmp/us1-red-checkout/src/agents/orchestrator/orchestratorAgent.ts:220:41)
           at RunnableCallable.func (/tmp/us1-red-checkout/src/agents/core/graphEngine.ts:111:25)
-          at RunnableCallable.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-          at RunnableSequence.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-          at Object._runWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-          at PregelRunner._executeTasksWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-          at PregelRunner.tick (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-          at CompiledStateGraph._runLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-          at createAndRunLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+          at RunnableCallable.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+          at RunnableSequence.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+          at Object._runWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+          at PregelRunner._executeTasksWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+          at PregelRunner.tick (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+          at CompiledStateGraph._runLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+          at createAndRunLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
       60 |       };
       61 |     } catch (error) {
@@ -1511,13 +1511,13 @@ PASS tests/agents.test.ts
       at LLMDocumentEvaluator.evaluate (src/agents/orchestrator/documentEvaluator.ts:62:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:220:41)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -1568,13 +1568,13 @@ PASS tests/agents.test.ts
       at LLMCodeGenerator.generateCode (src/agents/developer/codeGenerator.ts:51:15)
       at DeveloperAgent.run (src/agents/developer/developerAgent.ts:76:52)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:123:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -1630,13 +1630,13 @@ PASS tests/agents.test.ts
       at LLMIntentClassifier.classify (src/agents/orchestrator/intentClassifier.ts:76:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:41:50)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -1831,13 +1831,13 @@ PASS tests/agents.test.ts
       at LLMCodeGenerator.generateCode (src/agents/developer/codeGenerator.ts:51:15)
       at DeveloperAgent.run (src/agents/developer/developerAgent.ts:76:52)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:123:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -1893,13 +1893,13 @@ PASS tests/agents.test.ts
       at LLMIntentClassifier.classify (src/agents/orchestrator/intentClassifier.ts:76:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:41:50)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2003,13 +2003,13 @@ PASS tests/agents.test.ts
       at LLMCodeGenerator.generateCode (src/agents/developer/codeGenerator.ts:51:15)
       at DeveloperAgent.run (src/agents/developer/developerAgent.ts:76:52)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:123:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2065,13 +2065,13 @@ PASS tests/agents.test.ts
       at LLMIntentClassifier.classify (src/agents/orchestrator/intentClassifier.ts:76:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:41:50)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2139,13 +2139,13 @@ PASS tests/agents.test.ts
           at LLMDocumentEvaluator.evaluate (/tmp/us1-red-checkout/src/agents/orchestrator/documentEvaluator.ts:43:25)
           at OrchestratorAgent.run (/tmp/us1-red-checkout/src/agents/orchestrator/orchestratorAgent.ts:170:49)
           at RunnableCallable.func (/tmp/us1-red-checkout/src/agents/core/graphEngine.ts:111:25)
-          at RunnableCallable.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-          at RunnableSequence.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-          at Object._runWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-          at PregelRunner._executeTasksWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-          at PregelRunner.tick (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-          at CompiledStateGraph._runLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-          at createAndRunLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+          at RunnableCallable.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+          at RunnableSequence.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+          at Object._runWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+          at PregelRunner._executeTasksWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+          at PregelRunner.tick (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+          at CompiledStateGraph._runLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+          at createAndRunLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
       60 |       };
       61 |     } catch (error) {
@@ -2158,13 +2158,13 @@ PASS tests/agents.test.ts
       at LLMDocumentEvaluator.evaluate (src/agents/orchestrator/documentEvaluator.ts:62:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:170:49)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2335,13 +2335,13 @@ PASS tests/agents.test.ts
       at LLMCodeGenerator.generateCode (src/agents/developer/codeGenerator.ts:51:15)
       at DeveloperAgent.run (src/agents/developer/developerAgent.ts:76:52)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:123:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2397,13 +2397,13 @@ PASS tests/agents.test.ts
       at LLMIntentClassifier.classify (src/agents/orchestrator/intentClassifier.ts:76:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:41:50)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2442,13 +2442,13 @@ PASS tests/agents.test.ts
           at LLMDocumentEvaluator.evaluate (/tmp/us1-red-checkout/src/agents/orchestrator/documentEvaluator.ts:43:25)
           at OrchestratorAgent.run (/tmp/us1-red-checkout/src/agents/orchestrator/orchestratorAgent.ts:170:49)
           at RunnableCallable.func (/tmp/us1-red-checkout/src/agents/core/graphEngine.ts:111:25)
-          at RunnableCallable.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-          at RunnableSequence.invoke (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-          at Object._runWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-          at PregelRunner._executeTasksWithRetry (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-          at PregelRunner.tick (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-          at CompiledStateGraph._runLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-          at createAndRunLoop (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+          at RunnableCallable.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+          at RunnableSequence.invoke (REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+          at Object._runWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+          at PregelRunner._executeTasksWithRetry (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+          at PregelRunner.tick (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+          at CompiledStateGraph._runLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+          at createAndRunLoop (REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
       60 |       };
       61 |     } catch (error) {
@@ -2461,13 +2461,13 @@ PASS tests/agents.test.ts
       at LLMDocumentEvaluator.evaluate (src/agents/orchestrator/documentEvaluator.ts:62:15)
       at OrchestratorAgent.run (src/agents/orchestrator/orchestratorAgent.ts:170:49)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:111:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2644,13 +2644,13 @@ PASS tests/agents.test.ts
       at LLMCodeGenerator.generateCode (src/agents/developer/codeGenerator.ts:51:15)
       at DeveloperAgent.run (src/agents/developer/developerAgent.ts:76:52)
       at RunnableCallable.func (src/agents/core/graphEngine.ts:123:25)
-      at RunnableCallable.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
-      at RunnableSequence.invoke (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
-      at Object._runWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
-      at PregelRunner._executeTasksWithRetry (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
-      at PregelRunner.tick (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
-      at CompiledStateGraph._runLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
-      at createAndRunLoop (../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
+      at RunnableCallable.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/utils.ts:85:21)
+      at RunnableSequence.invoke (../..REPO_ROOT/node_modules/.pnpm/@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemetry+exporter-trace-otlp-proto_d6879616437e9345625ef3003815ec92/node_modules/@langchain/core/src/runnables/base.ts:1988:25)
+      at Object._runWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/retry.ts:123:18)
+      at PregelRunner._executeTasksWithRetry (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:348:27)
+      at PregelRunner.tick (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/runner.ts:149:37)
+      at CompiledStateGraph._runLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2620:9)
+      at createAndRunLoop (../..REPO_ROOT/node_modules/.pnpm/@langchain+langgraph@1.4.14_@langchain+core@1.2.9_@opentelemetry+api@1.9.1_@opentelemet_72876857781a6420c9a374648d9a133f/node_modules/@langchain/langgraph/src/pregel/index.ts:2453:9)
 
     console.log
 
@@ -2835,7 +2835,7 @@ FAIL tests/dashboardSourceOfTruth.test.ts
       610 |            id, title, description, priority, status, assigned_agent, dependencies, output,
       611 |            retry_count, paused, created_at, updated_at, owner_id, tenant_id,
 
-      at ../../home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.0/node_modules/pg-pool/index.js:45:11
+      at ../..REPO_ROOT/node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.0/node_modules/pg-pool/index.js:45:11
       at PostgresStudioStore.saveTask (src/studio/infrastructure/postgres-studio-store.ts:608:7)
       at Object.<anonymous> (tests/dashboardSourceOfTruth.test.ts:460:7)
 

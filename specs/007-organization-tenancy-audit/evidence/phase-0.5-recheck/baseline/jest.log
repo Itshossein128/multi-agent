@@ -384,7 +384,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-10T20:01:09.549Z","level":"info","event":"worker.started","workerId":"worker-e6b15865-7cfc-4fb5-8583-93ad5828cc9c","runId":"run-mv2tkp7w-h1zk10","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-10T20:01:09.549Z","level":"info","event":"worker.started","workerId":"worker-e6b15865-7cfc-4fb5-8583-93ad5828cc9c","runId":"run-mv2tkp7w-h1zk10","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -395,7 +395,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-10T20:01:09.553Z","level":"info","event":"worker.started","workerId":"worker-08bdbe08-467b-4f8a-931a-9ba4a1604450","runId":"run-mv2tkp80-j889rn","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-10T20:01:09.553Z","level":"info","event":"worker.started","workerId":"worker-08bdbe08-467b-4f8a-931a-9ba4a1604450","runId":"run-mv2tkp80-j889rn","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -417,7 +417,7 @@ PASS tests/agents/runtime/workerRuntime.test.ts
           at Array.forEach (<anonymous>)
 
     console.info
-      {"timestamp":"2026-10-10T20:01:09.578Z","level":"info","event":"worker.started","workerId":"worker-8f73cf42-4a4c-4b5b-815b-44868340961f","runId":"run-mv2tkp8p-al9uva","agentId":"agent-1","nodeId":"node-1","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-10T20:01:09.578Z","level":"info","event":"worker.started","workerId":"worker-8f73cf42-4a4c-4b5b-815b-44868340961f","runId":"run-mv2tkp8p-al9uva","agentId":"agent-1","nodeId":"node-1","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 
@@ -719,7 +719,7 @@ PASS tests/toolExecution.test.ts
   ● Console
 
     console.info
-      {"timestamp":"2026-10-10T20:01:35.842Z","level":"info","event":"worker.started","workerId":"worker-2222f887-ace7-4ad3-b64e-99044fe7cc84","runId":"tool-repo-tests-aec05d92-7746-4873-a21e-9973f9108690","agentId":"tool-repo-tests","nodeId":"repo-tests","executable":"/home/hossein/.nvm/versions/node/v25.2.1/bin/node"}
+      {"timestamp":"2026-10-10T20:01:35.842Z","level":"info","event":"worker.started","workerId":"worker-2222f887-ace7-4ad3-b64e-99044fe7cc84","runId":"tool-repo-tests-aec05d92-7746-4873-a21e-9973f9108690","agentId":"tool-repo-tests","nodeId":"repo-tests","executable":"NVM_HOME/versions/node/v25.2.1/bin/node"}
 
       at LocalProcessWorkerRuntime.log (src/agents/runtime/workerRuntime.ts:196:13)
 

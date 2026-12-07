@@ -1,5 +1,5 @@
 
-> multi-agent-platform@1.0.0 test /home/hossein/Desktop/projects/multi-agent
+> multi-agent-platform@1.0.0 test REPO_ROOT
 > node --experimental-vm-modules node_modules/jest/bin/jest.js --detectOpenHandles --forceExit --runInBand tests/orgRoute.test.ts tests/executionBff.test.ts tests/organizationAssertionV2.test.ts tests/organizationContextResolver.test.ts tests/organizationHomeRedirect.test.ts tests/organizationBffPrincipal.test.ts tests/organizationRouteMatrix.test.ts tests/ownershipAuthorization.test.ts tests/taskBoardPhase2.test.ts tests/clarificationResponse.test.ts tests/agentRegistry.test.ts
 
 PASS tests/organizationBffPrincipal.test.ts (5.928 s)
@@ -4460,12 +4460,12 @@ PASS tests/executionBff.test.ts
 
     console.error
       [execution proxy] Upstream unreachable at http://localhost:4000: TypeError: fetch failed
-          at Object.<anonymous> (/home/hossein/Desktop/projects/multi-agent/tests/executionBff.test.ts:61:19)
-          at /home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:397:39
-          at Object.<anonymous> (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:404:13)
-          at Object.mockConstructor [as fetchImpl] (/home/hossein/Desktop/projects/multi-agent/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:148:19)
-          at proxyExecutionWith (/home/hossein/Desktop/projects/multi-agent/apps/web/src/lib/executionBff.ts:46:33)
-          at Object.<anonymous> (/home/hossein/Desktop/projects/multi-agent/tests/executionBff.test.ts:65:20) {
+          at Object.<anonymous> (REPO_ROOT/tests/executionBff.test.ts:61:19)
+          at REPO_ROOT/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:397:39
+          at Object.<anonymous> (REPO_ROOT/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:404:13)
+          at Object.mockConstructor [as fetchImpl] (REPO_ROOT/node_modules/.pnpm/jest-mock@29.7.0/node_modules/jest-mock/build/index.js:148:19)
+          at proxyExecutionWith (REPO_ROOT/apps/web/src/lib/executionBff.ts:46:33)
+          at Object.<anonymous> (REPO_ROOT/tests/executionBff.test.ts:65:20) {
         cause: { code: 'ECONNREFUSED' }
       }
 

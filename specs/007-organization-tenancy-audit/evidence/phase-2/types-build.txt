@@ -1,7 +1,7 @@
 
-> multi-agent-platform@1.0.0 build:types /home/hossein/Desktop/projects/multi-agent
+> multi-agent-platform@1.0.0 build:types REPO_ROOT
 > pnpm --filter @multi-agent/types build
 
 
-> @multi-agent/types@0.1.0 build /home/hossein/Desktop/projects/multi-agent/packages/types
+> @multi-agent/types@0.1.0 build REPO_ROOT/packages/types
 > tsc -p tsconfig.json

@@ -138,10 +138,9 @@ Legacy workflowهایی که contract ندارند همچنان معتبرند. 
 
 ## ایزولاسیون فضای کاری سندباکس و حفاظت از مخزن میزبان (Sandbox Execution Barrier)
 
-کلیه عملیات خواندن، نوشتن، اجرای ابزارها و اجرای تست‌ها به صورت کاملاً ایزوله در فضای کاری `workspaces/building-management-sandbox` محصور می‌شوند. محافظ `SandboxExecutionBarrier`:
-- با استفاده از مسیرهای کانونی (`fs.realpathSync.native`) هرگونه فرار از مرز و حملات پیمایش مسیر (`../../`) را با خطای `SandboxBoundaryViolationError` مسدود می‌کند.
-- دسترسی به مخزن اصلی پروژه در میزبان (`/home/hossein/Desktop/projects/building-management`) را به صورت مطلق ممنوع کرده و با خطای `SandboxHostProtectionViolationError` متوقف می‌سازد.
-- وضعیت Git مخزن میزبان در کل فرآیند اجرای عامل‌ها کاملاً دست‌نخورده (۰ تغییر) باقی می‌ماند.
+سرور اجرا بررسی می‌کند که مسیر کاری هر agent با backend از نوع CLI یا Process زیر یکی از ریشه‌های مجاز sandbox باشد. مسیر پیش‌فرض `workspaces/sandbox` نسبت به دایرکتوری کاری سرور است. برای تعیین ریشهٔ هر نصب از `SANDBOX_CANONICAL_ROOT` استفاده کنید.
+
+محافظ قبل از بررسی، مسیر واقعی فایل‌ها و پیوندهای نمادین را محاسبه می‌کند. مسیر بیرون از ریشه‌های مجاز با `SandboxBoundaryViolationError` رد می‌شود. برای محدود کردن دسترسی خواندن و نوشتن به یک مسیر میزبان در بررسی‌های این محافظ، آن مسیر را در `SANDBOX_FORBIDDEN_HOST_PATHS` تنظیم کنید.
 
 ## Observability
 

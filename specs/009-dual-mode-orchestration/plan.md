@@ -15,7 +15,7 @@ The feature introduces:
 - Reusable archetype schemas and outcome envelope definitions in `@multi-agent/types`.
 - A programmatic Studio Task Management tool in `src/tools/` supporting querying, status transitions, agent assignment, and structured comment logging with tenant isolation.
 - Seamless workflow coexistence and URL deep-linking in `WorkflowSwitcher.tsx` and `WorkflowEditor.tsx`.
-- Strict sandboxed workspace isolation (`workspaces/building-management-sandbox`) and host repository protection (`/home/hossein/Desktop/projects/building-management`).
+- Strict sandboxed workspace isolation (`workspaces/sandbox`) and host repository protection (`/path/to/protected/checkout`).
 - Database registration and seeding of organization `org-building-gap`, 5 specialist agent personas, both workflow archetypes, and all 42 building management user stories.
 
 ---
@@ -38,7 +38,7 @@ The feature introduces:
 - Mandatory Human Approval Gate fail-closed: zero code modifications permitted without explicit human approval.
 - Loop termination guarantee: maximum 3 remediation iterations on QA failure before escalating.
 - Strict tenant isolation: agents cannot query or mutate tasks outside their authenticated tenant.
-- Host repo immutability: `/home/hossein/Desktop/projects/building-management` must remain untouched.  
+- Host repo immutability: `/path/to/protected/checkout` must remain untouched.
 **Scale/Scope**: 1 shared types package, 1 tool executor, 1 security barrier, compiler/runtime extensions, 2 UI components, 1 seed module, 3 test suites, 42 tasks in `org-building-gap`.
 
 ---
@@ -48,7 +48,7 @@ The feature introduces:
 | Gate | Status | Notes |
 | :--- | :---: | :--- |
 | **Tenant Isolation** | PASS | All task tool queries and mutations enforce `tenant_id = principal.tenantId`. Cross-tenant operations fail closed with `TENANT_ISOLATION_VIOLATION`. |
-| **Host Repository Protection** | PASS | Canonical path evaluation enforces that all writes and subprocesses are restricted to `workspaces/building-management-sandbox`. The host directory `/home/hossein/Desktop/projects/building-management` is strictly blocked. |
+| **Host Repository Protection** | PASS | Canonical path evaluation enforces that all writes and subprocesses are restricted to `workspaces/sandbox`. The host directory `/path/to/protected/checkout` is strictly blocked. |
 | **Human Governance Gate** | PASS | LangGraph `interrupt()` suspends execution before any code-modifying agent node. Downstream nodes cannot execute without human approval. Rejection halts cleanly without source mutations. |
 | **Recursion Bounding** | PASS | Per-route recursion guards enforce a maximum of 3 loop iterations for QA failure remediation, preventing infinite loops and runaway token costs. |
 | **Test-First & Coverage** | PASS | Full unit and integration coverage for compiler cycle handling, task tool operations, sandbox boundaries, and workflow coexistence. |
@@ -123,7 +123,7 @@ All research unknowns and technical decisions have been resolved in [`research.m
 - **Decision 1**: Explicit workflow archetype categorization (`linear-pipeline` vs `hierarchical-supervisor`) in `@multi-agent/types`.
 - **Decision 2**: Per-route recursion guardrails in LangGraph `StateGraph` conditional routing bounding QA remediation loops to maximum 3 iterations.
 - **Decision 3**: In-process `StudioTaskToolExecutor` operating via `StudioStore` and `taskService` with strict tenant isolation.
-- **Decision 4**: Canonical path barrier (`SandboxExecutionBarrier`) strictly confining file I/O to `workspaces/building-management-sandbox` and blocking host repository mutation.
+- **Decision 4**: Canonical path barrier (`SandboxExecutionBarrier`) strictly confining file I/O to `workspaces/sandbox` and blocking host repository mutation.
 - **Decision 5**: LangGraph `interrupt()` integration for the Human Approval Gate positioned prior to code mutation.
 - **Decision 6**: Client-side URL synchronization (`?workflowId=...`) in `WorkflowSwitcher.tsx` with dirty-state confirmation.
 - **Decision 7**: Automated seed script configuring `org-building-gap`, 5 agent personas, both workflows, and 42 queued tasks.
@@ -154,8 +154,8 @@ The implementation phase will execute the following modular work packages:
 
 ### Package 2: Security & Sandbox Execution Barrier (`src/security/`)
 - Implement `SandboxExecutionBarrier` in `src/security/sandboxExecutionBarrier.ts`.
-- Enforce canonical path checks via `fs.realpathSync.native` against `workspaces/building-management-sandbox`.
-- Implement explicit blocklist guard for `/home/hossein/Desktop/projects/building-management`.
+- Enforce canonical path checks via `fs.realpathSync.native` against `workspaces/sandbox`.
+- Implement explicit blocklist guard for `/path/to/protected/checkout`.
 - Wire barrier into `executionPolicy.ts` and `LocalProcessWorkerRuntime`.
 - Author unit tests in `tests/sandboxExecutionBarrier.test.ts`.
 
@@ -175,7 +175,7 @@ The implementation phase will execute the following modular work packages:
 
 ### Package 5: Organization & Story Seeding (`org-building-gap`)
 - Implement `src/studio/seeds/buildingGapOrgSeed.ts`.
-- Seed tenant `org-building-gap`, project `project-building-gap`, workspace `workspaces/building-management-sandbox`.
+- Seed tenant `org-building-gap`, project `project-building-gap`, workspace `workspaces/sandbox`.
 - Seed 5 specialist agent personas (`Spec Delivery Lead Orchestrator`, `Spec & Code Gap Auditor`, `Gap Report Consolidator`, `Gap Implementation Engineer`, `Delivery QA Verifier`).
 - Seed both workflow definitions (`linear-spec-pipeline`, `supervisor-gap-delivery-workflow`).
 - Seed all 42 building management user stories in `queued` status.

@@ -121,7 +121,7 @@ Lead Orchestrator agents need programmatic tools to inspect the Studio Kanban bo
 ## 4. Sandboxed Execution Barrier & Host Repository Protection
 
 ### Context & Problem
-Agents performing code gap audits, running test suites, or implementing fixes must operate strictly within `workspaces/building-management-sandbox`. The primary host development repository at `/home/hossein/Desktop/projects/building-management` must be protected from any accidental modification, write, or deletion.
+Agents performing code gap audits, running test suites, or implementing fixes must operate strictly within `workspaces/sandbox`. The primary host development repository at `/path/to/protected/checkout` must be protected from any accidental modification, write, or deletion.
 
 ### Decision
 - Create `SandboxExecutionBarrier` in `src/security/sandboxExecutionBarrier.ts`:
@@ -161,8 +161,8 @@ Agents performing code gap audits, running test suites, or implementing fixes mu
   ```
 - **Integration Points**:
   - `executionPolicy.ts`: When `agent.executionPolicy.workspaceRoot` is set, validate it through `SandboxExecutionBarrier`.
-  - `WorkerRuntime` / `LocalProcessWorkerRuntime`: CLI processes (like `git`, `npm test`, `pytest`) have `cwd` forced to `workspaces/building-management-sandbox`.
-  - Host Git Status Verification: Automated test suites verify that the host repository `/home/hossein/Desktop/projects/building-management` has zero modified, untracked, or deleted files before and after any execution run.
+  - `WorkerRuntime` / `LocalProcessWorkerRuntime`: CLI processes (like `git`, `npm test`, `pytest`) have `cwd` forced to `workspaces/sandbox`.
+  - Host Git Status Verification: Automated test suites verify that the host repository `/path/to/protected/checkout` has zero modified, untracked, or deleted files before and after any execution run.
 
 ### Rationale
 - Canonical path resolution using `realpathSync.native` prevents bypasses via symlinks, relative traversal (`../../`), or path normalization quirks.
@@ -248,7 +248,7 @@ FR-015 through FR-018 require registering both workflow archetypes, configuring 
 ### Decision
 - Create a dedicated registration module `src/studio/seeds/buildingGapOrgSeed.ts`:
   1. Organization Profile: `org-building-gap` ("Building Gap Delivery Org").
-  2. Workspace & Project: Project `building-management-project` bound to workspace `workspaces/building-management-sandbox`.
+  2. Workspace & Project: Project `building-management-project` bound to workspace `workspaces/sandbox`.
   3. 5 Specialist Agents:
      - `lead-orchestrator`: Spec Delivery Lead Orchestrator (supervisor, task tool access).
      - `gap-auditor`: Spec & Code Gap Auditor (read-only file access, spec gap comparison).
@@ -259,7 +259,7 @@ FR-015 through FR-018 require registering both workflow archetypes, configuring 
   5. Workflows:
      - `linear-spec-pipeline`: Acyclic linear sequence with direct handoffs.
      - `supervisor-gap-delivery-workflow`: Hub-and-spoke supervisor graph with board sync, approval gate, and QA loop.
-  6. 42 Tasks: Seeded from `workspaces/building-management-sandbox/reports_documentation/atomic-specs/INDEX.md` (37 atomic specs + 5 decision engine specs), initialized to status `queued`.
+  6. 42 Tasks: Seeded from `workspaces/sandbox/reports_documentation/atomic-specs/INDEX.md` (37 atomic specs + 5 decision engine specs), initialized to status `queued`.
 
 ### Rationale
 - Fully automated, idempotent seed utility callable from test suites, migration scripts, and development bootstrapping.

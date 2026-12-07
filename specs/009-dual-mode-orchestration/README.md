@@ -6,8 +6,8 @@ Feature `009-dual-mode-orchestration` introduces dual-mode workflow archetypes, 
 
 Target Organization: **`org-building-gap`** (Building Gap Delivery Org)  
 Target Project: **`project-building-gap`** (Building Management Delivery Project)  
-Sandbox Workspace: **`workspaces/building-management-sandbox`**  
-Host Protected Repository: **`/home/hossein/Desktop/projects/building-management`** (strictly protected with 0 mutations).
+Sandbox Workspace: **`workspaces/sandbox`**
+Host Protected Repository: **`/path/to/protected/checkout`** (strictly protected with 0 mutations).
 
 ---
 
@@ -34,8 +34,8 @@ Specialist agents and the Lead Orchestrator interact programmatically with the S
 ### 3. Sandboxed Workspace Confinement & Host Protection
 
 The `SandboxExecutionBarrier` guarantees complete isolation between agent code operations and host files:
-- All file reads, writes, and worker subprocess commands are confined to `workspaces/building-management-sandbox`.
-- Host repository `/home/hossein/Desktop/projects/building-management` is strictly forbidden for write access (`SandboxHostProtectionViolationError`).
+- All file reads, writes, and worker subprocess commands are confined to `workspaces/sandbox`.
+- Host repository `/path/to/protected/checkout` is strictly forbidden for write access (`SandboxHostProtectionViolationError`).
 - Path traversals (`../../`) and escaping symlinks throw `SandboxBoundaryViolationError`.
 - Host repository Git status remains 100% clean (0 changes) post-execution.
 

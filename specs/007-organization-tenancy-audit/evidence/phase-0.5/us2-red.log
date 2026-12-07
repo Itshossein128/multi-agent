@@ -1,5 +1,5 @@
 
-> multi-agent-platform@1.0.0 test /home/hossein/Desktop/projects/multi-agent
+> multi-agent-platform@1.0.0 test REPO_ROOT
 > node --experimental-vm-modules node_modules/jest/bin/jest.js --detectOpenHandles --forceExit --runInBand tests/organizationStrategyAtomicity.test.ts tests/organizationUnitOfWork.test.ts tests/organizationService.test.ts tests/organizationBudgetRoutes.test.ts
 
 FAIL tests/organizationService.test.ts

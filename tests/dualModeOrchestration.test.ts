@@ -308,7 +308,7 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
           failedTestsCount: 1,
           failureOutput: "WeatherConditionError: Invalid range check",
           iterationCount: 3,
-          verifiedFiles: ["workspaces/building-management-sandbox/src/weather.ts"],
+          verifiedFiles: ["workspaces/sandbox/src/weather.ts"],
         },
       });
 
