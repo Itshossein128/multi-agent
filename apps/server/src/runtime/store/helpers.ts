@@ -1,5 +1,5 @@
-import type { ApprovalRequest, NodeResultEnvelope, Run, RunEvent } from "@multi-agent/types";
-import { MAX_CONTRACT_DIAGNOSTICS, payloadByteSize } from "@multi-agent/types";
+import type { ApprovalRequest, DeliveryOutcome, NodeResultEnvelope, Run, RunEvent } from "@multi-agent/types";
+import { MAX_CONTRACT_DIAGNOSTICS, normalizeDeliveryOutcome, payloadByteSize } from "@multi-agent/types";
 import { redact } from "../../adapters/langGraphEventAdapter";
 import { boundJsonValue, boundedBytesFromEnvironment } from "../../../../../src/runtime/boundedValue";
 import type { RunEntry, RunListFilters } from "./contracts";
@@ -65,14 +65,23 @@ export function createBoundedRun(run: import("@multi-agent/types").Run, maxEvent
   };
 }
 
-/**
- * Keep the structured result redacted and bounded: taxonomy and error codes
- * always survive; an oversized value payload is replaced by a truncation
- * marker so persisted run data never carries unbounded model output.
- */
+export function boundDeliveryOutcome(value: unknown, maxBytes: number): DeliveryOutcome | undefined {
+  const delivery = normalizeDeliveryOutcome(redact(value));
+  if (!delivery || payloadByteSize(delivery) <= maxBytes) return delivery;
+  const { status, summary, code } = delivery;
+  for (const length of [300, 160, 80, 40]) {
+    const compact = { status, summary: summary.slice(0, length), code };
+    if (payloadByteSize(compact) <= maxBytes) return compact;
+  }
+  return { status, summary: summary.slice(0, 40) };
+}
+
+/** Keep the result's bounded metadata when its value is too large to persist. */
 export function boundRunResult(result: NodeResultEnvelope, maxBytes: number): NodeResultEnvelope {
+  const redactedDelivery = result.delivery ? boundDeliveryOutcome(result.delivery, maxBytes / 2) : undefined;
   const bounded: NodeResultEnvelope = {
     ...result,
+    ...(result.delivery ? { delivery: redactedDelivery } : {}),
     ...(result.error ? { error: { ...result.error, message: String(redact(result.error.message)).slice(0, 300) } } : {}),
     ...(result.needsHuman ? {
       needsHuman: {

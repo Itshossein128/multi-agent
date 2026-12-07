@@ -131,7 +131,7 @@ function AttachRepositoryDialogContent({
             onBlur={() => {
               if (errors.name) setErrors((prev) => ({ ...prev, name: validateField("name", name) }));
             }}
-            placeholder="e.g. velora-engine"
+            placeholder="e.g. application-server"
             className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 aria-invalid:border-red-500"
           />
           {errors.name ? (

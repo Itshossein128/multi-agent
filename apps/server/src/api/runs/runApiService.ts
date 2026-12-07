@@ -1,4 +1,4 @@
-import { assertNoCredentials, migrateAgentRecord, nowIso, validateAgent, type ApprovalDecision, type AgentRecord, type AgentTestRequest, type RunCreateRequest, type RunStatus, type WorkflowDefinition } from "@multi-agent/types";
+import { assertNoCredentials, createResultEnvelope, extractDeliveryOutcome, migrateAgentRecord, nowIso, validateAgent, type ApprovalDecision, type AgentRecord, type AgentTestRequest, type RunCreateRequest, type RunStatus, type WorkflowDefinition } from "@multi-agent/types";
 import type { StudioStore } from "../../../../../src/studio/contracts";
 import { type MemoryAccessResolver, deriveMemoryAccessFromPrincipal } from "../../memory/access";
 import type { RequestPrincipal } from "../../auth/principal";
@@ -47,7 +47,19 @@ export class RunApiService {
 
   list(query: RunListQuery, principal?: RequestPrincipal) {
     if (!principal) return [];
-    return this.store.list(query, principal).map((run) => ({ ...run, input: undefined, output: undefined, error: redact(run.error), metadata: redact(run.metadata) }));
+    return this.store.list(query, principal).map((run) => {
+      const delivery = run.result?.delivery ?? (run.status === "completed" ? extractDeliveryOutcome(run.output) : undefined);
+      const result = run.result ?? (delivery ? createResultEnvelope("success") : undefined);
+      const slimResult = result ? { ...result, value: undefined, ...(delivery ? { delivery } : {}) } : undefined;
+      return {
+        ...run,
+        input: undefined,
+        output: undefined,
+        ...(slimResult ? { result: redact(slimResult) } : {}),
+        error: redact(run.error),
+        metadata: redact(run.metadata),
+      };
+    });
   }
 
   async startAgentTest(body: AgentTestRequest, request: Request, principal?: RequestPrincipal) {

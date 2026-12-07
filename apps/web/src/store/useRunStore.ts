@@ -1,9 +1,10 @@
 "use client";
 
 import { create } from "zustand";
-import type { ApprovalRequest, Run, RunEvent } from "@multi-agent/types";
+import { extractDeliveryOutcome, type ApprovalRequest, type DeliveryOutcome, type Run, type RunEvent } from "@multi-agent/types";
 import { runService } from "@/services/runService";
 import { createRunEventStream } from "@/services/runEventStream";
+import { notifyLiveDeliveryOutcome } from "@/lib/runDeliveryOutcome";
 import {
   applyRunEvent,
   applyTerminalEvent,
@@ -140,8 +141,10 @@ export const useRunStore = create<RunStoreState>((set, get) => {
         if (batch.length === 0) return;
         if (get().runId !== runId || generation !== attachment) return;
         let needsApprovalRefresh = false;
+        let liveAttentionDelivery: DeliveryOutcome | undefined;
         set((state) => {
           if (state.runId !== runId) return state;
+          const wasTerminal = Boolean(state.run && TERMINAL_RUN_STATUSES.has(state.run.status));
           const existingIds = new Set(state.events.map((item) => item.id));
           const fresh: RunEvent[] = [];
           for (const event of batch) {
@@ -159,8 +162,18 @@ export const useRunStore = create<RunStoreState>((set, get) => {
               run = applyRunEvent(run, event);
             }
           }
+          if (!wasTerminal) {
+            for (const event of fresh) {
+              if (event.type === "run.completed") {
+                liveAttentionDelivery = extractDeliveryOutcome(event.payload) ?? run?.result?.delivery;
+              }
+            }
+          }
           return { events, run };
         });
+        if (liveAttentionDelivery) {
+          notifyLiveDeliveryOutcome(runId, liveAttentionDelivery);
+        }
         if (needsApprovalRefresh) {
           void refreshApprovals(runId, attachment).catch(() => undefined);
         }

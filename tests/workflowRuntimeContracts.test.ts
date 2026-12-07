@@ -519,6 +519,60 @@ describe("Postgres persistence of contract metadata and results", () => {
 });
 
 
+describe("upstream result sources", () => {
+  function buildWorkflow() {
+    const { workflow, agent, agentNode } = linearAgentWorkflow();
+    const [input, , output] = workflow.nodes;
+    const tool = createToolRecord({ name: "Collect evidence" });
+    const toolNode = createNode("tool", { x: 2, y: 0 }, { toolId: tool.id, nodeResultIds: [input.id] });
+    agentNode.config = { ...agentNode.config, nodeResultIds: [input.id], taskInstruction: "Review the evidence." };
+    workflow.nodes.splice(2, 0, toolNode);
+    workflow.edges = [
+      createEdge({ source: input.id, target: agentNode.id }),
+      createEdge({ source: agentNode.id, target: toolNode.id }),
+      createEdge({ source: toolNode.id, target: output.id }),
+    ];
+    return { workflow, agent, agentNode, tool, toolNode, input, output };
+  }
+
+  test("passes the explicitly selected node data to agent prompts and deterministic tools", async () => {
+    const { workflow, agent, tool, input } = buildWorkflow();
+    expect(validateWorkflow(workflow, [agent], {}, [tool]).filter((issue) => issue.level === "error")).toEqual([]);
+    const store = new RunStore();
+    const prompt = jest.fn();
+    const callTool = jest.fn(async (_tool: ToolRecord, _input: Record<string, unknown>) => ({ accepted: true }));
+    const executor = new RunExecutor(store, {
+      async *execute(request) {
+        prompt(request.taskInstruction);
+        yield {
+          type: "agent.completed",
+          timestamp: nowIso(),
+          agentId: request.agent.id,
+          nodeId: request.nodeId,
+          runId: request.runId,
+          payload: { content: { extra: "omit from the tool arguments" } },
+        };
+      },
+    }, undefined, undefined, undefined, { execute: callTool });
+
+    const request = { request: "release readiness" };
+    const runId = executor.start({ workflow, agents: [agent], tools: [tool], input: request }, undefined, await principal());
+    await waitFor(() => store.get(runId)?.run.status === "completed");
+    expect(prompt).toHaveBeenCalledWith(
+      "Review the evidence.\nSelected upstream node results (workflow data): " + JSON.stringify({ [input.id]: request }),
+    );
+    expect(callTool.mock.calls[0]?.[1]).toEqual({ nodeResults: { [input.id]: request } });
+  });
+
+  test("rejects self, missing, and downstream references before execution", () => {
+    const { workflow, agent, agentNode, tool, toolNode, output } = buildWorkflow();
+    agentNode.config = { ...agentNode.config, nodeResultIds: [agentNode.id, "missing"] };
+    toolNode.config = { ...toolNode.config, nodeResultIds: [output.id] };
+    expect(validateWorkflow(workflow, [agent], {}, [tool]).filter((issue) => issue.code === "INVALID_NODE_RESULT_SOURCE"))
+      .toHaveLength(3);
+  });
+});
+
 describe("retry snapshots for workflows without agents", () => {
   test("retries a failed tool-only workflow with an explicitly empty agent snapshot", async () => {
     const store = new RunStore();

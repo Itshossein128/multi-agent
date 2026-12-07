@@ -15,44 +15,23 @@ import type { WorkerSpec } from "../src/agents/runtime/workerRuntime";
 import { assertExecutionPolicy, ExecutionPolicyError } from "../src/agents/runtime/executionPolicy";
 
 describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () => {
-  const hostRepoPath = "/home/hossein/Desktop/projects/building-management";
-  const sandboxRoot = path.resolve(process.cwd(), "workspaces/building-management-sandbox");
-  let hostGitStatusBefore: string = "";
-
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "studio-sandbox-policy-"));
+  const hostRepoPath = path.join(fixtureRoot, "protected");
+  const sandboxRoot = path.join(fixtureRoot, "sandbox");
   beforeAll(() => {
-    // Ensure sandbox root exists
-    if (!fs.existsSync(sandboxRoot)) {
-      fs.mkdirSync(sandboxRoot, { recursive: true });
-    }
-
-    // Capture initial git status of host repository if it exists
-    if (fs.existsSync(hostRepoPath) && fs.existsSync(path.join(hostRepoPath, ".git"))) {
-      try {
-        hostGitStatusBefore = execSync(`git -C "${hostRepoPath}" status --porcelain`, {
-          encoding: "utf-8",
-        });
-      } catch {
-        hostGitStatusBefore = "";
-      }
-    }
+    fs.mkdirSync(sandboxRoot);
+    fs.mkdirSync(hostRepoPath);
+    execSync("git init -q", { cwd: hostRepoPath });
   });
 
   afterAll(() => {
-    // Cleanup any temporary files created inside sandbox during test
-    const testFile = path.join(sandboxRoot, ".sandbox-barrier-test-file.txt");
-    if (fs.existsSync(testFile)) {
-      fs.unlinkSync(testFile);
-    }
-    const testSubdir = path.join(sandboxRoot, "tmp-test-dir");
-    if (fs.existsSync(testSubdir)) {
-      fs.rmSync(testSubdir, { recursive: true, force: true });
-    }
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
   });
 
   describe("SandboxExecutionBarrier", () => {
     const barrier = new SandboxExecutionBarrier(sandboxRoot, [hostRepoPath]);
 
-    test("permits reads and writes inside workspaces/building-management-sandbox", () => {
+    test("permits reads and writes inside the configured sandbox", () => {
       const allowedFilePath = path.join(sandboxRoot, ".sandbox-barrier-test-file.txt");
       const allowedSubdirPath = path.join(sandboxRoot, "tmp-test-dir", "nested.txt");
 
@@ -67,7 +46,7 @@ describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () =
       expect(fs.readFileSync(allowedFilePath, "utf-8")).toBe("sandbox test content");
     });
 
-    test("rejects write operations targeting /home/hossein/Desktop/projects/building-management", () => {
+    test("rejects write operations targeting the protected checkout", () => {
       const hostFilePath = path.join(hostRepoPath, "unauthorized-file.txt");
       const hostSubdirPath = path.join(hostRepoPath, "src", "unauthorized.ts");
 
@@ -88,7 +67,7 @@ describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () =
 
     test("blocks path traversal attacks (e.g., ../../ escapes)", () => {
       // 1. Escaping sandbox root to host project via traversal
-      const traversalToHost = path.join(sandboxRoot, "../../../building-management/unauthorized.txt");
+      const traversalToHost = path.join(sandboxRoot, "../protected/unauthorized.txt");
       expect(() => barrier.assertPathAllowed(traversalToHost, "write")).toThrow();
 
       // 2. Escaping sandbox root to system locations (e.g. /etc or /tmp)
@@ -103,14 +82,8 @@ describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () =
     });
 
     test("confirms host repository git status is 100% clean post-execution", () => {
-      if (fs.existsSync(hostRepoPath) && fs.existsSync(path.join(hostRepoPath, ".git"))) {
-        const hostGitStatusAfter = execSync(`git -C "${hostRepoPath}" status --porcelain`, {
-          encoding: "utf-8",
-        });
 
-        // The host repository status must remain 100% unchanged - zero mutations occurred
-        expect(hostGitStatusAfter).toBe(hostGitStatusBefore);
-      }
+      expect(execSync("git status --porcelain", { cwd: hostRepoPath, encoding: "utf-8" })).toBe("");
     });
 
     test("handles symlinks pointing outside the sandbox fail-closed", () => {
@@ -224,9 +197,14 @@ describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () =
         },
       };
 
-      expect(() => assertSandboxExecutionPolicy(hostileAgent)).toThrow(
-        SandboxHostProtectionViolationError,
-      );
+      const previousPaths = process.env.SANDBOX_FORBIDDEN_HOST_PATHS;
+      process.env.SANDBOX_FORBIDDEN_HOST_PATHS = hostRepoPath;
+      try {
+        expect(() => assertSandboxExecutionPolicy(hostileAgent)).toThrow(SandboxHostProtectionViolationError);
+      } finally {
+        if (previousPaths === undefined) delete process.env.SANDBOX_FORBIDDEN_HOST_PATHS;
+        else process.env.SANDBOX_FORBIDDEN_HOST_PATHS = previousPaths;
+      }
     });
 
     test("assertSandboxExecutionPolicy passes when workspaceRoot is in sandbox", () => {

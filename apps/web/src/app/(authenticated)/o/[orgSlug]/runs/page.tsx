@@ -22,6 +22,12 @@ import { Button } from "@/components/ui/button";
 import { runService } from "@/services/runService";
 import { workflowService } from "@/services/workflowService";
 import { formatDateTime } from "@/lib/formatDateTime";
+import {
+  describeDeliveryOutcome,
+  getRunDeliveryOutcome,
+  isAttentionDeliveryOutcome,
+} from "@/lib/runDeliveryOutcome";
+import { RunDeliveryBadge } from "@/components/runs/RunDeliveryOutcomeBanner";
 
 const STATUSES: Array<RunStatus | ""> = [
   "",
@@ -144,12 +150,15 @@ function RunsHistoryContent() {
     if (!needle) return list;
     return list.filter((run) => {
       const wfName = workflowNameById.get(run.workflowId) ?? "";
+      const delivery = getRunDeliveryOutcome(run);
       return (
         run.id.toLowerCase().includes(needle) ||
         run.workflowId.toLowerCase().includes(needle) ||
         wfName.toLowerCase().includes(needle) ||
         (run.taskId ?? "").toLowerCase().includes(needle) ||
-        (run.error ?? "").toLowerCase().includes(needle)
+        (run.error ?? "").toLowerCase().includes(needle) ||
+        (delivery?.summary ?? "").toLowerCase().includes(needle) ||
+        (delivery?.reason ?? "").toLowerCase().includes(needle)
       );
     });
   }, [runs.data, searchQuery, workflowNameById]);
@@ -318,6 +327,13 @@ function RunsHistoryContent() {
             const { tokens, costUsd } = extractRunTokensAndCost(run);
             const duration = formatDuration(run.startedAt, run.completedAt);
             const isFailed = run.status === "failed";
+            const delivery = getRunDeliveryOutcome(run);
+            const attentionDelivery = isAttentionDeliveryOutcome(delivery) ? delivery : undefined;
+            const describedDelivery = attentionDelivery ? describeDeliveryOutcome(attentionDelivery) : undefined;
+            const techStatusClass =
+              attentionDelivery && run.status === "completed"
+                ? "border-zinc-700 bg-zinc-900 text-zinc-400"
+                : runStatusBadgeClass(run.status);
             return (
               <li
                 key={run.id}
@@ -371,8 +387,11 @@ function RunsHistoryContent() {
                       </span>
                     )}
 
+                    {attentionDelivery && <RunDeliveryBadge outcome={attentionDelivery} />}
+
                     <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${runStatusBadgeClass(run.status)}`}
+                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${techStatusClass}`}
+                      title={attentionDelivery ? `Technical execution status: ${run.status}` : undefined}
                     >
                       {run.status}
                     </span>
@@ -385,6 +404,32 @@ function RunsHistoryContent() {
                     </Link>
                   </div>
                 </div>
+
+                {describedDelivery && (
+                  <div
+                    dir="auto"
+                    className={`flex flex-wrap items-start gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      describedDelivery.tone === "error"
+                        ? "border-red-900/50 bg-red-950/20 text-red-200"
+                        : "border-amber-800/50 bg-amber-950/20 text-amber-200"
+                    }`}
+                  >
+                    <AlertCircle
+                      className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                        describedDelivery.tone === "error" ? "text-red-400" : "text-amber-400"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1 break-words">
+                      {describedDelivery.reason ?? describedDelivery.summary}
+                      {describedDelivery.items.length > 0 && (
+                        <span className="ml-2 font-mono text-[11px] opacity-85">
+                          ({describedDelivery.items.map((item) => item.id).join(", ")})
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )}
 
                 {isFailed && run.error && (
                   <p className="flex items-start gap-1.5 rounded-lg border border-red-900/40 bg-red-950/20 px-2.5 py-1.5 text-xs text-red-300">

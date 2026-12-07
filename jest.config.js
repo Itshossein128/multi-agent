@@ -1,3 +1,6 @@
+// Treat production membership settings from the application .env as opt-in
+// for tests. The enforcement suites select enforce mode explicitly.
+process.env.ORG_MEMBERSHIP_ENFORCEMENT ??= "shadow";
 require("dotenv").config({ path: ".env" });
 
 module.exports = {

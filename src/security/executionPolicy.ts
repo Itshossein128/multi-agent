@@ -18,7 +18,7 @@ export { ExecutionPolicyError, withResolvedWorkspaceRoot };
  *
  * Ensures:
  * 1. Standard base execution policies are satisfied (shell permissions, network, filesystem).
- * 2. Agent workspaceRoot does not target protected host paths (e.g. /home/hossein/Desktop/projects/building-management).
+ * 2. Agent workspaceRoot does not target configured protected host paths.
  * 3. When strict sandbox confinement is enabled or when targeting sandbox workspaces,
  *    workspaceRoot is strictly confined within canonicalSandboxRoot.
  */

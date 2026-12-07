@@ -36,7 +36,6 @@ export {
   TaskNotFoundError,
   InvalidStatusTransitionError,
   STUDIO_TASK_TOOL_NAME,
-  DEFAULT_STUDIO_TASK_TOOL_AUTHORIZED_AGENT_IDS,
   type StudioTaskToolAuthorizationOptions,
 } from "./studioTaskToolExecutor";
 export {

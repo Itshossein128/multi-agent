@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight, Plug, Trash2, Wrench } from "lucide-react";
+import { Braces, ChevronDown, ChevronRight, FileText, Layers, Plug, Sparkles, Trash2, Wrench } from "lucide-react";
 import {
   AgentNodeConfig,
   AgentNodeInputMode,
@@ -28,7 +28,9 @@ import {
   getMcpServerAlias,
   modelSettingsSchema,
 } from "@/lib/workflow/types";
-import type { AgentModelSettings } from "@multi-agent/types";
+import { getUpstreamNodeIds, type AgentModelSettings, type WorkflowDefaultInputFormat, type WorkflowInputFormat } from "@multi-agent/types";
+import { validateJsonObjectSample, type ExtendedInputNodeConfig } from "@/lib/workflowRunInput";
+import { nodeLabel } from "@/lib/workflow/validation";
 import { useOrgPath } from "@/components/organization/OrgProvider";
 import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { cn } from "@/lib/utils";
@@ -72,6 +74,54 @@ function summarizeBaseAgentTools(toolIds: string[], registry: ToolRecord[]) {
   }
   const mcpGroups = Array.from(mcpCounts.entries()).map(([alias, count]) => ({ alias, count }));
   return { mcpGroups, regular };
+}
+
+function UpstreamResultsField({ node }: { node: WorkflowNode }) {
+  const definition = useWorkflowStore((s) => s.definition);
+  const agents = useWorkflowStore((s) => s.agents);
+  const tools = useWorkflowStore((s) => s.tools);
+  const updateNodeConfig = useWorkflowStore((s) => s.updateNodeConfig);
+  const upstreamIds = getUpstreamNodeIds(definition, node.id);
+  const configuredIds = (node.config as AgentNodeConfig | ToolNodeConfig).nodeResultIds;
+  const selectedIds = Array.isArray(configuredIds) ? configuredIds.filter((id) => typeof id === "string") : [];
+  const sources = new Set([
+    ...definition.nodes.filter((source) => upstreamIds.has(source.id)).map((source) => source.id),
+    ...selectedIds,
+  ]);
+  if (sources.size === 0) return null;
+
+  return (
+    <details className="space-y-2 rounded-lg border border-zinc-800 px-2.5 py-2 text-xs">
+      <summary className="cursor-pointer">Upstream node results ({selectedIds.length} selected)</summary>
+      <p className="mt-2 text-zinc-400">
+        {node.type === "tool"
+          ? "When selected, the tool receives only these available results under nodeResults."
+          : "Available results from the selected nodes are added to the agent's prompt."}
+      </p>
+      {[...sources].map((id) => {
+        const source = definition.nodes.find((candidate) => candidate.id === id);
+        return (
+          <label key={id} className="mt-1 flex items-center gap-2 break-all">
+            <input
+              type="checkbox"
+              className={checkboxClass}
+              checked={selectedIds.includes(id)}
+              onChange={(event) => {
+                const next = event.target.checked
+                  ? [...selectedIds, id]
+                  : selectedIds.filter((selected) => selected !== id);
+                updateNodeConfig(node.id, { nodeResultIds: next.length ? next : undefined });
+              }}
+            />
+            <span>
+              {source ? nodeLabel(source, agents, tools) : "Missing node"}
+              <span className="block text-zinc-400">{id}{upstreamIds.has(id) ? "" : " (unavailable)"}</span>
+            </span>
+          </label>
+        );
+      })}
+    </details>
+  );
 }
 
 export function AgentForm({ node }: { node: WorkflowNode }) {
@@ -516,6 +566,8 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
               </select>
             </div>
 
+            <UpstreamResultsField node={node} />
+
             <label
               htmlFor={`${fieldIdPrefix}-reinvoke-on-clarification`}
               className="flex items-center gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-2.5 py-2 text-xs text-zinc-200 cursor-pointer"
@@ -608,6 +660,7 @@ export function ToolForm({ node }: { node: WorkflowNode }) {
           Tool configuration lives in the registry and is shared between nodes.
         </p>
       </Field>
+      <UpstreamResultsField node={node} />
 
       {tool && (
         <>
@@ -975,6 +1028,16 @@ export function ContractForm({ node }: { node: WorkflowNode }) {
 
       {open && (
         <div className="space-y-3 border-t border-zinc-800/70 p-3">
+          {node.type === "input" && (
+            <p className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-400">
+              Optional JSON Schema applied to the resolved run input object — whether entered as JSON
+              or wrapped from plain text as{" "}
+              <code className="font-mono text-zinc-200">
+                {`{"${((node.config as InputNodeConfig).inputKey || "input").trim() || "input"}": "..."}`}
+              </code>
+              . Leave empty to accept any text or JSON shape.
+            </p>
+          )}
           <JsonField
             label="Input Schema (JSON)"
             value={(contract.inputSchema ?? {}) as Record<string, unknown>}
@@ -1035,6 +1098,17 @@ export function ContractForm({ node }: { node: WorkflowNode }) {
   );
 }
 
+const INPUT_FORMAT_OPTIONS: Array<{
+  value: WorkflowInputFormat;
+  label: string;
+  hint: string;
+  icon: typeof FileText;
+}> = [
+  { value: "text", label: "Text", hint: "Plain text prompt", icon: FileText },
+  { value: "json", label: "JSON", hint: "Structured JSON object", icon: Braces },
+  { value: "both", label: "Text & JSON", hint: "Accepts either format", icon: Layers },
+];
+
 export function IOPortalForm({
   node,
 }: {
@@ -1042,28 +1116,265 @@ export function IOPortalForm({
 }) {
   const updateNodeConfig = useWorkflowStore((s) => s.updateNodeConfig);
   const isInput = node.type === "input";
-  const key = isInput
-    ? (node.config as InputNodeConfig).inputKey
-    : (node.config as OutputNodeConfig).outputKey;
-  const description = isInput
-    ? (node.config as InputNodeConfig).description
-    : (node.config as OutputNodeConfig).description;
+  const inputConfig = node.config as ExtendedInputNodeConfig;
+  const outputConfig = node.config as OutputNodeConfig;
+
+  const key = isInput ? inputConfig.inputKey : outputConfig.outputKey;
+  const description = isInput ? inputConfig.description : outputConfig.description;
+
+  const acceptedFormats: WorkflowInputFormat =
+    inputConfig.acceptedFormats === "text" ||
+    inputConfig.acceptedFormats === "json" ||
+    inputConfig.acceptedFormats === "both"
+      ? inputConfig.acceptedFormats
+      : "both";
+  const defaultFormat: WorkflowDefaultInputFormat =
+    acceptedFormats === "text"
+      ? "text"
+      : acceptedFormats === "json"
+        ? "json"
+        : inputConfig.defaultFormat === "json"
+          ? "json"
+          : "text";
+
+  const [sampleDraft, setSampleDraft] = useState<string>(inputConfig.jsonSample ?? "");
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  const [prevNodeId, setPrevNodeId] = useState<string>(node.id);
+  if (prevNodeId !== node.id) {
+    setPrevNodeId(node.id);
+    setSampleDraft(inputConfig.jsonSample ?? "");
+    setSampleError(null);
+  }
+
+  if (!isInput) {
+    return (
+      <PanelSection title="Output Portal">
+        <Field label="Output Key">
+          <input
+            type="text"
+            value={key}
+            onChange={(event) => updateNodeConfig(node.id, { outputKey: event.target.value })}
+            className={cn(inputClass, "font-mono text-[11px]")}
+          />
+        </Field>
+        <Field label="Description">
+          <textarea
+            dir="auto"
+            value={description}
+            onChange={(event) => updateNodeConfig(node.id, { description: event.target.value })}
+            rows={3}
+            className={inputClass}
+          />
+        </Field>
+      </PanelSection>
+    );
+  }
+
+  const acceptsText = acceptedFormats === "text" || acceptedFormats === "both";
+  const acceptsJson = acceptedFormats === "json" || acceptedFormats === "both";
+  const effectiveKey = key.trim() || "input";
+
+  const handleFormatChange = (next: WorkflowInputFormat) => {
+    const nextDefault: WorkflowDefaultInputFormat =
+      next === "text"
+        ? "text"
+        : next === "json"
+          ? "json"
+          : inputConfig.defaultFormat === "json"
+            ? "json"
+            : "text";
+    updateNodeConfig(node.id, {
+      acceptedFormats: next,
+      defaultFormat: nextDefault,
+    } as Partial<InputNodeConfig>);
+  };
+
+  const handleSampleChange = (raw: string) => {
+    setSampleDraft(raw);
+    const err = validateJsonObjectSample(raw);
+    setSampleError(err);
+    if (!err) {
+      updateNodeConfig(node.id, {
+        jsonSample: raw.trim() ? raw : undefined,
+      } as Partial<InputNodeConfig>);
+    }
+  };
+
+  const handleFormatSample = () => {
+    const err = validateJsonObjectSample(sampleDraft);
+    if (err || !sampleDraft.trim()) {
+      setSampleError(err);
+      return;
+    }
+    const pretty = JSON.stringify(JSON.parse(sampleDraft), null, 2);
+    setSampleDraft(pretty);
+    setSampleError(null);
+    updateNodeConfig(node.id, { jsonSample: pretty } as Partial<InputNodeConfig>);
+  };
 
   return (
-    <PanelSection title={isInput ? "Input Portal" : "Output Portal"}>
-      <Field label={isInput ? "Input Key" : "Output Key"}>
+    <PanelSection
+      title="Input Portal"
+      badge={
+        <span className="rounded border border-indigo-500/30 bg-indigo-950/60 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+          {acceptedFormats === "both" ? "Text & JSON" : acceptedFormats === "json" ? "JSON" : "Text"}
+        </span>
+      }
+    >
+      <div className="space-y-1.5">
+        <span className={labelClass}>Accepted Input Format</span>
+        <div
+          role="radiogroup"
+          aria-label="Accepted input format"
+          className="grid grid-cols-3 gap-1 rounded-lg border border-zinc-800/90 bg-zinc-950/70 p-1"
+        >
+          {INPUT_FORMAT_OPTIONS.map((opt) => {
+            const Icon = opt.icon;
+            const selected = acceptedFormats === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => handleFormatChange(opt.value)}
+                title={opt.hint}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                  selected
+                    ? "bg-indigo-600/25 text-indigo-200 ring-1 ring-inset ring-indigo-500/50"
+                    : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] leading-snug text-zinc-400">
+          {acceptedFormats === "both"
+            ? "Operators can enter either plain text or a JSON object in the Run bar."
+            : acceptedFormats === "text"
+              ? "Operators enter plain text; it is automatically wrapped into the input key below."
+              : "Operators must provide a structured JSON object with named fields."}
+        </p>
+      </div>
+
+      {acceptedFormats === "both" && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-2.5 py-2">
+          <span className="text-[11px] font-medium text-zinc-300">Default Run Mode</span>
+          <div
+            role="radiogroup"
+            aria-label="Default run input mode"
+            className="inline-flex rounded-md border border-zinc-800 bg-zinc-900/80 p-0.5"
+          >
+            {(["text", "json"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={defaultFormat === mode}
+                onClick={() =>
+                  updateNodeConfig(node.id, { defaultFormat: mode } as Partial<InputNodeConfig>)
+                }
+                className={cn(
+                  "rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                  defaultFormat === mode
+                    ? "bg-indigo-600 text-white"
+                    : "text-zinc-400 hover:text-zinc-200",
+                )}
+              >
+                {mode === "text" ? "Text" : "JSON"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Field label={acceptsText ? "Text Input Key" : "Input Key"}>
         <input
           type="text"
           value={key}
-          onChange={(event) => updateNodeConfig(node.id, { [isInput ? "inputKey" : "outputKey"]: event.target.value })}
+          onChange={(event) => updateNodeConfig(node.id, { inputKey: event.target.value })}
+          placeholder="input"
           className={cn(inputClass, "font-mono text-[11px]")}
         />
+        {acceptsText && (
+          <p className="text-[11px] leading-snug text-zinc-400">
+            Plain text is passed as{" "}
+            <code className="rounded bg-zinc-950 px-1 py-0.5 font-mono text-[10px] text-zinc-200">
+              {`{"${effectiveKey}": "…"}`}
+            </code>
+          </p>
+        )}
       </Field>
+
+      {acceptsText && (
+        <Field label="Text Placeholder (optional)">
+          <input
+            type="text"
+            dir="auto"
+            value={inputConfig.textPlaceholder ?? ""}
+            onChange={(event) =>
+              updateNodeConfig(node.id, {
+                textPlaceholder: event.target.value || undefined,
+              } as Partial<InputNodeConfig>)
+            }
+            placeholder="e.g. Describe the scenario page or paste a URL…"
+            className={inputClass}
+          />
+        </Field>
+      )}
+
+      {acceptsJson && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={`input-json-sample-${node.id}`} className={labelClass}>
+              JSON Sample / Template (optional)
+            </label>
+            <button
+              type="button"
+              onClick={handleFormatSample}
+              disabled={!sampleDraft.trim() || Boolean(sampleError)}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-indigo-300 transition-colors hover:bg-indigo-950/60 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            >
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              Format JSON
+            </button>
+          </div>
+          <textarea
+            id={`input-json-sample-${node.id}`}
+            dir="ltr"
+            value={sampleDraft}
+            onChange={(event) => handleSampleChange(event.target.value)}
+            rows={4}
+            placeholder={'{\n  "topic": "scenario-geofences"\n}'}
+            className={cn(
+              inputClass,
+              "font-mono text-[11px]",
+              sampleError && "border-red-500/70 focus-visible:ring-red-500",
+            )}
+          />
+          {sampleError ? (
+            <p role="alert" className="text-[11px] text-red-400">
+              {sampleError}
+            </p>
+          ) : (
+            <p className="text-[11px] leading-snug text-zinc-400">
+              Operators can insert this template in JSON mode with one click.
+            </p>
+          )}
+        </div>
+      )}
+
       <Field label="Description">
         <textarea
+          dir="auto"
           value={description}
           onChange={(event) => updateNodeConfig(node.id, { description: event.target.value })}
           rows={3}
+          placeholder="Explain what inputs this workflow expects…"
           className={inputClass}
         />
       </Field>

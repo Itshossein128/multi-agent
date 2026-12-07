@@ -65,12 +65,6 @@ export class InvalidStatusTransitionError extends StudioTaskToolError {
  * to the Lead Orchestrator and supervisor agents under strict tenant isolation.
  */
 export const STUDIO_TASK_TOOL_NAME = "studio_task_tool";
-export const DEFAULT_STUDIO_TASK_TOOL_AUTHORIZED_AGENT_IDS: readonly string[] = [
-  "agent-lead-orchestrator",
-  "spec-delivery-lead-orchestrator",
-  "agent-delivery-plan-orchestrator",
-  "agent-phase-subphase-architect",
-];
 
 export interface StudioTaskToolAuthorizationOptions {
   /** Explicit allow-list of agent/principal ids permitted to call the tool. */
@@ -108,6 +102,7 @@ export class StudioTaskToolExecutor implements ToolExecutor {
   private authorizeCaller(
     action: StudioTaskToolAction,
     callerId: string,
+    toolId: string,
     authorizedToolIds?: readonly string[],
   ): { code: StudioTaskToolErrorCode; message: string; details?: unknown } | null {
     const enforce = this.authorization.enforceAuthorization === true
@@ -117,9 +112,8 @@ export class StudioTaskToolExecutor implements ToolExecutor {
       return null;
     }
 
-    const allowedAgentIds = this.authorization.allowedAgentIds ?? DEFAULT_STUDIO_TASK_TOOL_AUTHORIZED_AGENT_IDS;
-    const grantedByTools = Array.isArray(authorizedToolIds)
-      && authorizedToolIds.some((id) => id === STUDIO_TASK_TOOL_NAME);
+    const allowedAgentIds = this.authorization.allowedAgentIds ?? [];
+    const grantedByTools = Boolean(callerId && authorizedToolIds?.includes(toolId));
     const grantedByAllowList = Boolean(callerId) && allowedAgentIds.includes(callerId);
 
     if (grantedByTools || grantedByAllowList) {
@@ -174,7 +168,7 @@ export class StudioTaskToolExecutor implements ToolExecutor {
     }
 
     const callerId = (executionInput.agentId ?? executionInput.credentialPrincipal?.principalId ?? "").trim();
-    const authError = this.authorizeCaller(action, callerId, executionInput.authorizedToolIds);
+    const authError = this.authorizeCaller(action, callerId, executionInput.tool.id, executionInput.authorizedToolIds);
     if (authError) {
       return {
         success: false,

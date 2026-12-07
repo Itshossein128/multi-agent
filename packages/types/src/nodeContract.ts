@@ -63,6 +63,75 @@ export const NODE_OUTCOME_STATUSES = [
 
 export type NodeOutcomeStatus = (typeof NODE_OUTCOME_STATUSES)[number];
 
+/**
+ * Structured workflow/node delivery outcome, separate from technical execution
+ * lifecycle status (e.g., a run may technically be `completed` while its
+ * delivery outcome is `needs_review`, `blocked`, or `failed`).
+ */
+export const DELIVERY_OUTCOME_STATUSES = [
+  "delivered",
+  "needs_review",
+  "blocked",
+  "failed",
+] as const;
+
+export type DeliveryOutcomeStatus = (typeof DELIVERY_OUTCOME_STATUSES)[number];
+
+/** Accepted run input formats configurable on an Input workflow node. */
+export const WORKFLOW_INPUT_FORMATS = ["text", "json", "both"] as const;
+export type WorkflowInputFormat = (typeof WORKFLOW_INPUT_FORMATS)[number];
+
+export type WorkflowDefaultInputFormat = "text" | "json";
+
+export interface InputNodeFormatSettings {
+  /** Which input formats this workflow accepts (default: "both"). */
+  acceptedFormats?: WorkflowInputFormat;
+  /** Default format selected in the Run toolbar when `acceptedFormats === "both"`. */
+  defaultFormat?: WorkflowDefaultInputFormat;
+  /** Optional placeholder/hint shown to operators in Text mode. */
+  textPlaceholder?: string;
+  /** Optional valid JSON object sample/template shown in JSON mode. */
+  jsonSample?: string;
+}
+
+export interface DeliveryOutcomeItem {
+  /** Stable identifier for the affected deliverable/artifact (e.g. page slug). */
+  id: string;
+  /** Optional display label. */
+  label?: string;
+  /** Deliverable-level status (e.g. "created", "updated", "skipped_review", "existing_page"). */
+  status: string;
+  /** Optional target path or destination. */
+  path?: string;
+  /** Optional item-specific reason. */
+  reason?: string;
+}
+
+export interface DeliveryOutcomeCounts {
+  delivered?: number;
+  notDelivered?: number;
+  total?: number;
+}
+
+export interface DeliveryOutcome {
+  /** Structured delivery classification independent of execution lifecycle status. */
+  status: DeliveryOutcomeStatus;
+  /** Optional stable machine-readable code (e.g. "DOCS_SKIPPED_REVIEW"). */
+  code?: string;
+  /** Short operator-facing summary headline. */
+  summary: string;
+  /** Primary explanation / reason for the delivery outcome. */
+  reason?: string;
+  /** Bounded list of concrete issues or blockers explaining the outcome. */
+  issues?: string[];
+  /** Suggested next action for the operator. */
+  nextAction?: string;
+  /** Affected deliverables/artifacts (e.g., unpublished pages). */
+  items?: DeliveryOutcomeItem[];
+  /** Optional aggregate counts. */
+  counts?: DeliveryOutcomeCounts;
+}
+
 /** Sanitized, bounded diagnostic. Never carries raw payload values. */
 export interface ContractDiagnostic {
   code: string;
@@ -132,6 +201,8 @@ export interface NodeResultEnvelope {
   branch?: string;
   error?: ContractErrorInfo;
   needsHuman?: NeedsHumanInfo;
+  /** Structured delivery outcome separate from technical execution status. */
+  delivery?: DeliveryOutcome;
   /** Optional bounded evidence/provenance metadata. */
   evidence?: EvidenceInfo;
   /** Structured, bounded diagnostics (schema issues, routing reasons, …). */
@@ -269,6 +340,7 @@ export function parseResultEnvelope(raw: unknown): ResultEnvelopeParse {
     || "branch" in raw
     || "error" in raw
     || "needsHuman" in raw
+    || "delivery" in raw
     || "evidence" in raw
     || "diagnostics" in raw;
   if (status === "success" && !hasEnvelopeMarker) return { kind: "absent" };
@@ -292,6 +364,9 @@ export function parseResultEnvelope(raw: unknown): ResultEnvelopeParse {
       diagnostics.push(...needsHumanDiagnostics);
     }
   }
+  if (raw.delivery !== undefined) {
+    diagnostics.push(...validateDeliveryOutcome(raw.delivery));
+  }
   if (raw.diagnostics !== undefined && !Array.isArray(raw.diagnostics)) {
     diagnostics.push({ code: "ENVELOPE_DIAGNOSTICS_INVALID", message: "diagnostics must be an array.", path: "$.diagnostics" });
   }
@@ -313,6 +388,10 @@ export function parseResultEnvelope(raw: unknown): ResultEnvelopeParse {
   }
   if (isPlainObject(raw.needsHuman) && typeof raw.needsHuman.reason === "string") {
     envelope.needsHuman = normalizeNeedsHuman(raw.needsHuman);
+  }
+  if (raw.delivery !== undefined) {
+    const normalizedDelivery = normalizeDeliveryOutcome(raw.delivery);
+    if (normalizedDelivery) envelope.delivery = normalizedDelivery;
   }
   if (isPlainObject(raw.evidence)) {
     const evidence = raw.evidence as unknown as EvidenceInfo;
@@ -412,6 +491,147 @@ export function normalizeNeedsHuman(raw: Record<string, unknown>): NeedsHumanInf
   return info;
 }
 
+const MAX_DELIVERY_ISSUES = 20;
+const MAX_DELIVERY_ITEMS = 50;
+
+export function validateDeliveryOutcome(raw: unknown, pathPrefix = "$.delivery"): ContractDiagnostic[] {
+  const diagnostics: ContractDiagnostic[] = [];
+  if (!isPlainObject(raw)) {
+    diagnostics.push({ code: "ENVELOPE_DELIVERY_INVALID", message: "delivery must be an object.", path: pathPrefix });
+    return diagnostics;
+  }
+  if (typeof raw.status !== "string" || !(DELIVERY_OUTCOME_STATUSES as readonly string[]).includes(raw.status)) {
+    diagnostics.push({
+      code: "ENVELOPE_DELIVERY_STATUS_INVALID",
+      message: `delivery.status must be one of ${DELIVERY_OUTCOME_STATUSES.join(", ")}.`,
+      path: `${pathPrefix}.status`,
+    });
+  }
+  if (typeof raw.summary !== "string" || !raw.summary.trim()) {
+    diagnostics.push({
+      code: "ENVELOPE_DELIVERY_SUMMARY_INVALID",
+      message: "delivery.summary must be a non-empty string.",
+      path: `${pathPrefix}.summary`,
+    });
+  }
+  if (raw.code !== undefined && typeof raw.code !== "string") {
+    diagnostics.push({ code: "ENVELOPE_DELIVERY_CODE_INVALID", message: "delivery.code must be a string.", path: `${pathPrefix}.code` });
+  }
+  if (raw.reason !== undefined && typeof raw.reason !== "string") {
+    diagnostics.push({ code: "ENVELOPE_DELIVERY_REASON_INVALID", message: "delivery.reason must be a string.", path: `${pathPrefix}.reason` });
+  }
+  if (raw.nextAction !== undefined && typeof raw.nextAction !== "string") {
+    diagnostics.push({ code: "ENVELOPE_DELIVERY_NEXT_ACTION_INVALID", message: "delivery.nextAction must be a string.", path: `${pathPrefix}.nextAction` });
+  }
+  if (raw.issues !== undefined) {
+    if (!Array.isArray(raw.issues) || raw.issues.some((item) => typeof item !== "string")) {
+      diagnostics.push({ code: "ENVELOPE_DELIVERY_ISSUES_INVALID", message: "delivery.issues must be an array of strings.", path: `${pathPrefix}.issues` });
+    }
+  }
+  if (raw.items !== undefined) {
+    if (
+      !Array.isArray(raw.items) ||
+      raw.items.some((item) => !isPlainObject(item) || typeof item.id !== "string" || !item.id.trim() || typeof item.status !== "string" || !item.status.trim())
+    ) {
+      diagnostics.push({
+        code: "ENVELOPE_DELIVERY_ITEMS_INVALID",
+        message: "delivery.items must be an array of objects with non-empty id and status.",
+        path: `${pathPrefix}.items`,
+      });
+    }
+  }
+  if (raw.counts !== undefined && !isPlainObject(raw.counts)) {
+    diagnostics.push({ code: "ENVELOPE_DELIVERY_COUNTS_INVALID", message: "delivery.counts must be an object.", path: `${pathPrefix}.counts` });
+  }
+  return diagnostics;
+}
+
+/** Normalize and bound a structured delivery outcome; returns undefined if invalid. */
+export function normalizeDeliveryOutcome(raw: unknown): DeliveryOutcome | undefined {
+  if (!isPlainObject(raw)) return undefined;
+  const status = raw.status;
+  if (typeof status !== "string" || !(DELIVERY_OUTCOME_STATUSES as readonly string[]).includes(status)) {
+    return undefined;
+  }
+  if (typeof raw.summary !== "string" || !raw.summary.trim()) {
+    return undefined;
+  }
+  const outcome: DeliveryOutcome = {
+    status: status as DeliveryOutcomeStatus,
+    summary: raw.summary.trim().slice(0, 300),
+  };
+  if (typeof raw.code === "string" && raw.code.trim()) {
+    outcome.code = raw.code.trim().slice(0, 64);
+  }
+  if (typeof raw.reason === "string" && raw.reason.trim()) {
+    outcome.reason = raw.reason.trim().slice(0, 1000);
+  }
+  if (Array.isArray(raw.issues)) {
+    const issues = raw.issues
+      .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+      .map((item) => item.trim().slice(0, 500))
+      .slice(0, MAX_DELIVERY_ISSUES);
+    if (issues.length) outcome.issues = issues;
+  }
+  if (typeof raw.nextAction === "string" && raw.nextAction.trim()) {
+    outcome.nextAction = raw.nextAction.trim().slice(0, 500);
+  }
+  if (Array.isArray(raw.items)) {
+    const items: DeliveryOutcomeItem[] = [];
+    for (const candidate of raw.items) {
+      if (items.length >= MAX_DELIVERY_ITEMS) break;
+      if (!isPlainObject(candidate)) continue;
+      if (typeof candidate.id !== "string" || !candidate.id.trim()) continue;
+      if (typeof candidate.status !== "string" || !candidate.status.trim()) continue;
+      const item: DeliveryOutcomeItem = {
+        id: candidate.id.trim().slice(0, 128),
+        status: candidate.status.trim().slice(0, 64),
+      };
+      if (typeof candidate.label === "string" && candidate.label.trim()) {
+        item.label = candidate.label.trim().slice(0, 160);
+      }
+      if (typeof candidate.path === "string" && candidate.path.trim()) {
+        item.path = candidate.path.trim().slice(0, 260);
+      }
+      if (typeof candidate.reason === "string" && candidate.reason.trim()) {
+        item.reason = candidate.reason.trim().slice(0, 300);
+      }
+      items.push(item);
+    }
+    if (items.length) outcome.items = items;
+  }
+  if (isPlainObject(raw.counts)) {
+    const counts: DeliveryOutcomeCounts = {};
+    if (typeof raw.counts.delivered === "number" && Number.isFinite(raw.counts.delivered) && raw.counts.delivered >= 0) {
+      counts.delivered = Math.floor(raw.counts.delivered);
+    }
+    if (typeof raw.counts.notDelivered === "number" && Number.isFinite(raw.counts.notDelivered) && raw.counts.notDelivered >= 0) {
+      counts.notDelivered = Math.floor(raw.counts.notDelivered);
+    }
+    if (typeof raw.counts.total === "number" && Number.isFinite(raw.counts.total) && raw.counts.total >= 0) {
+      counts.total = Math.floor(raw.counts.total);
+    }
+    if (Object.keys(counts).length > 0) outcome.counts = counts;
+  }
+  return outcome;
+}
+
+/**
+ * Extract a structured DeliveryOutcome from a run, result envelope, event
+ * payload, or workflow output carrying the shared `deliveryOutcome` / `delivery`
+ * contract field. Never inspects workflow IDs or searches raw JSON text.
+ */
+export function extractDeliveryOutcome(value: unknown): DeliveryOutcome | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const direct = normalizeDeliveryOutcome(value.deliveryOutcome) ?? normalizeDeliveryOutcome(value.delivery);
+  if (direct) return direct;
+  if (isPlainObject(value.result)) {
+    const fromResult = normalizeDeliveryOutcome(value.result.delivery) ?? normalizeDeliveryOutcome(value.result.deliveryOutcome);
+    if (fromResult) return fromResult;
+  }
+  return undefined;
+}
+
 /** Build a structured result envelope with bounded diagnostics. */
 export function createResultEnvelope(
   status: NodeOutcomeStatus,
@@ -422,6 +642,10 @@ export function createResultEnvelope(
   if (options.branch !== undefined) envelope.branch = options.branch;
   if (options.error) envelope.error = options.error;
   if (options.needsHuman) envelope.needsHuman = options.needsHuman;
+  if (options.delivery) {
+    const normalizedDelivery = normalizeDeliveryOutcome(options.delivery);
+    if (normalizedDelivery) envelope.delivery = normalizedDelivery;
+  }
   if (options.evidence) envelope.evidence = options.evidence;
   if (options.diagnostics?.length) envelope.diagnostics = options.diagnostics.slice(0, MAX_CONTRACT_DIAGNOSTICS);
   return envelope;

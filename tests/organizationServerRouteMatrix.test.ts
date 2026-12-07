@@ -10,6 +10,7 @@ import { seedUs2, jsonRequest } from './organizationUs2Fixtures';
 
 /** Independent policy declaration for all registered Studio routes. No production policy helper is used. */
 const adminMutations = new Set([
+  'POST /mcp/servers/:alias/import',
   'PUT /budgets', 'PUT /organization/agents/:id', 'PATCH /organization/goals/:id',
   'PUT /agents/:id/heartbeat', 'POST /webhooks/triggers/:id/rotate-secret',
   'POST /webhooks/triggers', 'PUT /webhooks/triggers/:id', 'DELETE /webhooks/triggers/:id',

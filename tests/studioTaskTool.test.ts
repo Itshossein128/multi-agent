@@ -684,6 +684,7 @@ describe("StudioTaskToolExecutor Comprehensive Unit & Integration Tests (T015 - 
         undefined,
         {
           credentialPrincipal: principalA,
+          authorizedToolIds: [toolRecord.id],
         },
       );
 

@@ -1,11 +1,6 @@
-import { createEdge, createEmptyDefinition, createNode, type ToolRecord } from "@multi-agent/types";
+import { createAgentRecord, createToolRecord, createEdge, createEmptyDefinition, createNode } from "@multi-agent/types";
 import { compileWorkflow } from "../apps/server/src/compiler/workflowCompiler";
 import { InMemoryStudioStore } from "../src/studio/infrastructure/in-memory-studio-store";
-import {
-  SEED_TENANT_ID,
-  seedSpecialistAgents,
-  studioTaskToolRecord,
-} from "../src/studio/seeds/buildingGapOrgSeed";
 import {
   invokeLeadOrchestratorBoardAction,
 } from "../src/tools/leadOrchestratorBoardBridge";
@@ -13,12 +8,10 @@ import { ToolExecutorFactory } from "../src/tools/toolExecutorFactory";
 import { ToolRuntime } from "../src/tools/toolRuntime";
 
 describe("T051 Lead Orchestrator studio_task_tool callable board path", () => {
-  const tool = {
-    ...studioTaskToolRecord,
-    impact: "read-only",
-  } as ToolRecord;
-  const lead = seedSpecialistAgents.find((agent) => agent.id === "agent-lead-orchestrator")!;
-  const auditor = seedSpecialistAgents.find((agent) => agent.id === "agent-gap-auditor")!;
+  const SEED_TENANT_ID = "test-tenant";
+  const tool = { ...createToolRecord({ name: "studio_task_tool" }), id: "board-tool" };
+  const lead = { ...createAgentRecord(), id: "coordinator", tools: [tool.id] };
+  const auditor = { ...createAgentRecord(), id: "reviewer", tools: [] };
 
   let store: InMemoryStudioStore;
 
@@ -31,8 +24,8 @@ describe("T051 Lead Orchestrator studio_task_tool callable board path", () => {
       priority: "high",
       status: "queued",
       assignedAgent: null,
-      projectId: "project-building-gap",
-      workspaceId: "ws-building-sandbox",
+      projectId: "test-project",
+      workspaceId: "test-workspace",
       dependencies: [],
       retryCount: 0,
       paused: false,

@@ -1,5 +1,5 @@
-import type { AgentNodeConfig, AgentRecord, ConditionNodeConfig, DynamicFanoutNodeConfig, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
-import { agentHasConfiguredModel, validateAgent, validateAgentNodeStepConfig, validateDynamicFanoutNodeConfig, validateTool } from "@multi-agent/types";
+import type { AgentNodeConfig, AgentRecord, ConditionNodeConfig, DynamicFanoutNodeConfig, ToolNodeConfig, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
+import { agentHasConfiguredModel, validateNodeResultSources, validateAgent, validateAgentNodeStepConfig, validateDynamicFanoutNodeConfig, validateTool } from "@multi-agent/types";
 import { isManagedMcpWrite } from "../../../../src/tools/mcpManagedPolicy";
 import type { WorkflowIssue, WorkflowValidationLimits } from "./validation";
 
@@ -15,8 +15,15 @@ export interface ValidationContext {
 
 export type NodeValidator = (node: WorkflowNode, ctx: ValidationContext) => void;
 
+function checkNodeResultSources(node: WorkflowNode, ctx: ValidationContext, sourceIds: unknown) {
+  for (const { code, message } of validateNodeResultSources(ctx.definition, node.id, sourceIds)) {
+    ctx.add("error", code, message, node.id);
+  }
+}
+
 function validateAgentNode(node: WorkflowNode, ctx: ValidationContext) {
   const config = node.config as AgentNodeConfig;
+  checkNodeResultSources(node, ctx, config.nodeResultIds);
   const agentId = config.agentId;
   const agent = ctx.agents.find((candidate) => candidate.id === agentId);
   if (!agent) ctx.add("error", "MISSING_AGENT_CONFIG", "Agent node is not linked to an agent", node.id);
@@ -55,7 +62,8 @@ function validateAgentNode(node: WorkflowNode, ctx: ValidationContext) {
 }
 
 function validateToolNode(node: WorkflowNode, ctx: ValidationContext) {
-  const toolId = (node.config as { toolId?: string | null }).toolId;
+  const { toolId, nodeResultIds } = node.config as ToolNodeConfig;
+  checkNodeResultSources(node, ctx, nodeResultIds);
   const tool = ctx.tools.find(candidate => candidate.id === toolId);
   if (!toolId?.trim()) ctx.add("error", "MISSING_TOOL_CONFIG", "Tool node is not linked to a tool.", node.id);
   else if (!tool) ctx.add("error", "UNKNOWN_TOOL", "Tool node references a missing tool.", node.id);
@@ -143,9 +151,39 @@ function validateConditionNode(node: WorkflowNode, ctx: ValidationContext) {
 }
 
 function validateInputNode(node: WorkflowNode, ctx: ValidationContext) {
-  const config = node.config as { inputKey?: string; description?: string };
+  const config = node.config as {
+    inputKey?: string;
+    description?: string;
+    acceptedFormats?: unknown;
+    defaultFormat?: unknown;
+    textPlaceholder?: unknown;
+    jsonSample?: unknown;
+  };
   if (typeof config.inputKey !== "string" || !config.inputKey.trim() || config.inputKey.length > 200) ctx.add("error", "INVALID_INPUT_KEY", "Input node requires a key of at most 200 characters.", node.id);
   if (typeof config.description !== "string" || config.description.length > 2_000) ctx.add("error", "INVALID_INPUT_DESCRIPTION", "Input description must be at most 2000 characters.", node.id);
+  if (config.acceptedFormats !== undefined && config.acceptedFormats !== "text" && config.acceptedFormats !== "json" && config.acceptedFormats !== "both") {
+    ctx.add("error", "INVALID_INPUT_FORMAT", "Input acceptedFormats must be 'text', 'json', or 'both'.", node.id);
+  }
+  if (config.defaultFormat !== undefined && config.defaultFormat !== "text" && config.defaultFormat !== "json") {
+    ctx.add("error", "INVALID_INPUT_FORMAT", "Input defaultFormat must be 'text' or 'json'.", node.id);
+  }
+  if (config.textPlaceholder !== undefined && (typeof config.textPlaceholder !== "string" || config.textPlaceholder.length > 300)) {
+    ctx.add("error", "INVALID_INPUT_FORMAT", "Input textPlaceholder must be a string of at most 300 characters.", node.id);
+  }
+  if (config.jsonSample !== undefined) {
+    if (typeof config.jsonSample !== "string" || config.jsonSample.length > 10_000) {
+      ctx.add("error", "INVALID_INPUT_FORMAT", "Input jsonSample must be a string of at most 10000 characters.", node.id);
+    } else if (config.jsonSample.trim()) {
+      try {
+        const parsed = JSON.parse(config.jsonSample) as unknown;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          ctx.add("error", "INVALID_INPUT_FORMAT", "Input jsonSample must be a JSON object.", node.id);
+        }
+      } catch {
+        ctx.add("error", "INVALID_INPUT_FORMAT", "Input jsonSample must be valid JSON.", node.id);
+      }
+    }
+  }
 }
 
 function validateOutputNode(node: WorkflowNode, ctx: ValidationContext) {

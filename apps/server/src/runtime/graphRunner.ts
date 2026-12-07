@@ -2,7 +2,7 @@ import type { EpisodeService, EpisodeExtractionInput, EpisodeExtractionResult } 
 import { runEpisodeNamespace } from "../../../../src/memory/application/access";
 import { log } from "../logging";
 import type { AgentRecord, ConditionNodeConfig, WorkflowDefinition } from "@multi-agent/types";
-import { createResultEnvelope, nowIso, uid, type NodeResultEnvelope } from "@multi-agent/types";
+import { createResultEnvelope, extractDeliveryOutcome, nowIso, uid, type NodeResultEnvelope } from "@multi-agent/types";
 import { LangGraphEventAdapter } from "../adapters/langGraphEventAdapter";
 import type { RunStoreContract } from "./store/contracts";
 import type { ApprovalManager, PausedContext } from "./approvalManager";
@@ -129,16 +129,27 @@ export class GraphRunner {
     // fall back to a synthesized success envelope carrying the raw output.
     const outputNodeId = workflow.nodes.find((node) => node.type === "output")?.id;
     const outputOutcome = outputNodeId ? nodeOutcomes?.[outputNodeId] : undefined;
+    const deliveryOutcome = outputOutcome?.delivery ?? extractDeliveryOutcome(output);
     const result = outputOutcome?.status === "success"
-      ? outputOutcome
+      ? (deliveryOutcome && !outputOutcome.delivery ? { ...outputOutcome, delivery: deliveryOutcome } : outputOutcome)
       : createResultEnvelope("success", {
           value: output,
+          ...(deliveryOutcome ? { delivery: deliveryOutcome } : {}),
           ...(outputOutcome?.evidence ? { evidence: outputOutcome.evidence } : {}),
         });
-    this.store.update(runId, { status: "completed", completedAt: nowIso(), output, result });
+    this.store.update(runId, {
+      status: "completed",
+      completedAt: nowIso(),
+      output,
+      result,
+    });
     this.store.append(runId, {
       id: uid("event"), runId, type: "run.completed", timestamp: nowIso(), sequence: 0,
-      payload: { output, resultStatus: result.status },
+      payload: {
+        output,
+        resultStatus: result.status,
+        ...(deliveryOutcome ? { deliveryOutcome } : {}),
+      },
     });
 
     // Episodic memory extraction on successful completion

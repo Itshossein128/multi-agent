@@ -340,6 +340,8 @@ export interface AgentNodeConfig {
   maxToolSteps?: number;
   /** Additive step task guidance; omit/blank ⇒ legacy behavior (no step instruction). */
   taskInstruction?: string;
+  /** Add available results from these upstream nodes to the agent's prompt context. */
+  nodeResultIds?: string[];
   /**
    * Partial model setting overrides. Absent keys inherit from base agent backend.settings.
    * Explicit `0` is a value. Cleared keys must be removed from the stored object (not null).
@@ -375,6 +377,8 @@ export interface AgentNodeConfig {
 export interface ToolNodeConfig {
   /** References a ToolRecord in the tool registry — configuration lives there, shared across nodes. */
   toolId: string | null;
+  /** Send only the available results from these upstream nodes as { nodeResults }. */
+  nodeResultIds?: string[];
 }
 
 /** Legacy inline tool node shape (pre-registry). Detected during migration. */
@@ -926,6 +930,7 @@ export function createNode(
           : {}),
         ...(typeof agentOpts.maxToolSteps === "number" ? { maxToolSteps: agentOpts.maxToolSteps } : {}),
         ...(typeof agentOpts.taskInstruction === "string" ? { taskInstruction: agentOpts.taskInstruction } : {}),
+        ...(agentOpts.nodeResultIds?.length ? { nodeResultIds: [...agentOpts.nodeResultIds] } : {}),
         ...(agentOpts.modelSettingsOverride
           ? { modelSettingsOverride: { ...agentOpts.modelSettingsOverride } }
           : {}),
@@ -954,7 +959,10 @@ export function createNode(
       break;
     }
     case "tool":
-      config = { toolId: options?.toolId ?? null };
+      config = {
+        toolId: options?.toolId ?? null,
+        ...(options?.nodeResultIds?.length ? { nodeResultIds: [...options.nodeResultIds] } : {}),
+      };
       break;
     case "approval": {
       const appOpts = (options ?? {}) as Partial<ApprovalNodeConfig>;
@@ -1240,6 +1248,45 @@ export function nodeConfig<T extends WorkflowNodeConfig>(node: WorkflowNode): T 
 export function removeToolNodes(workflow: WorkflowDefinition, toolId: string): WorkflowDefinition {
   const removed = new Set(workflow.nodes.filter((node) => node.type === "tool" && (node.config as ToolNodeConfig).toolId === toolId).map((node) => node.id));
   return { ...workflow, nodes: workflow.nodes.filter((node) => !removed.has(node.id)), edges: workflow.edges.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)) };
+}
+
+export function getUpstreamNodeIds(definition: WorkflowDefinition, nodeId: string): Set<string> {
+  const sourcesByTarget = new Map<string, string[]>();
+  for (const { source, target } of definition.edges) {
+    const sources = sourcesByTarget.get(target) ?? [];
+    sources.push(source);
+    sourcesByTarget.set(target, sources);
+  }
+
+  const seen = new Set([nodeId]);
+  const pending = [nodeId];
+  for (const target of pending) {
+    for (const source of sourcesByTarget.get(target) ?? []) {
+      if (seen.has(source)) continue;
+      seen.add(source);
+      pending.push(source);
+    }
+  }
+  seen.delete(nodeId);
+  return seen;
+}
+
+export function validateNodeResultSources(
+  definition: WorkflowDefinition,
+  nodeId: string,
+  sourceIds: unknown,
+): { code: string; message: string }[] {
+  if (sourceIds === undefined) return [];
+  if (!Array.isArray(sourceIds) || sourceIds.some((id) => typeof id !== "string" || !id.trim())
+      || new Set(sourceIds).size !== sourceIds.length) {
+    return [{ code: "INVALID_NODE_RESULT_SOURCES", message: "Upstream result sources must be an array of unique node IDs." }];
+  }
+  if (!sourceIds.length) return [];
+  const upstream = getUpstreamNodeIds(definition, nodeId);
+  return sourceIds.filter((id) => !upstream.has(id)).map((id) => ({
+    code: "INVALID_NODE_RESULT_SOURCE",
+    message: 'Result source "' + id + '" must be upstream of this node.',
+  }));
 }
 
 /**

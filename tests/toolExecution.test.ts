@@ -21,25 +21,9 @@ describe("POST /tools/test", () => {
     expect(await json(response)).toEqual({ output: { greeting: "hi", name: "world" } });
   });
 
-  test("normalizes PISA intake and reports missing fields without throwing", async () => {
-    const tool: ToolRecord = { ...createToolRecord({ name: "PISA intake" }), configuration: { kind: "pisa-normalize-intake", contractVersion: "pisa.delivery.v1", requiredInputs: "objective,repository" } };
-    const output = await new FunctionToolExecutor().execute({ tool, input: { objective: "ship" } });
-    expect(output).toMatchObject({ status: "needs_clarification", branch: "implementation", missingFields: ["repository"] });
-  });
-
-  test("packages PISA evidence as blocked unless every independent gate passes", async () => {
-    const tool: ToolRecord = { ...createToolRecord({ name: "PISA evidence" }), configuration: { kind: "pisa-package-evidence", artifactType: "pisa.completion_evidence" } };
-    const output = await new FunctionToolExecutor().execute({ tool, input: { qaPass: true, securityPass: false, traceableEvidence: true } });
-    expect(output).toMatchObject({ status: "blocked", missingRequirements: ["security_pass"] });
-  });
-
-  test("packages JSON emitted by an agent when the runtime wraps it as value", async () => {
-    const tool: ToolRecord = { ...createToolRecord({ name: "PISA evidence" }), configuration: { kind: "pisa-package-evidence" } };
-    const output = await new FunctionToolExecutor().execute({
-      tool,
-      input: { value: JSON.stringify({ qaPass: true, securityPass: true, traceableEvidence: true }) },
-    });
-    expect(output).toMatchObject({ status: "complete", missingRequirements: [] });
+  test("fails explicitly for a function kind with no implementation", async () => {
+    const tool = createToolRecord({ configuration: { kind: "external-operation" } });
+    await expect(new FunctionToolExecutor().execute({ tool, input: {} })).rejects.toThrow("Unknown function tool kind");
   });
 
   test("executes a configured HTTP endpoint without accepting an input-controlled destination", async () => {

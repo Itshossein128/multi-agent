@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -513,7 +513,7 @@ export function AgentDetail({ agentId }: { agentId: string }) {
 
                   <Link
                     href={orgUrl("/org")}
-                    onClick={(event) => {
+                    onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                       if (dirty && !window.confirm("Discard unsaved agent changes?")) {
                         event.preventDefault();
                       }

@@ -26,6 +26,7 @@ import {
   validateAgent,
   validateAgentNodeStepConfig,
   validateDynamicFanoutNodeConfig,
+  validateNodeResultSources,
   type DynamicFanoutNodeConfig,
   type ParallelJoinNodeConfig,
   type SubgraphNodeConfig,
@@ -190,6 +191,12 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
           contractIssue.code,
         )
       );
+    }
+    if (node.type === "agent" || node.type === "tool") {
+      const config = node.config as AgentNodeConfig | ToolNodeConfig;
+      for (const { code, message } of validateNodeResultSources(def, node.id, config.nodeResultIds)) {
+        issues.push(error(message, { nodeId: node.id }, code));
+      }
     }
     switch (node.type) {
       case "agent": {
@@ -725,7 +732,7 @@ function canReachTerminalExit(definition: WorkflowDefinition, nodes: Map<string,
   return walk(startId);
 }
 
-function nodeLabel(node: WorkflowDefinition["nodes"][number], agents: AgentRecord[], tools: ToolRecord[]): string {
+export function nodeLabel(node: WorkflowDefinition["nodes"][number], agents: AgentRecord[], tools: ToolRecord[]): string {
   switch (node.type) {
     case "agent": {
       const config = node.config as AgentNodeConfig;

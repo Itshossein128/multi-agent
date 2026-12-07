@@ -11,8 +11,9 @@ import {
 import type { WorkerSpec } from "../src/agents/runtime/workerRuntime";
 
 describe("T053 OS isolation boundary for 009 CLI processes", () => {
-  const sandboxRoot = path.resolve(process.cwd(), "workspaces/building-management-sandbox");
-  const outsideProbe = path.join(os.tmpdir(), `os-isolation-probe-${process.pid}.txt`);
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "studio-process-isolation-"));
+  const sandboxRoot = path.join(fixtureRoot, "sandbox");
+  const outsideProbe = path.join(fixtureRoot, `os-isolation-probe-${process.pid}.txt`);
 
   beforeAll(() => {
     fs.mkdirSync(sandboxRoot, { recursive: true });
@@ -20,7 +21,7 @@ describe("T053 OS isolation boundary for 009 CLI processes", () => {
   });
 
   afterAll(() => {
-    if (fs.existsSync(outsideProbe)) fs.unlinkSync(outsideProbe);
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
   });
 
   test("applyOsProcessIsolation injects Node permission write jail for node executables", () => {

@@ -8,6 +8,7 @@ import {
   ContractViolationError,
   createResultEnvelope,
   diagnosticsFromValidation,
+  extractDeliveryOutcome,
   migrateNodeContract,
   validateAgainstSchema,
   type AgentRecord,
@@ -40,6 +41,7 @@ import { log } from "../logging";
 import type { RequestPrincipal } from "../auth/principal";
 import { ApprovalManager, type PausedContext } from "./approvalManager";
 import { GraphRunner } from "./graphRunner";
+import { extractStructuredResultEnvelope } from "./execUtils";
 import { cloneCheckpointForRetry } from "./checkpointResume";
 import type { DurableMemoryJob, EnqueueMemoryJob } from "../../../../src/memory/infrastructure";
 import { asyncLocalOrganizationScopeRunner, type OrganizationScopeRunner } from "../../../../src/studio/infrastructure/organizationJobScope";
@@ -321,8 +323,13 @@ export class RunExecutor {
         if (event.type === "agent.failed") throw new Error((event.payload as { error?: string })?.error ?? "Agent failed");
       }
       this.store.signal(runId)?.throwIfAborted();
-      this.store.update(runId, { status: "completed", completedAt: nowIso(), output, result: createResultEnvelope("success", { value: output }) });
-      this.store.append(runId, { id: uid("event"), runId, type: "run.completed", timestamp: nowIso(), sequence: 0, payload: { output } });
+      const deliveryOutcome = extractDeliveryOutcome(extractStructuredResultEnvelope(output.content));
+      const result = createResultEnvelope("success", { value: output, ...(deliveryOutcome ? { delivery: deliveryOutcome } : {}) });
+      this.store.update(runId, { status: "completed", completedAt: nowIso(), output, result });
+      this.store.append(runId, {
+        id: uid("event"), runId, type: "run.completed", timestamp: nowIso(), sequence: 0,
+        payload: { output, resultStatus: result.status, ...(deliveryOutcome ? { deliveryOutcome } : {}) },
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const cancelled = Boolean(this.store.signal(runId)?.aborted);

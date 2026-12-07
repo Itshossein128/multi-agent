@@ -210,7 +210,7 @@ describe("M1 AgentService.diagnostics Provider Readiness", () => {
   function makeFakeBinDir(names: string[]): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "m1-diag-bin-"));
     for (const name of names) {
-      const p = path.join(dir, name);
+      const p = path.join(dir, process.platform === "win32" ? name + ".exe" : name);
       fs.writeFileSync(p, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     }
     return dir;

@@ -1,4 +1,3 @@
-import { executeVeloraDeliveryTask } from "./veloraDeliveryTask";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -13,17 +12,7 @@ import {
 import type { CliRuntimePolicy, CliWorkerMode } from "../agents/runtime/cliAgentExecutor";
 import type { StudioStore } from "../studio/contracts";
 import type { ToolExecutionInput, ToolExecutor } from "./types";
-import {
-  executeBrowserQaProbe,
-  executeDeliveryPlanReader,
-  executeEmployerRequirementsExtractor,
-  executeSpecKitWorkspaceInspector,
-} from "./deliverySystemTools";
 import { executeSubagentDelegation } from "./subagentDelegationTool";
-import { executeVeloraGraphifyToolAsync } from "./veloraGraphifyTool";
-import { executeVeloraKnowledgeToolAsync } from "./veloraKnowledgeTool";
-import { executeVeloraOutputReportTool } from "./veloraOutputReportTool";
-
 /**
  * Function-category executor. The default behavior is a local data-only echo.
  * Process execution is an explicit, server-configured repository capability and
@@ -47,28 +36,6 @@ export class FunctionToolExecutor implements ToolExecutor {
     if (kind === "repo-checks") {
       return runRepoChecks(tool.configuration, signal, this.workerRuntime);
     }
-    if (kind === "velora-delivery-task") return executeVeloraDeliveryTask(tool.configuration, input);
-    if (kind === "delivery-plan-reader" || name === "delivery_plan_reader_tool") {
-      return executeDeliveryPlanReader(tool.configuration, input);
-    }
-    if (kind === "employer-requirements-extractor" || name === "employer_requirements_extractor_tool") {
-      return executeEmployerRequirementsExtractor(tool.configuration, input);
-    }
-    if (kind === "speckit-workspace-inspector" || name === "speckit_workspace_tool") {
-      return executeSpecKitWorkspaceInspector(tool.configuration, input);
-    }
-    if (kind === "browser-qa-probe" || name === "browser_qa_probe_tool") {
-      return executeBrowserQaProbe(tool.configuration, input, signal);
-    }
-    if (kind === "velora-knowledge" || name === "velora_knowledge_tool") {
-      return executeVeloraKnowledgeToolAsync(tool.configuration, input, signal);
-    }
-    if (kind === "velora-graphify" || name === "velora_graphify_tool") {
-      return executeVeloraGraphifyToolAsync(tool.configuration, input, signal);
-    }
-    if (kind === "velora-output-report" || name === "velora_output_report_tool") {
-      return executeVeloraOutputReportTool(tool.configuration, input);
-    }
     if (kind === "delegate-subagents" || name === "delegate_subagents") {
       return executeSubagentDelegation({
         configuration: tool.configuration,
@@ -78,52 +45,11 @@ export class FunctionToolExecutor implements ToolExecutor {
         studioStore: this.studioStore,
       });
     }
-    if (kind === "pisa-normalize-intake") return normalizePisaIntake(tool.configuration, input);
-    if (kind === "pisa-package-evidence") return packagePisaEvidence(tool.configuration, input);
+    if (kind && kind !== "echo") {
+      throw new Error("Unknown function tool kind " + JSON.stringify(kind) + ". Register external operations through MCP.");
+    }
     return { ...tool.configuration, ...input };
   }
-}
-
-function normalizePisaIntake(configuration: Record<string, string | number | boolean>, input: Record<string, unknown>): Record<string, unknown> {
-  const required = String(configuration.requiredInputs ?? "objective,acceptanceCriteria,repository,baseRef").split(",").map(item => item.trim()).filter(Boolean);
-  const missingFields = required.filter(field => {
-    const value = input[field];
-    return value === undefined || value === null || (typeof value === "string" && !value.trim());
-  });
-  const branch = input.branch === "knowledge_only" ? "knowledge_only" : "implementation";
-  return {
-    contractVersion: String(configuration.contractVersion ?? "pisa.delivery.v1"),
-    organization: String(configuration.organization ?? "PISA"),
-    status: missingFields.length ? "needs_clarification" : "ready",
-    branch,
-    missingFields,
-    request: input,
-  };
-}
-
-function packagePisaEvidence(configuration: Record<string, string | number | boolean>, input: Record<string, unknown>): Record<string, unknown> {
-  const source = parseObject(input);
-  const missing: string[] = [];
-  if (source.qaPass !== true) missing.push("qa_pass");
-  if (source.securityPass !== true) missing.push("security_pass");
-  if (source.traceableEvidence !== true) missing.push("traceable_delivery_evidence");
-  return {
-    artifactType: String(configuration.artifactType ?? "pisa.completion_evidence"),
-    completionPolicy: String(configuration.completionPolicy ?? "No delivery is complete without independent verification evidence."),
-    status: missing.length ? "blocked" : "complete",
-    missingRequirements: missing,
-    evidence: source,
-  };
-}
-
-function parseObject(input: Record<string, unknown>): Record<string, unknown> {
-  const raw = typeof input.content === "string"
-    ? input.content
-    : typeof input.value === "string" ? input.value : undefined;
-  if (raw !== undefined) {
-    try { const parsed = JSON.parse(raw); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>; } catch { /* preserve raw input below */ }
-  }
-  return input;
 }
 
 type RepoCheckName = "test" | "typecheck" | "build" | "lint" | "diff";

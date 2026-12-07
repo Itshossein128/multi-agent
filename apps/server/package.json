@@ -5,7 +5,6 @@
   "scripts": {
     "dev": "node --require ./scripts/require-punycode.cjs --import tsx --watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "pga-docs:mcp": "tsx ../../infrastructure/pga-docs-mcp/mcp.ts",
     "start": "node --require ./scripts/require-punycode.cjs dist/apps/server/src/index.js"
   },
   "dependencies": {

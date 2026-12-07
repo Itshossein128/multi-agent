@@ -16,6 +16,10 @@ export interface SandboxExecutionBarrierOptions {
   processTimeoutMs?: number;
 }
 
+export function defaultSandboxRoot(): string {
+  return process.env.SANDBOX_CANONICAL_ROOT?.trim() || path.resolve("workspaces", "sandbox");
+}
+
 const DEFAULT_SANDBOX_ALLOWED_EXECUTABLES: readonly string[] = [
   "git",
   "pnpm",
@@ -41,10 +45,8 @@ const DEFAULT_SANDBOX_ALLOWED_EXECUTABLES: readonly string[] = [
  * Sandboxed Execution Barrier
  *
  * Confines all agent file inspections, test executions, and code modifications
- * strictly to the designated sandbox workspace (e.g. workspaces/building-management-sandbox)
- * or explicitly authorized workspace roots.
- * Blocks write/delete access to host repositories (e.g. /home/hossein/Desktop/projects/building-management)
- * unless explicitly cleared via SANDBOX_FORBIDDEN_HOST_PATHS=none, and rejects path traversal escapes (../../) fail-closed.
+ * Default writes are limited to the designated sandbox workspace. Additional
+ * writable workspace roots and forbidden host paths are configured per deployment.
  */
 export class SandboxExecutionBarrier {
   readonly canonicalSandboxRoot: string;
@@ -75,8 +77,7 @@ export class SandboxExecutionBarrier {
       rawRoot =
         opts.canonicalSandboxRoot ??
         opts.sandboxRoot ??
-        process.env.SANDBOX_CANONICAL_ROOT?.trim() ??
-        path.resolve(process.cwd(), "workspaces/building-management-sandbox");
+        defaultSandboxRoot();
       if (Array.isArray(opts.allowedRoots)) {
         rawAllowedRoots = [...opts.allowedRoots];
       }
@@ -94,9 +95,7 @@ export class SandboxExecutionBarrier {
         timeoutMs = opts.processTimeoutMs;
       }
     } else {
-      rawRoot =
-        process.env.SANDBOX_CANONICAL_ROOT?.trim() ||
-        path.resolve(process.cwd(), "workspaces/building-management-sandbox");
+      rawRoot = defaultSandboxRoot();
     }
 
     if (!rawAllowedRoots.length && process.env.SANDBOX_ALLOWED_ROOTS) {
@@ -118,18 +117,11 @@ export class SandboxExecutionBarrier {
       }
     }
 
-    let explicitlyClearedForbidden = false;
-    if (!explicitForbiddenProvided && process.env.SANDBOX_FORBIDDEN_HOST_PATHS) {
-      const envForbiddenRaw = process.env.SANDBOX_FORBIDDEN_HOST_PATHS.trim();
-      if (envForbiddenRaw.toLowerCase() === "none") {
-        rawForbidden = [];
-        explicitlyClearedForbidden = true;
-      } else {
-        rawForbidden = envForbiddenRaw.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!explicitForbiddenProvided) {
+      const configured = process.env.SANDBOX_FORBIDDEN_HOST_PATHS?.trim() ?? "";
+      if (configured.toLowerCase() !== "none") {
+        rawForbidden = configured.split(",").map((item) => item.trim()).filter(Boolean);
       }
-    }
-    if (!explicitForbiddenProvided && !explicitlyClearedForbidden && !rawForbidden.length) {
-      rawForbidden = ["/home/hossein/Desktop/projects/building-management"];
     }
 
     this.canonicalSandboxRoot = SandboxExecutionBarrier.canonicalizePath(rawRoot);

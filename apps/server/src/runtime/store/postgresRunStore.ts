@@ -828,7 +828,7 @@ export class PostgresRunStore implements RunStoreContract {
              ORDER BY started_at ASC
              FOR UPDATE SKIP LOCKED
           )
-          RETURNING id, status, server_initiated, initiator_kind, workflow_id, task_id, workflow_snapshot, agents_snapshot, tools_snapshot, input, output, metadata, paused_context, memory_access, owner_id, tenant_id, started_at, completed_at`,
+          RETURNING id, status, server_initiated, initiator_kind, workflow_id, task_id, workflow_snapshot, agents_snapshot, tools_snapshot, input, output, result, metadata, paused_context, memory_access, owner_id, tenant_id, started_at, completed_at`,
         [ownerId, leaseDurationMs, statuses]
       );
       await client.query("COMMIT");
@@ -858,6 +858,7 @@ export class PostgresRunStore implements RunStoreContract {
             completedAt: row.completed_at ? asIso(row.completed_at) : undefined,
             input: row.input ?? undefined,
             output: row.output ?? undefined,
+            result: (row.result as import("@multi-agent/types").NodeResultEnvelope | null) ?? undefined,
             metadata: (row.metadata ?? {}) as Record<string, unknown>,
             ownerId: row.owner_id ? String(row.owner_id) : undefined,
             tenantId: row.tenant_id ? String(row.tenant_id) : undefined,

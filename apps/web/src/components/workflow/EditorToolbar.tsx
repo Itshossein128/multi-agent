@@ -4,14 +4,20 @@ import type { LiveCanvasController } from "./live/liveCanvas.types";
 
 import React from "react";
 import {
+  Braces,
+  Check,
   CircleCheck,
+  FileText,
   LayoutGrid,
   Maximize,
+  Maximize2,
   Play,
   Redo2,
   Save,
+  Sparkles,
   Trash2,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -21,7 +27,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { runService } from "@/services/runService";
-import { parseWorkflowRunInput, type WorkflowRunInputMode } from "@/lib/workflowRunInput";
+import {
+  parseWorkflowRunInput,
+  resolveInputNodeFormatConfig,
+  validateJsonObjectSample,
+  type WorkflowRunInputMode,
+} from "@/lib/workflowRunInput";
 import { useToastStore } from "@/store/useToastStore";
 
 function ToolButton({
@@ -59,8 +70,10 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
   const [runInput, setRunInput] = React.useState("");
   const [inputMode, setInputMode] = React.useState<WorkflowRunInputMode>("text");
   const [inputError, setInputError] = React.useState<string | null>(null);
+  const [expandedEditor, setExpandedEditor] = React.useState(false);
   const [isStarting, setIsStarting] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const popoverRef = React.useRef<HTMLDivElement>(null);
   const inputErrorId = React.useId();
   const loadState = useWorkflowStore(s => s.loadState);
   const definition = useWorkflowStore((s) => s.definition);
@@ -81,6 +94,52 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
   const removeSelection = useWorkflowStore((s) => s.removeSelection);
   const autoArrangeNodes = useWorkflowStore((s) => s.autoArrangeNodes);
   const nodeCount = useWorkflowStore((s) => s.definition.nodes.length);
+
+  const inputFormatConfig = React.useMemo(
+    () => resolveInputNodeFormatConfig(definition),
+    [definition],
+  );
+  const effectiveInputMode: WorkflowRunInputMode =
+    inputFormatConfig.acceptedFormats === "text"
+      ? "text"
+      : inputFormatConfig.acceptedFormats === "json"
+        ? "json"
+        : inputMode;
+
+  React.useEffect(() => {
+    setInputMode(inputFormatConfig.defaultFormat);
+    setInputError(null);
+  }, [definition.id, inputFormatConfig.acceptedFormats, inputFormatConfig.defaultFormat]);
+
+  React.useEffect(() => {
+    if (!expandedEditor) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpandedEditor(false);
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
+        setExpandedEditor(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [expandedEditor]);
+
+  const jsonValidationError =
+    effectiveInputMode === "json" && runInput.trim()
+      ? validateJsonObjectSample(runInput)
+      : null;
+
+  const inputPlaceholder =
+    effectiveInputMode === "json"
+      ? inputFormatConfig.jsonSample
+        ? inputFormatConfig.jsonSample.replace(/\s+/g, " ").slice(0, 48)
+        : '{"key": "value"}'
+      : inputFormatConfig.textPlaceholder || "Run input";
 
   const { zoomIn, zoomOut, fitView } = useReactFlow();
 
@@ -174,35 +233,251 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
           <CircleCheck className="h-3.5 w-3.5" aria-hidden="true" />
           Validate
         </Button>
-        <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
-          <select
-            aria-label="Run input format"
-            value={inputMode}
-            onChange={(event) => { setInputMode(event.target.value as WorkflowRunInputMode); setInputError(null); }}
-            className="h-8 shrink-0 cursor-pointer rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs text-zinc-100 transition-colors hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <option value="text">Text</option>
-            <option value="json">JSON object</option>
-          </select>
-          <div className="relative min-w-0 flex-1 sm:flex-initial">
+        <div ref={popoverRef} className="relative flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
+          {inputFormatConfig.acceptedFormats === "both" ? (
+            <div
+              role="radiogroup"
+              aria-label="Run input format"
+              className="inline-flex h-8 shrink-0 items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectiveInputMode === "text"}
+                onClick={() => {
+                  setInputMode("text");
+                  setInputError(null);
+                }}
+                className={cn(
+                  "inline-flex h-full items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500",
+                  effectiveInputMode === "text"
+                    ? "bg-emerald-600/25 text-emerald-200 ring-1 ring-inset ring-emerald-500/40"
+                    : "text-zinc-400 hover:text-zinc-200",
+                )}
+              >
+                <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                Text
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectiveInputMode === "json"}
+                onClick={() => {
+                  setInputMode("json");
+                  setInputError(null);
+                }}
+                className={cn(
+                  "inline-flex h-full items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500",
+                  effectiveInputMode === "json"
+                    ? "bg-indigo-600/25 text-indigo-200 ring-1 ring-inset ring-indigo-500/40"
+                    : "text-zinc-400 hover:text-zinc-200",
+                )}
+              >
+                <Braces className="h-3 w-3 shrink-0" aria-hidden="true" />
+                JSON
+              </button>
+            </div>
+          ) : (
+            <span
+              title={
+                effectiveInputMode === "json"
+                  ? "This workflow accepts JSON object input"
+                  : "This workflow accepts plain text input"
+              }
+              className={cn(
+                "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium",
+                effectiveInputMode === "json"
+                  ? "border-indigo-500/35 bg-indigo-950/40 text-indigo-200"
+                  : "border-emerald-500/35 bg-emerald-950/40 text-emerald-200",
+              )}
+            >
+              {effectiveInputMode === "json" ? (
+                <Braces className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              {effectiveInputMode === "json" ? "JSON" : "Text"}
+            </span>
+          )}
+
+          <div className="relative flex min-w-0 flex-1 items-center sm:flex-initial">
             <input
               ref={inputRef}
+              dir={effectiveInputMode === "json" ? "ltr" : "auto"}
               aria-label="Run input"
               aria-invalid={Boolean(inputError)}
               aria-describedby={inputError ? inputErrorId : undefined}
               type="text"
               value={runInput}
-              onChange={(event) => { setRunInput(event.target.value); setInputError(null); }}
-              onBlur={() => {
-                if (inputMode !== "json") return;
-                try { parseWorkflowRunInput(runInput, inputMode); setInputError(null); }
-                catch (error) { setInputError((error as Error).message); }
+              onChange={(event) => {
+                setRunInput(event.target.value);
+                setInputError(null);
               }}
-              placeholder={inputMode === "json" ? '{"delivery_request": "..."}' : "Run input"}
-              className="h-8 w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs text-zinc-100 placeholder-zinc-500 transition-colors hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:w-40"
+              onBlur={() => {
+                if (effectiveInputMode !== "json" || !runInput.trim()) return;
+                try {
+                  parseWorkflowRunInput(runInput, effectiveInputMode, {
+                    inputKey: inputFormatConfig.inputKey,
+                  });
+                  setInputError(null);
+                } catch (error) {
+                  setInputError((error as Error).message);
+                }
+              }}
+              placeholder={inputPlaceholder}
+              className={cn(
+                "h-8 w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 pl-2.5 pr-8 text-xs text-zinc-100 placeholder-zinc-500 transition-colors hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:w-48",
+                effectiveInputMode === "json" && "font-mono text-[11px]",
+                inputError && "border-red-500/70 focus-visible:ring-red-500",
+              )}
             />
-            {inputError && <p id={inputErrorId} role="alert" className="absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-red-800 bg-zinc-950 p-2 text-xs text-red-300 shadow-lg">{inputError}</p>}
+            <button
+              type="button"
+              aria-label={expandedEditor ? "Collapse run input editor" : "Expand run input editor"}
+              aria-expanded={expandedEditor}
+              title={expandedEditor ? "Collapse input editor" : "Expand multi-line / JSON input editor"}
+              onClick={() => setExpandedEditor((prev) => !prev)}
+              className={cn(
+                "absolute right-1 flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                expandedEditor && "bg-zinc-800 text-indigo-300",
+              )}
+            >
+              <Maximize2 className="h-3 w-3" aria-hidden="true" />
+            </button>
+            {inputError && !expandedEditor && (
+              <p
+                id={inputErrorId}
+                role="alert"
+                className="absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-red-800 bg-zinc-950 p-2 text-xs text-red-300 shadow-lg"
+              >
+                {inputError}
+              </p>
+            )}
           </div>
+
+          {expandedEditor && (
+            <div
+              role="dialog"
+              aria-label="Run input editor"
+              className="absolute right-0 top-full z-50 mt-2 w-80 sm:w-96 space-y-2.5 rounded-xl border border-zinc-700/90 bg-zinc-950 p-3 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-zinc-100">
+                    {effectiveInputMode === "json" ? "JSON Run Input" : "Text Run Input"}
+                  </span>
+                  {effectiveInputMode === "json" && runInput.trim() && (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                        jsonValidationError
+                          ? "bg-red-950/70 text-red-300 border border-red-500/30"
+                          : "bg-emerald-950/70 text-emerald-300 border border-emerald-500/30",
+                      )}
+                    >
+                      {jsonValidationError ? "Invalid JSON" : (
+                        <>
+                          <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                          Valid JSON
+                        </>
+                      )}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close run input editor"
+                  onClick={() => setExpandedEditor(false)}
+                  className="flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {inputFormatConfig.description && (
+                <p dir="auto" className="text-[11px] leading-snug text-zinc-400">
+                  {inputFormatConfig.description}
+                </p>
+              )}
+
+              <textarea
+                aria-label="Expanded run input"
+                dir={effectiveInputMode === "json" ? "ltr" : "auto"}
+                rows={6}
+                value={runInput}
+                onChange={(event) => {
+                  setRunInput(event.target.value);
+                  setInputError(null);
+                }}
+                placeholder={
+                  effectiveInputMode === "json"
+                    ? inputFormatConfig.jsonSample || '{\n  "topic": "scenario-geofences"\n}'
+                    : inputFormatConfig.textPlaceholder || "Enter your prompt or request…"
+                }
+                className={cn(
+                  "w-full rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                  effectiveInputMode === "json" && "font-mono text-[11px]",
+                  (inputError || jsonValidationError) && "border-red-500/70 focus-visible:ring-red-500",
+                )}
+              />
+
+              {(inputError || jsonValidationError) && (
+                <p id={inputErrorId} role="alert" className="text-[11px] text-red-400">
+                  {inputError ?? jsonValidationError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="flex items-center gap-1.5">
+                  {effectiveInputMode === "json" && inputFormatConfig.jsonSample && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRunInput(inputFormatConfig.jsonSample);
+                        setInputError(null);
+                      }}
+                      className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      Use sample
+                    </button>
+                  )}
+                  {effectiveInputMode === "json" && (
+                    <button
+                      type="button"
+                      disabled={!runInput.trim() || Boolean(jsonValidationError)}
+                      onClick={() => {
+                        try {
+                          setRunInput(JSON.stringify(JSON.parse(runInput), null, 2));
+                          setInputError(null);
+                        } catch {
+                          // Handled by inline validation error
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-indigo-500/30 bg-indigo-950/40 px-2 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-900/50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      Format JSON
+                    </button>
+                  )}
+                  {effectiveInputMode === "text" && (
+                    <span className="text-[11px] text-zinc-500">
+                      Sent as{" "}
+                      <code className="font-mono text-zinc-300">
+                        {`{"${inputFormatConfig.inputKey}": "…"}`}
+                      </code>
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExpandedEditor(false)}
+                  className="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         <Button
           size="sm"
@@ -216,8 +491,17 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
               if (!confirmed) return;
             }
             let input: Record<string, unknown>;
-            try { input = parseWorkflowRunInput(runInput, inputMode); setInputError(null); }
-            catch (error) { setInputError((error as Error).message); inputRef.current?.focus(); return; }
+            try {
+              input = parseWorkflowRunInput(runInput, effectiveInputMode, {
+                inputKey: inputFormatConfig.inputKey,
+              });
+              setInputError(null);
+            } catch (error) {
+              setInputError((error as Error).message);
+              inputRef.current?.focus();
+              return;
+            }
+            setExpandedEditor(false);
             setIsStarting(true);
             try {
               const { runId } = await runService.startRun(definition, agents, input, undefined, tools);

@@ -36,7 +36,9 @@ import { ExecutionTimeline } from "@/components/runs/ExecutionTimeline";
 import { RunThinkingSection } from "@/components/runs/RunThinkingSection";
 import { LiveApprovalBanner } from "@/components/workflow/live/LiveApprovalBanner";
 import { ReadableContent } from "@/components/runs/ReadableContent";
+import { RunDeliveryBadge, RunDeliveryOutcomeBanner } from "@/components/runs/RunDeliveryOutcomeBanner";
 import { formatDateTime } from "@/lib/formatDateTime";
+import { getRunDeliveryOutcome, isAttentionDeliveryOutcome } from "@/lib/runDeliveryOutcome";
 import {
   buildNodeOutcomeLookup,
   explainRunError,
@@ -413,6 +415,8 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
   const runActive = !!run && ACTIVE_RUN_STATUSES.includes(run.status);
   const currentStatus = run?.status ?? status;
   const runInputSummary = useMemo(() => extractRunInputSummary(run?.input), [run?.input]);
+  const deliveryOutcome = useMemo(() => getRunDeliveryOutcome(run), [run]);
+  const hasAttentionDelivery = isAttentionDeliveryOutcome(deliveryOutcome);
 
   const copyText = (value: string, field: "id" | "error") => {
     void navigator.clipboard?.writeText(value);
@@ -455,18 +459,24 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
             <h1 className="truncate text-base font-semibold text-zinc-100">
               {definition?.name ?? `Run ${runId}`}
             </h1>
+            {deliveryOutcome && hasAttentionDelivery && (
+              <RunDeliveryBadge outcome={deliveryOutcome} />
+            )}
             <p
               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest ${
-                currentStatus === "completed"
-                  ? "border-emerald-500/30 bg-emerald-950/30 text-emerald-400"
-                  : currentStatus === "failed"
-                    ? "border-red-500/30 bg-red-950/30 text-red-400"
-                    : currentStatus === "running"
-                      ? "border-blue-500/30 bg-blue-950/30 text-blue-400"
-                      : currentStatus === "waiting_for_human"
-                        ? "border-amber-500/30 bg-amber-950/30 text-amber-400"
-                        : "border-zinc-700 bg-zinc-900 text-zinc-400"
+                hasAttentionDelivery && currentStatus === "completed"
+                  ? "border-zinc-700 bg-zinc-900 text-zinc-400"
+                  : currentStatus === "completed"
+                    ? "border-emerald-500/30 bg-emerald-950/30 text-emerald-400"
+                    : currentStatus === "failed"
+                      ? "border-red-500/30 bg-red-950/30 text-red-400"
+                      : currentStatus === "running"
+                        ? "border-blue-500/30 bg-blue-950/30 text-blue-400"
+                        : currentStatus === "waiting_for_human"
+                          ? "border-amber-500/30 bg-amber-950/30 text-amber-400"
+                          : "border-zinc-700 bg-zinc-900 text-zinc-400"
               }`}
+              title={hasAttentionDelivery ? `Technical execution status: ${currentStatus}` : undefined}
             >
               {currentStatus}
             </p>
@@ -763,6 +773,10 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
         );
       })()}
 
+      {deliveryOutcome && hasAttentionDelivery && (
+        <RunDeliveryOutcomeBanner outcome={deliveryOutcome} executionStatus={run?.status} />
+      )}
+
       {approvals.some((approval) => approval.status === "requested") && (
         <LiveApprovalBanner
           runId={runId}
@@ -772,8 +786,19 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
       )}
 
       {formattedRunOutput !== null && (
-        <section className="rounded-xl border border-emerald-800/60 bg-emerald-950/20 p-4" aria-label="Final run output">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+        <section
+          className={`rounded-xl border p-4 ${
+            hasAttentionDelivery
+              ? "border-amber-800/50 bg-zinc-900/50"
+              : "border-emerald-800/60 bg-emerald-950/20"
+          }`}
+          aria-label="Final run output"
+        >
+          <h2
+            className={`mb-2 text-xs font-semibold uppercase tracking-wider ${
+              hasAttentionDelivery ? "text-amber-300" : "text-emerald-300"
+            }`}
+          >
             Final Run Result / Agent Output
           </h2>
           <ReadableContent text={formattedRunOutput} />

@@ -5,7 +5,7 @@ import {
   extractGateAuthorization,
   mapOrganizationRoleToApprovalRoles,
 } from "../apps/server/src/api/runs/approvalAuthorization";
-import { SEED_TENANT_ID } from "../src/studio/seeds/buildingGapOrgSeed";
+const SEED_TENANT_ID = "test-tenant";
 
 describe("T052 Human Approval Gate role and decision authorization", () => {
   test("maps trusted organization roles onto approval roles", () => {

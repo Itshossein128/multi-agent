@@ -92,7 +92,13 @@ async function main() {
 
   const connectionString = process.env.MEMORY_DATABASE_URL ?? process.env.STUDIO_DATABASE_URL;
   const instanceId = process.env.RUN_EXECUTOR_INSTANCE_ID ?? randomUUID();
-  const recoveryPool = studio.pool && connectionString ? createPostgresPool(connectionString, {isWorker:true}) : undefined;
+  const workerStatementTimeout = Number(process.env.RUN_WORKER_DB_STATEMENT_TIMEOUT_MS);
+  const statementTimeoutMs = Number.isInteger(workerStatementTimeout) && workerStatementTimeout > 0 && workerStatementTimeout <= 2_147_483_647
+    ? workerStatementTimeout
+    : undefined;
+  const recoveryPool = studio.pool && connectionString
+    ? createPostgresPool(connectionString, { isWorker: true, statementTimeoutMs })
+    : undefined;
   const runStore = studio.mode === "postgres" && studio.pool
     // Request authorization can occupy every application connection while awaiting
     // durable admission. Keep independent run writes on the worker pool.

@@ -19,6 +19,8 @@ import { runService } from "@/services/runService";
 import { buildLiveRunTrayModel } from "@/lib/liveRunTray";
 import { explainRunError, extractLatestAgentBlockerContext, formatAnyValueForReading, summarizeEventPreview } from "@/lib/readableAgentText";
 import { ReadableContent } from "@/components/runs/ReadableContent";
+import { RunDeliveryBadge, RunDeliveryOutcomeBanner } from "@/components/runs/RunDeliveryOutcomeBanner";
+import { getRunDeliveryOutcome, isAttentionDeliveryOutcome } from "@/lib/runDeliveryOutcome";
 import { cn } from "@/lib/utils";
 import type { LiveTrayEventFilter } from "./liveCanvas.types";
 
@@ -145,6 +147,8 @@ function RunTray({ runId, definition, onRetarget, onInspectNode }: LiveRunTrayPr
     return () => clearInterval(timer);
   }, [active]);
   const model = useMemo(() => buildLiveRunTrayModel({ runId, run, events, definition, streamStatus, now, collapsed, eventFilter }), [runId, run, events, definition, streamStatus, now, collapsed, eventFilter]);
+  const deliveryOutcome = useMemo(() => getRunDeliveryOutcome(run), [run]);
+  const hasAttentionDelivery = isAttentionDeliveryOutcome(deliveryOutcome);
   async function control(action: "cancel" | "retry" | "restart") {
     const currentRun = useRunStore.getState().run;
     if (actionPending.current || currentRun?.id !== runId) return;
@@ -179,6 +183,7 @@ function RunTray({ runId, definition, onRetarget, onInspectNode }: LiveRunTrayPr
       </button>
       <span className="max-w-48 truncate text-xs text-zinc-400" title={runId}>Run {runId}</span>
       <span role="status" className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs font-semibold">{run ? model.status : "Loading run…"}</span>
+      {deliveryOutcome && hasAttentionDelivery && <RunDeliveryBadge outcome={deliveryOutcome} />}
       {typeof run?.metadata?.resumedFromCheckpointId === "string" && (
         <span
           className="rounded border border-emerald-700/60 bg-emerald-950/40 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
@@ -248,6 +253,11 @@ function RunTray({ runId, definition, onRetarget, onInspectNode }: LiveRunTrayPr
           </div>
         );
       })()}
+      {deliveryOutcome && hasAttentionDelivery && (
+        <div className="mb-2">
+          <RunDeliveryOutcomeBanner outcome={deliveryOutcome} executionStatus={run?.status} compact />
+        </div>
+      )}
       {run?.output !== undefined && run.output !== null && (
         <div className="mb-2 rounded-lg border border-emerald-800/60 bg-emerald-950/20 p-2.5">
           <div className="mb-1 flex items-center justify-between">

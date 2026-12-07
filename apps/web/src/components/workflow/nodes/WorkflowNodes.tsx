@@ -633,17 +633,22 @@ function ConditionNodeComponent(props: NodeProps) {
 }
 
 function InputNodeComponent(props: NodeProps) {
-  const { node, issueCount, issueTitle } = useNodeData(props);
+  const data = useNodeData(props);
+  const config = data.node.config as { inputKey?: string; acceptedFormats?: "text" | "json" | "both" };
+  const formatLabel =
+    config.acceptedFormats === "text"
+      ? "Text"
+      : config.acceptedFormats === "json"
+        ? "JSON"
+        : "Text & JSON";
+  const keyLabel = config.inputKey?.trim() || "input";
   return (
     <NodeShell
-      {...useNodeData(props)}
+      {...data}
       selected={Boolean(props.selected)}
-      node={node}
-      issueCount={issueCount}
-      issueTitle={issueTitle}
       icon={<LogIn className="h-4 w-4" />}
       title="Input"
-      subtitle="Workflow entry point"
+      subtitle={`${keyLabel} · ${formatLabel}`}
       showTarget={false}
     />
   );

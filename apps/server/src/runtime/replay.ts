@@ -1,8 +1,9 @@
-import type { RunEvent, RunStatus } from "@multi-agent/types";
+import { extractDeliveryOutcome, type DeliveryOutcome, type RunEvent, type RunStatus } from "@multi-agent/types";
 
 export interface ReplaySnapshot {
   runId: string;
   status: RunStatus | "unknown";
+  deliveryOutcome?: DeliveryOutcome;
   eventCount: number;
   currentNodeId?: string;
   branches: string[];
@@ -20,6 +21,7 @@ export function replayRunEvents(runId: string, events: readonly RunEvent[]): Rep
   const failed = new Set<string>();
   const approvals = new Map<string, { id: string; nodeId?: string; status: string }>();
   let status: ReplaySnapshot["status"] = "unknown";
+  let deliveryOutcome: DeliveryOutcome | undefined;
   let currentNodeId: string | undefined;
   for (const event of events) {
     currentNodeId = event.nodeId ?? currentNodeId;
@@ -30,7 +32,10 @@ export function replayRunEvents(runId: string, events: readonly RunEvent[]): Rep
     if (event.type === "run.started") status = "running";
     if (event.type === "run.paused") status = "waiting_for_human";
     if (event.type === "run.resumed") status = "running";
-    if (event.type === "run.completed") status = "completed";
+    if (event.type === "run.completed") {
+      status = "completed";
+      deliveryOutcome = extractDeliveryOutcome(event.payload) ?? deliveryOutcome;
+    }
     if (event.type === "run.failed") status = "failed";
     if (event.type === "run.cancelled") status = "cancelled";
     const approvalId = typeof event.payload.approvalId === "string" ? event.payload.approvalId : undefined;
@@ -43,7 +48,7 @@ export function replayRunEvents(runId: string, events: readonly RunEvent[]): Rep
     }
   }
   return {
-    runId, status, eventCount: events.length, currentNodeId,
+    runId, status, ...(deliveryOutcome ? { deliveryOutcome } : {}), eventCount: events.length, currentNodeId,
     branches: [...branches].slice(0, 100), completedNodes: [...completed].slice(0, 100), failedNodes: [...failed].slice(0, 100),
     approvals: [...approvals.values()].slice(0, 100),
     firstEventAt: events[0]?.timestamp, lastEventAt: events.at(-1)?.timestamp,

@@ -4,7 +4,12 @@
  * useRunStore so the state machine is independently testable.
  */
 
-import type { Run, RunEvent } from "@multi-agent/types";
+import {
+  extractDeliveryOutcome,
+  NODE_CONTRACT_VERSION,
+  type Run,
+  type RunEvent,
+} from "@multi-agent/types";
 
 export const RUN_TIMELINE_EVENT_LIMIT = 5_000;
 
@@ -37,7 +42,24 @@ export function applyRunEvent(run: Run, event: RunEvent): Run {
 /** Derive final run state from a terminal timeline event. */
 export function applyTerminalEvent(run: Run, event: RunEvent): Run {
   if (event.type === "run.completed") {
-    return { ...run, status: "completed", completedAt: event.timestamp, output: event.payload.output as Record<string, unknown> | undefined };
+    const deliveryOutcome =
+      extractDeliveryOutcome(event.payload) ?? run.result?.delivery;
+    const nextResult = deliveryOutcome
+      ? {
+          ...(run.result ?? {
+            contractVersion: NODE_CONTRACT_VERSION,
+            status: "success" as const,
+          }),
+          delivery: deliveryOutcome,
+        }
+      : run.result;
+    return {
+      ...run,
+      status: "completed",
+      completedAt: event.timestamp,
+      output: (event.payload.output as Record<string, unknown> | undefined) ?? run.output,
+      ...(nextResult ? { result: nextResult } : {}),
+    };
   }
   if (event.type === "run.cancelled" || (event.type === "run.failed" && event.payload.cancelled === true)) {
     return { ...run, status: "cancelled", completedAt: event.timestamp };

@@ -1,12 +1,14 @@
 import {
   canTransitionStatus,
   createSingleAgentWorkflow,
+  extractDeliveryOutcome,
   isCompletedStatus,
   isStatusDependencyGated,
   nowIso,
   toCanonicalStatus,
   uid,
   type AgentRecord,
+  type DeliveryOutcome,
   type Run,
   type TaskStatus,
   type WorkflowDefinition,
@@ -51,15 +53,26 @@ const TASK_STATUSES = new Set([
   "todo", "planning", "in_progress", "waiting_tool", "review", "done",
 ]);
 
-const LEGACY_BLOCKED_OUTPUT = /(?:clarification\s+required|intake\s+remains\s+in\s+clarification|not[\s_-]*ready|needs[\s_-]*verification|no\s+implementation\s+task(?:\s+has\s+been)?\s+dispatched|\bblocked\b)/i;
+const LEGACY_BLOCKED_OUTPUT = /(?:clarification\s+required|intake\s+remains\s+in\s+clarification|\bblocked\b)/i;
 
-function taskStatusForCompletedRun(run: Pick<Run, "result" | "output">): TaskStatus {
+function taskStatusForCompletedRun(run: Pick<Run, "result" | "output">, delivery: DeliveryOutcome | undefined): TaskStatus {
   const resultStatus = run.result?.status;
   if (resultStatus === "needs_human") return "waiting_for_human";
   if (resultStatus === "blocked" || resultStatus === "policy_rejected" || resultStatus === "validation_failed" || resultStatus === "unknown") {
     return "blocked";
   }
   if (resultStatus === "failed") return "failed";
+
+  const deliveryStatus = delivery?.status;
+  if (deliveryStatus === "needs_review" || deliveryStatus === "blocked") {
+    return "blocked";
+  }
+  if (deliveryStatus === "failed") {
+    return "failed";
+  }
+  if (deliveryStatus === "delivered") {
+    return "completed";
+  }
 
   const serializedOutput = typeof run.output === "string" ? run.output : JSON.stringify(run.output ?? "");
   return serializedOutput && LEGACY_BLOCKED_OUTPUT.test(serializedOutput) ? "blocked" : "completed";
@@ -1273,18 +1286,24 @@ export class TaskService {
     let changed = false;
 
     if (run.status === "completed") {
-      const syncedStatus = taskStatusForCompletedRun(run);
+      const delivery = run.result?.delivery ?? extractDeliveryOutcome(run.output);
+      const syncedStatus = taskStatusForCompletedRun(run, delivery);
       if (syncedStatus === "blocked" || syncedStatus === "waiting_for_human") {
+        const deliveryDetail = delivery?.reason ?? delivery?.summary;
         if (task.status !== syncedStatus || task.completedAt !== null) {
           task.status = syncedStatus;
           task.completedAt = null;
+          changed = true;
+        }
+        if (syncedStatus === "blocked" && deliveryDetail && !run.error && task.lastError !== truncate(deliveryDetail, ERROR_MAX)) {
+          task.lastError = truncate(deliveryDetail, ERROR_MAX);
           changed = true;
         }
       } else if (syncedStatus === "failed") {
         if (task.status !== "failed") {
           task.status = "failed";
           task.completedAt = run.completedAt ?? nowIso();
-          task.lastError = run.error ?? "Run reported failure";
+          task.lastError = run.error ?? delivery?.reason ?? delivery?.summary ?? "Run reported failure";
           changed = true;
         }
       } else if (task.status !== "completed" && task.status !== "done") {

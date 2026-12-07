@@ -2,7 +2,7 @@ import path from "node:path";
 import type { WorkerHandle, WorkerRuntime, WorkerSpec } from "../agents/runtime/workerRuntime";
 import type { WorkerLaunchSecrets } from "../agents/runtime/workerCredentials";
 import { SandboxExecutionBarrier } from "./sandboxExecutionBarrier";
-import { SandboxBoundaryViolationError, SandboxHostProtectionViolationError } from "./types";
+import { SandboxHostProtectionViolationError } from "./types";
 
 export interface OsProcessIsolationOptions {
   /** When true (default), Node CLI processes receive --permission FS write jail. */
@@ -23,19 +23,16 @@ export function applySandboxWorkerBarrier(
   // 1. Assert cwd is allowed and within sandbox root
   barrier.assertExecutionAllowed(cwd, spec.executable);
 
-  // 2. Scan arguments for forbidden host paths or unsafe path traversal targeting forbidden locations
-  if (Array.isArray(spec.args)) {
-    for (const arg of spec.args) {
-      if (typeof arg === "string" && (path.isAbsolute(arg) || arg.includes("..") || arg.includes("building-management"))) {
-        // If argument looks like a path, assert it is allowed
-        const candidatePath = path.isAbsolute(arg) ? arg : path.resolve(cwd, arg);
-        // Only check forbidden host paths (read/write forbidden)
-        for (const forbidden of barrier.forbiddenPaths) {
-          const canonicalCandidate = SandboxExecutionBarrier.canonicalizePath(candidatePath);
-          if (canonicalCandidate === forbidden || canonicalCandidate.startsWith(forbidden + path.sep)) {
-            throw new SandboxHostProtectionViolationError(arg, "execute");
-          }
+  if (barrier.forbiddenPaths.length > 0) {
+    for (const arg of spec.args ?? []) {
+      const optionValue = /^--[^=]+=(.*)$/.exec(arg)?.[1];
+      try {
+        barrier.assertPathAllowed(path.resolve(cwd, optionValue ?? arg), "read");
+      } catch (error) {
+        if (error instanceof SandboxHostProtectionViolationError) {
+          throw new SandboxHostProtectionViolationError(arg, "execute");
         }
+        throw error;
       }
     }
   }

@@ -2,8 +2,6 @@
 // They exercise resource ownership/transactions with an explicit test-only mock.
 // The organization authorization, route-matrix and revocation suites explicitly
 // select enforce, as do browser checks. Production defaults remain enforce.
-process.env.ORG_MEMBERSHIP_ENFORCEMENT ??= 'shadow';
-
 jest.mock('../apps/server/src/api/shared/http', () => {
   const actual = jest.requireActual('../apps/server/src/api/shared/http');
   return {

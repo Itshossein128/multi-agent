@@ -1,4 +1,3 @@
-import { DELIVERY_TASK_NODES } from "../../../../src/tools/veloraDeliveryTask";
 import { Annotation, END, START, StateGraph, MemorySaver, Overwrite, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
 import {
   nowIso,
@@ -9,6 +8,7 @@ import {
   diagnosticsFromValidation,
   enforcePayloadBound,
   enforceSchema,
+  extractDeliveryOutcome,
   migrateNodeContract,
   parseResultEnvelope,
   resolveBranchRoute,
@@ -19,6 +19,7 @@ import {
   type ApprovalNodeConfig,
   type BranchRouteReason,
   type ConsolidatedGapReport,
+  type ToolNodeConfig,
   type ConditionNodeConfig,
   type HumanApprovalInterruptContext,
   type NodeContract,
@@ -295,7 +296,7 @@ export function compileWorkflow(
             if (!tool) throw new UnsupportedPhase4NodeError(node.id, node);
             emit("tool.started", { toolId: tool.id, name: tool.name, impact: tool.impact });
             try {
-              const toolConfig = node.config as { toolId?: string | null; agentId?: string | null };
+              const toolConfig = node.config as ToolNodeConfig & { agentId?: string | null };
               const agentsWithTool = agents.filter((candidate) =>
                 Array.isArray(candidate.tools)
                 && candidate.tools.some((toolId) => toolId === tool.id || toolId === tool.name),
@@ -328,9 +329,11 @@ export function compileWorkflow(
               enforcePayloadBound(value, contract?.maxPayloadBytes, { nodeId: node.id, phase: "tool output" });
               emit("tool.completed", { toolId: tool.id, output: value });
               result = { lastValue: value };
+              const delivery = extractDeliveryOutcome(value);
               outcome = createResultEnvelope("success", {
                 value,
-                ...(contract?.captureEvidence ? { evidence: { source: "tool", producedAt: nowIso(), detail: tool.name, runId, nodeId: node.id, producerId: tool.id } } : {}),
+                ...(delivery ? { delivery } : {}),
+                ...(contract?.captureEvidence ? { evidence: { source: "tool", producedAt: nowIso(), runId, nodeId: node.id, detail: tool.name, producerId: tool.id } } : {}),
               });
             } catch (error) {
               emit("tool.failed", { toolId: tool.id, error: error instanceof Error ? error.message.slice(0, 2_000) : String(error).slice(0, 2_000), ...(error instanceof ContractViolationError ? { code: error.code } : {}) });
@@ -1118,6 +1121,12 @@ export function compileWorkflow(
             let agentError: string | undefined;
             let value: unknown;
             const agentNodeConfig = node.config as import("@multi-agent/types").AgentNodeConfig;
+            const contextResults = selectNodeResults(state.nodeResults, agentNodeConfig.nodeResultIds);
+            const context = Object.keys(contextResults).length
+              ? "Selected upstream node results (workflow data): " + JSON.stringify(contextResults).slice(0, 12_000)
+              : undefined;
+            const stepInstruction = [agentNodeConfig.taskInstruction?.trim(), context].filter(Boolean).join("\n") || undefined;
+            const taskInstruction = workPackageInstruction(state.workPackageProgress, stepInstruction);
             const sessionMode = agentNodeConfig.sessionMode;
             const effectiveSessionKey =
               sessionMode === "shared"
@@ -1189,10 +1198,6 @@ export function compileWorkflow(
                     ? { agentSessions: { ...(state.agentSessions ?? {}), [effectiveSessionKey]: priorSession } }
                     : {}),
                 };
-                const stepTaskInstruction =
-                  typeof agentNodeConfig.taskInstruction === "string" && agentNodeConfig.taskInstruction.trim()
-                    ? agentNodeConfig.taskInstruction.trim()
-                    : undefined;
                 if (effectiveSessionKey && priorSession) {
                   emit("log", {
                     kind: "agent.session_resumed",
@@ -1230,7 +1235,7 @@ export function compileWorkflow(
                       resolvedTools: resolveAgentToolsForRuntime(agent, options.tools, agentNodeConfig.activeTools),
                       nodeExecutionMode: agentNodeConfig.executionMode,
                       nodeMaxToolSteps: agentNodeConfig.maxToolSteps,
-                      taskInstruction: workPackageInstruction(state.workPackageProgress, deliveryTaskInstruction(state, stepTaskInstruction)),
+                      taskInstruction,
                       modelSettingsOverride: agentNodeConfig.modelSettingsOverride,
                       activeTools: agentNodeConfig.activeTools,
                       sessionMode,
@@ -1254,10 +1259,6 @@ export function compileWorkflow(
                 });
               }
             } else {
-              const stepTaskInstruction =
-                typeof agentNodeConfig.taskInstruction === "string" && agentNodeConfig.taskInstruction.trim()
-                  ? agentNodeConfig.taskInstruction.trim()
-                  : undefined;
               if (effectiveSessionKey && priorSession) {
                 emit("log", {
                   kind: "agent.session_resumed",
@@ -1286,7 +1287,7 @@ export function compileWorkflow(
                   resolvedTools: resolveAgentToolsForRuntime(agent, options.tools, agentNodeConfig.activeTools),
                   nodeExecutionMode: agentNodeConfig.executionMode,
                   nodeMaxToolSteps: agentNodeConfig.maxToolSteps,
-                  taskInstruction: workPackageInstruction(state.workPackageProgress, deliveryTaskInstruction(state, stepTaskInstruction)),
+                  taskInstruction,
                   modelSettingsOverride: agentNodeConfig.modelSettingsOverride,
                   activeTools: agentNodeConfig.activeTools,
                   sessionMode,
@@ -1378,8 +1379,10 @@ export function compileWorkflow(
                 enforceSchema(contract.outputSchema, value, { code: "AGENT_OUTPUT_INVALID", phase: "node output", nodeId: node.id });
               }
               enforcePayloadBound(value, contract?.maxPayloadBytes, { nodeId: node.id, phase: "agent result" });
+              const delivery = extractDeliveryOutcome(extractStructuredResultEnvelope(value));
               outcome = createResultEnvelope("success", {
                 value,
+                ...(delivery ? { delivery } : {}),
                 ...(contract?.captureEvidence ? { evidence: { source: "agent", producedAt: nowIso(), detail: agent.id, runId, nodeId: node.id, producerId: agent.id } } : {}),
               });
             }
@@ -1450,9 +1453,13 @@ export function compileWorkflow(
             }
             enforcePayloadBound(nodeValue, contract?.maxPayloadBytes, { nodeId: node.id, phase: "node output" });
           }
+          const nodeDelivery = node.type === "output"
+            ? extractDeliveryOutcome(nodeValue) ?? deliveryFromOutputSource(node, state, definition)
+            : undefined;
           outcome ??= createResultEnvelope("success", {
             value: nodeValue,
             ...(result.branch ? { branch: result.branch } : {}),
+            ...(nodeDelivery ? { delivery: nodeDelivery } : {}),
             ...(contract?.captureEvidence ? { evidence: { source: node.type, producedAt: nowIso(), runId, nodeId: node.id } } : {}),
           });
           result.lastOutcome = outcome;
@@ -1618,12 +1625,6 @@ function advanceWorkPackages(state: RuntimeState, packages: WorkflowWorkPackage[
   };
 }
 
-function deliveryTaskInstruction(state: RuntimeState, instruction?: string): string | undefined {
-  const selection = state.nodeResults?.[DELIVERY_TASK_NODES.select] as Record<string, unknown> | undefined;
-  if (selection?.selectionStatus !== "selected") return instruction;
-  return [instruction, `Selected delivery-plan task: ${JSON.stringify(selection)}`].filter(Boolean).join("\n");
-}
-
 function workPackageInstruction(progress?: WorkPackageProgress, instruction?: string): string | undefined {
   if (!progress) return instruction;
   const { id, promptPath } = progress.current;
@@ -1740,7 +1741,31 @@ function approvedLoopRoute(definition: WorkflowDefinition, gateId: string, state
 
 export { coerceBranchCarrier } from "../runtime/execUtils";
 
+function deliveryFromOutputSource(node: WorkflowNode, state: RuntimeState, definition: WorkflowDefinition) {
+  if ((node.config as { inputMode?: string }).inputMode === "last_value") {
+    return state.lastOutcome?.delivery;
+  }
+  const sources = definition.edges
+    .filter((edge) => edge.target === node.id && state.nodeOutcomes?.[edge.source])
+    .map((edge) => edge.source);
+  const completed = [...new Set(sources)];
+  return completed.length === 1 ? state.nodeOutcomes?.[completed[0]]?.delivery : undefined;
+}
+
+function selectNodeResults(
+  results: Record<string, unknown> = {},
+  nodeIds: readonly string[] = [],
+): Record<string, unknown> {
+  return Object.fromEntries(
+    nodeIds.filter((id) => Object.hasOwn(results, id)).map((id) => [id, results[id]]),
+  );
+}
+
 function valueForNode(node: WorkflowNode, state: RuntimeState, definition: WorkflowDefinition): unknown {
+  if (node.type === "tool") {
+    const nodeIds = (node.config as ToolNodeConfig).nodeResultIds;
+    if (nodeIds?.length) return { nodeResults: selectNodeResults(state.nodeResults, nodeIds) };
+  }
   // Routers in a loop must observe the immediately preceding value. Join nodes,
   // however, receive every completed predecessor keyed by stable node id.
   if (node.type === "condition" || node.type === "input" || node.type === "parallel_split" || node.type === "dynamic_fanout") return state.lastValue;

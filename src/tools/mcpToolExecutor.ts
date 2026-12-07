@@ -158,24 +158,6 @@ export async function discoverMcpServerTools(
   return discovered;
 }
 
-const PGA_DRAFT_INPUTS = ["pga-docs-input", "pga-docs-legacy", "pga-docs-reconcile", "pga-docs-writer", "pga-docs-writer-revised"];
-const PGA_MCP_NODE_INPUTS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["pga-docs-legacy", ["pga-docs-code", "pga-docs-discovery"]],
-  ["pga-docs-reconcile-input", [...PGA_DRAFT_INPUTS, "pga-docs-review"]],
-  ["pga-docs-review-input", PGA_DRAFT_INPUTS],
-  ["pga-docs-finalize", [...PGA_DRAFT_INPUTS, "pga-docs-review", "pga-docs-review-revised"]],
-]);
-
-function structuredArguments(alias: string, operation: string, input: Record<string, unknown>) {
-  const keys = alias === "local-documentation" ? PGA_MCP_NODE_INPUTS.get(operation) : undefined;
-  const results = input.nodeResults;
-  if (!keys || !results || typeof results !== "object" || Array.isArray(results)) return input;
-  const nodes = results as Record<string, unknown>;
-  // The documentation tool reads named node results only. Drop duplicated memory,
-  // handoffs, and intermediate tool payloads before serializing on retry paths.
-  return { nodeResults: Object.fromEntries(keys.filter((key) => Object.hasOwn(nodes, key)).map((key) => [key, nodes[key]])) };
-}
-
 /** Minimal Streamable HTTP MCP client with server-owned endpoint/token configuration. */
 export class McpToolExecutor implements ToolExecutor {
   constructor(
@@ -209,7 +191,7 @@ export class McpToolExecutor implements ToolExecutor {
     await rpc(this.fetchImpl, url, sessionHeaders, "notifications/initialized", undefined, signal, true);
     const result = await rpc(this.fetchImpl, url, sessionHeaders, "tools/call", {
       name: toolName,
-      arguments: structured ? structuredArguments(alias, toolName, input) : input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments) ? input.arguments : input,
+      arguments: structured ? input : input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments) ? input.arguments : input,
       ...(structured ? { _meta: { "studio.dev/run": { runId, tenantId: credentialPrincipal.tenantId, toolId: tool.id, agentId, idempotencyKey } } } : {}),
     }, signal);
     if (structured) {

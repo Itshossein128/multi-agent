@@ -4,7 +4,7 @@ import { boundJsonValue, boundedBytesFromEnvironment } from "../../../../../src/
 import type { RequestPrincipal } from "../../auth/principal";
 import type { MemoryAccessContext } from "../../../../../src/memory/contracts";
 import type { MemoryOwner, RunEntry, RunListFilters, RunStoreContract } from "./contracts";
-import { matchesFilters, redactApproval, boundedEventCount, createBoundedRun } from "./helpers";
+import { boundDeliveryOutcome, matchesFilters, redactApproval, boundedEventCount, createBoundedRun } from "./helpers";
 
 type Listener = (event: RunEvent) => void;
 
@@ -128,7 +128,13 @@ export class InMemoryRunStore implements RunStoreContract {
     }
     const redacted = redact(event.payload);
     const bounded = boundJsonValue(redacted, this.maxEventPayloadBytes);
-    const payload = bounded && typeof bounded === "object" && !Array.isArray(bounded) ? bounded as RunEvent["payload"] : { value: bounded };
+    let payload = bounded && typeof bounded === "object" && !Array.isArray(bounded) ? bounded as RunEvent["payload"] : { value: bounded };
+    if (event.type === "run.completed" && payload.truncated && event.payload.deliveryOutcome) {
+      const deliveryOutcome = boundDeliveryOutcome(event.payload.deliveryOutcome, this.maxEventPayloadBytes / 2);
+      if (deliveryOutcome) {
+        payload = { truncated: true, originalBytes: payload.originalBytes, deliveryOutcome, resultStatus: event.payload.resultStatus };
+      }
+    }
     const next = { ...event, payload, sequence: entry.events.length + 1 };
     entry.events.push(next);
     entry.listeners.forEach((listener) => listener(structuredClone(next)));

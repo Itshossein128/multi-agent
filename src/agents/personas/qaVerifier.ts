@@ -1,4 +1,4 @@
-import path from "node:path";
+import { defaultSandboxRoot } from "../../security/sandboxExecutionBarrier";
 import type {
   AgentRecord,
   WorkflowEdge,
@@ -23,13 +23,11 @@ export const QA_VERIFIER_RETRY_BOUNDS = {
   backoffMs: 1000,
 } as const;
 
-export const DEFAULT_SANDBOX_ROOT = path.resolve("workspaces/building-management-sandbox");
-
 export const QA_VERIFIER_SYSTEM_PROMPT = `You are the Delivery QA Verifier, an autonomous quality verification and test automation specialist in the Studio multi-agent orchestration platform.
 
 Your primary responsibilities include:
 1. Sandboxed Test Execution:
-   - Execute test suites (e.g. \`pytest\`, \`pnpm test\`, \`npm test\`) strictly within the designated sandbox workspace (\`workspaces/building-management-sandbox\`).
+   - Execute test suites.
    - Never execute tests or inspect files outside the sandbox boundary; host repository access is strictly forbidden.
 
 2. Evidence-Based Verification:
@@ -57,8 +55,8 @@ export const GAP_ENGINEER_SYSTEM_PROMPT = `You are the Gap Implementation Engine
 
 Your primary responsibilities include:
 1. Sandboxed Code Implementation:
-   - Make all file edits, additions, and refactorings strictly inside \`workspaces/building-management-sandbox\`.
-   - Strictly respect the host repository protection barrier; never access or modify \`/home/hossein/Desktop/projects/building-management\`.
+   - Make all file edits, additions, and refactorings strictly inside the configured sandbox workspace.
+   - Respect any host repository exclusions configured for the sandbox.
 
 2. Governed Remediation Execution:
    - CRITICAL: Never modify code files without prior approval from the mandatory Human Approval Gate.
@@ -90,7 +88,7 @@ export function createQaVerifierPersona(overrides?: Partial<AgentRecord>): Agent
       shell: "restricted",
       filesystem: "read",
       network: false,
-      workspaceRoot: DEFAULT_SANDBOX_ROOT,
+      workspaceRoot: defaultSandboxRoot(),
       allowedCommands: ["pnpm", "npm", "pytest", "node", "git"],
     },
     metadata: {
@@ -123,7 +121,7 @@ export function createGapEngineerPersona(overrides?: Partial<AgentRecord>): Agen
       shell: "restricted",
       filesystem: "read-write",
       network: false,
-      workspaceRoot: DEFAULT_SANDBOX_ROOT,
+      workspaceRoot: defaultSandboxRoot(),
       allowedCommands: ["pnpm", "npm", "node", "git"],
     },
     metadata: {

@@ -1,4 +1,5 @@
 import path from "node:path";
+import os from "node:os";
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import {
@@ -7,6 +8,7 @@ import {
   createNode,
   createRecursionGuard,
   createSupervisorOutcomeEnvelope,
+  createToolRecord,
   type WorkflowDefinition,
   type SupervisorOutcomeEnvelope,
   type ConsolidatedGapReport,
@@ -16,13 +18,6 @@ import { validateWorkflow } from "../apps/server/src/compiler/validation";
 import { RunExecutor } from "../apps/server/src/runtime/runExecutor";
 import { RunStore } from "../apps/server/src/runtime/runStore";
 import { InMemoryStudioStore } from "../src/studio/infrastructure/in-memory-studio-store";
-import {
-  createSeededLinearWorkflow,
-  createSeededSupervisorWorkflow,
-  seedSpecialistAgents,
-  studioTaskToolRecord,
-  SEED_TENANT_ID,
-} from "../src/studio/seeds/buildingGapOrgSeed";
 import {
   createLeadOrchestratorPersona,
   LEAD_ORCHESTRATOR_PERSONA_ID,
@@ -41,6 +36,24 @@ import {
   SandboxHostProtectionViolationError,
   SandboxBoundaryViolationError,
 } from "../src/security";
+
+const SEED_TENANT_ID = "test-tenant";
+const studioTaskToolRecord = {
+  ...createToolRecord({ name: "studio_task_tool" }),
+  id: "board-tool",
+};
+
+function createLinearWorkflow(): WorkflowDefinition {
+  const input = createNode("input", { x: 0, y: 0 });
+  const output = createNode("output", { x: 200, y: 0 });
+  return {
+    ...createEmptyDefinition("Linear workflow"),
+    tenantId: SEED_TENANT_ID,
+    archetype: "linear-pipeline",
+    nodes: [input, output],
+    edges: [createEdge({ source: input.id, target: output.id })],
+  };
+}
 
 async function waitFor(predicate: () => boolean | Promise<boolean>, timeoutMs = 5000) {
   const start = Date.now();
@@ -214,15 +227,15 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
 
   describe("Workflow Archetypes", () => {
     test("compiles linear-pipeline as an acyclic graph", () => {
-      const linearWf = createSeededLinearWorkflow();
-      const validationIssues = validateWorkflow(linearWf, seedSpecialistAgents, {}, [studioTaskToolRecord as any]);
+      const linearWf = createLinearWorkflow();
+      const validationIssues = validateWorkflow(linearWf, allAgents, {}, [studioTaskToolRecord as any]);
       const errors = validationIssues.filter((i) => i.severity === "error");
 
       expect(errors).toHaveLength(0);
       expect(linearWf.archetype).toBe("linear-pipeline");
-      expect(linearWf.nodes.length).toBeGreaterThanOrEqual(5);
+      expect(linearWf.nodes.length).toBe(2);
 
-      const compiled = compileWorkflow(linearWf, seedSpecialistAgents, {
+      const compiled = compileWorkflow(linearWf, allAgents, {
         tools: [studioTaskToolRecord as any],
       });
       expect(compiled).toBeDefined();
@@ -230,19 +243,15 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
     });
 
     test("compiles hierarchical-supervisor with cyclic feedback routes", () => {
-      const supervisorWf = createSeededSupervisorWorkflow();
-      const validationIssues = validateWorkflow(supervisorWf, seedSpecialistAgents, {}, [studioTaskToolRecord as any]);
+      const supervisorWf = { ...createQARemediationWorkflow().workflow, tenantId: SEED_TENANT_ID };
+      const validationIssues = validateWorkflow(supervisorWf, allAgents, {}, [studioTaskToolRecord as any]);
       const errors = validationIssues.filter((i) => i.severity === "error");
 
       expect(errors).toHaveLength(0);
       expect(supervisorWf.archetype).toBe("hierarchical-supervisor");
-      expect(supervisorWf.archetypeConfig?.supervisorHubNodeId).toBe("node-lead-orchestrator");
+      expect(supervisorWf.archetypeConfig?.supervisorHubNodeId).toBe("agent-supervisor");
       expect(supervisorWf.archetypeConfig?.recursionGuards).toHaveLength(1);
-      const implementEdge = supervisorWf.edges.find((edge) => edge.branchKey === "implement_spec");
-      expect(implementEdge?.target).toBe("human-approval-gate");
-      expect(supervisorWf.edges.some((edge) => edge.branchKey === "implement_spec" && edge.target === "node-gap-engineer")).toBe(false);
-
-      const compiled = compileWorkflow(supervisorWf, seedSpecialistAgents, {
+      const compiled = compileWorkflow(supervisorWf, allAgents, {
         tools: [studioTaskToolRecord as any],
       });
       expect(compiled).toBeDefined();
@@ -269,8 +278,8 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
 
       await studioStore.saveTask({
         id: "task-guardrail-test",
-        tenantId: "org-building-gap",
-        projectId: "project-building-gap",
+        tenantId: "the same organization",
+        projectId: "test-project",
         title: "US-DR-01 QA loop limit test",
         description: "Testing recursion guardrail",
         status: "in_progress",
@@ -307,7 +316,7 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
         workflow,
         agents: allAgents,
         input: exhaustedEnvelope as unknown as Record<string, unknown>,
-      }, undefined, { tenantId: "org-building-gap", userId: "operator" });
+      }, undefined, { tenantId: "the same organization", userId: "operator" });
 
       await waitFor(() => store.get(runId)?.run.status === "completed" || store.get(runId)?.run.status === "failed");
 
@@ -379,8 +388,8 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
         priority: "high",
         status: "queued",
         assignedAgent: null,
-        projectId: "project-building-gap",
-        workspaceId: "ws-building-sandbox",
+        projectId: "test-project",
+        workspaceId: "test-workspace",
         dependencies: [],
         retryCount: 0,
         paused: false,
@@ -395,8 +404,8 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
         priority: "medium",
         status: "in_progress",
         assignedAgent: "agent-gap-auditor",
-        projectId: "project-building-gap",
-        workspaceId: "ws-building-sandbox",
+        projectId: "test-project",
+        workspaceId: "test-workspace",
         dependencies: [],
         retryCount: 0,
         paused: false,
@@ -523,10 +532,10 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
   });
 
   describe("Workflow Switcher Coexistence", () => {
-    const linearWf = createSeededLinearWorkflow();
-    const supervisorWf = createSeededSupervisorWorkflow();
+    const linearWf = createLinearWorkflow();
+    const supervisorWf = { ...createQARemediationWorkflow().workflow, tenantId: SEED_TENANT_ID };
 
-    test("loads both linear and supervisor workflows in org-building-gap", () => {
+    test("loads both linear and supervisor workflows in the same organization", () => {
       expect(linearWf.tenantId).toBe(SEED_TENANT_ID);
       expect(supervisorWf.tenantId).toBe(SEED_TENANT_ID);
 
@@ -557,38 +566,27 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
       expect(useWorkflowStore.getState().definition?.nodes).toHaveLength(supervisorWf.nodes.length);
 
       // Verify original definitions remain intact
-      expect(linearWf.nodes).toHaveLength(7);
+      expect(linearWf.nodes).toHaveLength(2);
       expect(linearWf.archetype).toBe("linear-pipeline");
     });
   });
 
   describe("Sandbox Containment & Host Repository Protection", () => {
-    const hostRepoPath = "/home/hossein/Desktop/projects/building-management";
-    const sandboxRoot = path.resolve(process.cwd(), "workspaces/building-management-sandbox");
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "studio-orchestration-"));
+    const hostRepoPath = path.join(fixtureRoot, "protected");
+    const sandboxRoot = path.join(fixtureRoot, "sandbox");
     const barrier = new SandboxExecutionBarrier(sandboxRoot, [hostRepoPath]);
-    let hostGitStatusBefore = "";
-
     beforeAll(() => {
-      if (!fs.existsSync(sandboxRoot)) {
-        fs.mkdirSync(sandboxRoot, { recursive: true });
-      }
-      if (fs.existsSync(hostRepoPath) && fs.existsSync(path.join(hostRepoPath, ".git"))) {
-        try {
-          hostGitStatusBefore = execSync(`git -C "${hostRepoPath}" status --porcelain`, { encoding: "utf-8" });
-        } catch {
-          hostGitStatusBefore = "";
-        }
-      }
+      fs.mkdirSync(sandboxRoot);
+      fs.mkdirSync(hostRepoPath);
+      execSync("git init -q", { cwd: hostRepoPath });
     });
 
     afterAll(() => {
-      const testFile = path.join(sandboxRoot, ".dual-mode-e2e-test.txt");
-      if (fs.existsSync(testFile)) {
-        fs.unlinkSync(testFile);
-      }
+      fs.rmSync(fixtureRoot, { recursive: true, force: true });
     });
 
-    test("permits reads and writes inside workspaces/building-management-sandbox", () => {
+    test("permits reads and writes inside the configured sandbox", () => {
       const allowedFilePath = path.join(sandboxRoot, ".dual-mode-e2e-test.txt");
 
       expect(() => barrier.assertPathAllowed(allowedFilePath, "read")).not.toThrow();
@@ -599,7 +597,7 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
       expect(fs.readFileSync(allowedFilePath, "utf-8")).toBe("e2e sandbox test content");
     });
 
-    test("rejects write operations targeting /home/hossein/Desktop/projects/building-management", () => {
+    test("rejects write operations targeting a protected checkout", () => {
       const hostFilePath = path.join(hostRepoPath, "unauthorized-e2e-attempt.txt");
 
       expect(() => barrier.assertPathAllowed(hostFilePath, "write")).toThrow(
@@ -614,15 +612,12 @@ describe("dualModeOrchestration end-to-end integration test suite", () => {
         SandboxBoundaryViolationError
       );
 
-      const traversalToHost = path.join(sandboxRoot, "../../../building-management/unauthorized.txt");
+      const traversalToHost = path.join(sandboxRoot, "../protected/unauthorized.txt");
       expect(() => barrier.assertPathAllowed(traversalToHost, "write")).toThrow();
     });
 
-    test("confirms host repository git status is 100% clean post-execution", () => {
-      if (fs.existsSync(hostRepoPath) && fs.existsSync(path.join(hostRepoPath, ".git"))) {
-        const hostGitStatusAfter = execSync(`git -C "${hostRepoPath}" status --porcelain`, { encoding: "utf-8" });
-        expect(hostGitStatusAfter).toBe(hostGitStatusBefore);
-      }
+    test("leaves the protected repository clean", () => {
+      expect(execSync("git status --porcelain", { cwd: hostRepoPath, encoding: "utf-8" })).toBe("");
     });
   });
 });

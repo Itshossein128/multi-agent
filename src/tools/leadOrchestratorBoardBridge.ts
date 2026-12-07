@@ -1,6 +1,5 @@
 import type { AgentRecord, ToolRecord } from "@multi-agent/types";
 import {
-  DEFAULT_STUDIO_TASK_TOOL_AUTHORIZED_AGENT_IDS,
   STUDIO_TASK_TOOL_NAME,
   StudioTaskToolExecutor,
 } from "./studioTaskToolExecutor";
@@ -25,8 +24,7 @@ export interface LeadOrchestratorBoardInvocation {
 }
 
 /**
- * Callable path from the seeded Lead Orchestrator into studio_task_tool.
- * Enforces agent tool grants / allow-list authorization before mutating the board.
+ * Invoke studio_task_tool using the agent's assigned registry tool.
  */
 export async function invokeLeadOrchestratorBoardAction(
   invocation: LeadOrchestratorBoardInvocation,
@@ -37,7 +35,7 @@ export async function invokeLeadOrchestratorBoardAction(
   },
 ): Promise<StudioTaskToolOutput> {
   const tools = invocation.agent.tools ?? [];
-  if (!tools.includes(STUDIO_TASK_TOOL_NAME) && !DEFAULT_STUDIO_TASK_TOOL_AUTHORIZED_AGENT_IDS.includes(invocation.agent.id)) {
+  if (!tools.includes(invocation.tool.id)) {
     return {
       success: false,
       action: invocation.action,
@@ -67,7 +65,7 @@ export async function invokeLeadOrchestratorBoardAction(
         principalId: invocation.agent.id,
       },
       agentId: invocation.agent.id,
-      authorizedToolIds: tools.includes(STUDIO_TASK_TOOL_NAME) ? tools : [STUDIO_TASK_TOOL_NAME, ...tools],
+      authorizedToolIds: tools,
       approvalGranted: invocation.approvalGranted ?? true,
       idempotencyKey: invocation.runId
         ? `${invocation.runId}:${invocation.agent.id}:${invocation.action}:${JSON.stringify(invocation.params ?? {})}`
@@ -83,7 +81,6 @@ export function createAuthorizedStudioTaskToolExecutor(
   scope?: OrganizationScopeRunner,
 ): StudioTaskToolExecutor {
   return new StudioTaskToolExecutor(store, scope, {
-    allowedAgentIds: DEFAULT_STUDIO_TASK_TOOL_AUTHORIZED_AGENT_IDS,
     enforceAuthorization: true,
   });
 }
