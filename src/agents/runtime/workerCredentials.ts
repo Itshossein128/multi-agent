@@ -212,6 +212,7 @@ export function environmentWorkerCredentialResolverFromEnvironment(
 
 export interface CodexAuthFileCredentialResolverPolicy {
   enabled: boolean;
+  tenantId?: string;
   /** Server-only source path. Never forwarded into the worker container. */
   authFilePath: string;
 }
@@ -229,8 +230,10 @@ export class CodexAuthFileCredentialResolver implements WorkerCredentialResolver
   static fromEnvironment(
     env: Readonly<Record<string, string | undefined>> = process.env,
   ): CodexAuthFileCredentialResolver {
+    const tenantId = env.CLI_CODEX_AUTH_FILE_TENANT_ID?.trim();
     return new CodexAuthFileCredentialResolver({
-      enabled: env.CLI_CREDENTIAL_FILE_ENABLED === "true",
+      enabled: tenantId ? Boolean(env.CLI_CODEX_AUTH_FILE?.trim()) : env.CLI_CREDENTIAL_FILE_ENABLED === "true",
+      tenantId,
       authFilePath: resolveCodexAuthFilePath(env),
     });
   }
@@ -238,6 +241,7 @@ export class CodexAuthFileCredentialResolver implements WorkerCredentialResolver
   async resolve(context: CredentialResolutionContext): Promise<WorkerLaunchSecrets | undefined> {
     if (!this.policy.enabled) return undefined;
     if (context.provider !== "codex") return undefined;
+    if (this.policy.tenantId && context.tenantId !== this.policy.tenantId) return undefined;
     assertTrustedCredentialContext(context);
 
     const sourcePath = this.policy.authFilePath;

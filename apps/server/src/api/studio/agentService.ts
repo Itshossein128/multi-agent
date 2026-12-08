@@ -89,6 +89,7 @@ function diagnoseCliCredentials(
   provider: string,
   workerMode: CliWorkerMode,
   env: Readonly<Record<string, string | undefined>>,
+  tenantId: string | undefined,
 ): { status: AgentDiagnosticStatus; message: string; details: Pick<AgentDiagnosticDetails, "credentialMode" | "credentialReady"> } {
   const envEnabled = env.CLI_CREDENTIAL_ENVIRONMENT_ENABLED === "true";
   const fileEnabled = env.CLI_CREDENTIAL_FILE_ENABLED === "true";
@@ -133,7 +134,8 @@ function diagnoseCliCredentials(
     if (brokerEnabled && brokerAlias) {
       return diagnoseCliBrokerCredentials("Codex", env);
     }
-    if (fileEnabled) {
+    const fileTenant = env.CLI_CODEX_AUTH_FILE_TENANT_ID?.trim();
+    if (fileTenant ? fileTenant === tenantId && env.CLI_CODEX_AUTH_FILE?.trim() : fileEnabled) {
       try {
         const stat = fs.statSync(resolveCodexAuthFilePath(env));
         if (stat.isFile() && stat.size > 0) {
@@ -422,7 +424,7 @@ export class AgentService {
             },
           };
         }
-        const cred = diagnoseCliCredentials(agent.backend.provider, policy.workerMode, this.env);
+        const cred = diagnoseCliCredentials(agent.backend.provider, policy.workerMode, this.env, principal.organizationId);
         return {
           status: cred.status,
           checkedAt,
@@ -469,7 +471,7 @@ export class AgentService {
           },
         };
       }
-      const cred = diagnoseCliCredentials(agent.backend.provider, policy.workerMode, this.env);
+      const cred = diagnoseCliCredentials(agent.backend.provider, policy.workerMode, this.env, principal.organizationId);
       return {
         status: cred.status,
         checkedAt,
