@@ -12,6 +12,9 @@ module.exports = {
   roots: ["<rootDir>/src", "<rootDir>/tests"],
   testMatch: ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts"],
   moduleDirectories: ["node_modules", "<rootDir>/apps/web/node_modules"],
+  // Full studio migration chain (through 029+) exceeds Jest's 5s default under
+  // MEMORY_TEST_DATABASE_URL load; keep unit-only runs on the default timeout.
+  testTimeout: process.env.MEMORY_TEST_DATABASE_URL ? 60_000 : 5_000,
   transform: {
     "^.+\\.tsx?$": ["ts-jest", { tsconfig: "<rootDir>/tsconfig.test.json" }],
   },

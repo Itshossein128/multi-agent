@@ -59,6 +59,7 @@ import { assertRunAccessTenant } from "./runAccessCheckpoint";
 import { runDispatchContext } from "./runDispatchContext";
 import { organizationStorage } from "../../../../src/studio/infrastructure/withOrganization";
 import { runInOrganizationScope } from "../../../../src/studio/infrastructure/organizationJobScope";
+import type { ConversationCoordinator } from "./conversation/conversationCoordinator";
 
 interface DurableMemoryJobEnqueuer { enqueue(input: EnqueueMemoryJob): Promise<{ job: DurableMemoryJob; duplicate: boolean }>; }
 
@@ -108,6 +109,7 @@ export class RunExecutor {
     private readonly organizationAccess?: RunOrganizationAccess,
     private readonly studioStore?: StudioStore,
     private readonly boardScope: OrganizationScopeRunner = asyncLocalOrganizationScopeRunner,
+    private readonly conversationCoordinator?: ConversationCoordinator,
   ) {
     this.instanceId = (this.store as any).instanceId ?? randomUUID();
     // Wire up the extracted managers with shared state.
@@ -131,6 +133,7 @@ export class RunExecutor {
       assertRunAccess: (runId) => this.assertRunAccess(runId),
       studioStore: this.studioStore,
       studioPrincipalForRun: (runId) => this.boardPrincipalForRun(runId),
+      conversationCoordinator: this.conversationCoordinator,
     });
   }
 
@@ -1003,6 +1006,7 @@ export class RunExecutor {
         onAgentEvent: (event: Parameters<NonNullable<CompileOptions["onAgentEvent"]>>[0]) => {
           this.appendAgentEvent(runId, event);
         },
+        conversationCoordinator: this.conversationCoordinator,
       } satisfies CompileOptions;
       const compiled = compileWorkflow(request.workflow, request.agents, {
         ...compileOptionsBase,

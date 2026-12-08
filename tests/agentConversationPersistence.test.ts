@@ -1,0 +1,427 @@
+/**
+ * PostgreSQL conversation durability tests (Feature 024 — T044).
+ */
+
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { nowIso, uid } from "@multi-agent/types";
+import {
+  ConversationCoordinator,
+  ConversationCoordinatorError,
+  InMemoryConversationStore,
+  PostgresConversationStore,
+  pruneExpiredConversationSessions,
+  recoverInterruptedConversations,
+} from "../apps/server/src/runtime/conversation";
+import { PostgresRunStore } from "../apps/server/src/runtime/runStore";
+import { runStudioMigrations } from "../src/studio/infrastructure/migrate";
+import { withOrganization } from "../src/studio/infrastructure/withOrganization";
+
+const databaseUrl = process.env.MEMORY_TEST_DATABASE_URL;
+
+const describePostgres = databaseUrl ? describe : describe.skip;
+
+function conversationSeed(overrides: Record<string, unknown> = {}) {
+  return {
+    id: uid("conv"),
+    tenantId: "org-conv-persist",
+    runId: `run-${uid("pg")}`,
+    agentId: "agent-1",
+    agentName: "Persisted Agent",
+    nodeId: "node-1",
+    nodeName: "Node",
+    sessionMode: "stateless" as const,
+    backendType: "cli" as const,
+    provider: "codex",
+    continuationKind: "provider_session" as const,
+    origin: "workflow" as const,
+    turnNumber: 1,
+    availabilityState: "active" as const,
+    lastActivityAt: nowIso(),
+    retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    ...overrides,
+  };
+}
+
+describe("agent conversation durability behaviors (T044 in-memory)", () => {
+  it("rejects duplicate submissionId with different content and caps the queue", async () => {
+    const store = new InMemoryConversationStore();
+    const coordinator = new ConversationCoordinator({
+      store,
+      maxPendingPerConversation: 5,
+    });
+    const conversation = await coordinator.ensureWorkflowConversation(conversationSeed({
+      tenantId: "org-1",
+      runId: "run-fifo",
+    }));
+
+    const first = await coordinator.queueUserMessage({
+      tenantId: "org-1",
+      conversationId: conversation.id,
+      runId: "run-fifo",
+      message: "hello",
+      submissionId: "sub-dup",
+      senderUserId: "user-1",
+    });
+    expect(first.idempotentReplay).toBe(false);
+
+    const trials = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        coordinator.queueUserMessage({
+          tenantId: "org-1",
+          conversationId: conversation.id,
+          runId: "run-fifo",
+          message: "hello",
+          submissionId: "sub-dup",
+          senderUserId: "user-1",
+        }),
+      ),
+    );
+    expect(trials.every((result) => result.idempotentReplay && result.exchange.id === first.exchange.id)).toBe(true);
+
+    await expect(
+      coordinator.queueUserMessage({
+        tenantId: "org-1",
+        conversationId: conversation.id,
+        runId: "run-fifo",
+        message: "different",
+        submissionId: "sub-dup",
+        senderUserId: "user-1",
+      }),
+    ).rejects.toMatchObject({ code: "SUBMISSION_ID_CONFLICT", status: 409 });
+
+    for (let i = 1; i <= 4; i += 1) {
+      await coordinator.queueUserMessage({
+        tenantId: "org-1",
+        conversationId: conversation.id,
+        runId: "run-fifo",
+        message: `msg-${i}`,
+        submissionId: `sub-${i}`,
+        senderUserId: "user-1",
+      });
+    }
+
+    await expect(
+      coordinator.queueUserMessage({
+        tenantId: "org-1",
+        conversationId: conversation.id,
+        runId: "run-fifo",
+        message: "overflow",
+        submissionId: "sub-overflow",
+        senderUserId: "user-1",
+      }),
+    ).rejects.toMatchObject({ code: "CONVERSATION_QUEUE_FULL", status: 429 });
+
+    const queued = store.listExchanges(conversation.id)
+      .filter((exchange) => exchange.source === "user" && exchange.status === "queued")
+      .map((exchange) => exchange.message);
+    expect(queued).toEqual(["hello", "msg-1", "msg-2", "msg-3", "msg-4"]);
+  });
+
+  it("cancels queued exchanges and recovers interrupted running exchanges on lease expiry", async () => {
+    const store = new InMemoryConversationStore();
+    const coordinator = new ConversationCoordinator({
+      store,
+      ownerId: "owner-a",
+      leaseDurationMs: 60_000,
+    });
+    const conversation = await coordinator.ensureWorkflowConversation(conversationSeed({
+      tenantId: "org-1",
+      runId: "run-recover",
+      latestSessionId: "sess-1",
+    }));
+
+    const queued = await coordinator.queueUserMessage({
+      tenantId: "org-1",
+      conversationId: conversation.id,
+      runId: "run-recover",
+      message: "queued later",
+      submissionId: "sub-q",
+      senderUserId: "user-1",
+    });
+    const cancelled = await coordinator.cancelExchange(queued.exchange.id);
+    expect(cancelled.statusCode).toBe(200);
+    expect(cancelled.exchange.status).toBe("cancelled");
+
+    const running = store.appendExchange({
+      tenantId: "org-1",
+      conversationId: conversation.id,
+      runId: "run-recover",
+      source: "user",
+      status: "running",
+      message: "in flight",
+      submissionId: "sub-run",
+      senderUserId: "user-1",
+    });
+    store.claimLease(conversation.id, "dead-owner", 1);
+    store.updateConversation(conversation.id, {
+      executionLeaseExpiresAt: new Date(Date.now() - 1_000).toISOString(),
+    });
+
+    const nextQueued = await coordinator.queueUserMessage({
+      tenantId: "org-1",
+      conversationId: conversation.id,
+      runId: "run-recover",
+      message: "after restart",
+      submissionId: "sub-after",
+      senderUserId: "user-1",
+    });
+
+    const pumped: string[] = [];
+    const recovery = await recoverInterruptedConversations({
+      store,
+      coordinator: new ConversationCoordinator({ store, ownerId: "owner-b" }),
+      ownerId: "owner-b",
+      pump: async (id) => {
+        pumped.push(id);
+      },
+    });
+
+    expect(recovery.interrupted).toContain(running.id);
+    expect(store.getExchange(running.id)?.status).toBe("interrupted");
+    expect(store.getExchange(running.id)?.errorCode).toBe("SERVER_RESTART");
+    expect(recovery.resumed).toContain(conversation.id);
+    expect(pumped).toEqual([conversation.id]);
+    expect(store.getExchange(nextQueued.exchange.id)?.status).toBe("queued");
+
+    store.updateConversation(conversation.id, {
+      retentionExpiresAt: new Date(Date.now() - 1_000).toISOString(),
+      latestSessionId: "sess-1",
+    });
+    const pruned = await pruneExpiredConversationSessions(store);
+    expect(pruned).toBe(1);
+    expect(store.getConversation(conversation.id)?.latestSessionId).toBeUndefined();
+    expect(store.getConversation(conversation.id)?.availabilityReason).toBe("retention_expired");
+  });
+});
+
+describePostgres("agent conversation PostgreSQL persistence (T044)", () => {
+  let admin: Pool;
+  let pool: Pool;
+  let schema: string;
+  const tenantId = "org-conv-persist";
+  const otherTenantId = "org-conv-other";
+
+  beforeAll(async () => {
+    if (!databaseUrl) return;
+    schema = `agent_conv_${randomUUID().replace(/-/g, "")}`;
+    admin = new Pool({ connectionString: databaseUrl });
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    pool = new Pool({
+      connectionString: databaseUrl,
+      options: `-c search_path=${schema},public`,
+      max: 4,
+    });
+    await runStudioMigrations(pool);
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!databaseUrl) return;
+    await pool?.end();
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await admin.end();
+  }, 30_000);
+
+  async function seedRun(runId: string, ownerTenantId = tenantId): Promise<void> {
+    await withOrganization(pool, ownerTenantId, "service", async () => {
+      const runStore = new PostgresRunStore(pool);
+      runStore.create(
+        {
+          id: runId,
+          workflowId: "wf-1",
+          status: "completed",
+          startedAt: nowIso(),
+          metadata: {},
+          tenantId: ownerTenantId,
+          ownerId: "owner",
+        },
+        undefined,
+        undefined,
+        { userId: "owner", tenantId: ownerTenantId },
+      );
+      await runStore.flush();
+    });
+  }
+
+  it("hydrates conversations and exchanges written through PostgresConversationStore", async () => {
+    const runId = `run-${uid("pg")}`;
+    const conversationId = uid("conv");
+    const exchangeMessage = "persisted exchange message";
+    await seedRun(runId);
+
+    await withOrganization(pool, tenantId, "service", async () => {
+      const writer = new PostgresConversationStore(pool);
+      const conversation = writer.createConversation(conversationSeed({
+        id: conversationId,
+        tenantId,
+        runId,
+      }));
+      writer.appendExchange({
+        tenantId,
+        conversationId: conversation.id,
+        runId,
+        source: "workflow",
+        status: "completed",
+        message: exchangeMessage,
+        reply: "persisted reply",
+        startedAt: nowIso(),
+        completedAt: nowIso(),
+      });
+      await writer.flush();
+      writer.close();
+    });
+
+    await withOrganization(pool, tenantId, "service", async () => {
+      const reader = new PostgresConversationStore(pool);
+      await reader.hydrate();
+
+      const conversation = reader.getConversation(conversationId);
+      expect(conversation?.runId).toBe(runId);
+      expect(conversation?.agentName).toBe("Persisted Agent");
+
+      const exchanges = reader.listExchanges(conversationId);
+      expect(exchanges).toHaveLength(1);
+      expect(exchanges[0]?.message).toBe(exchangeMessage);
+      expect(exchanges[0]?.reply).toBe("persisted reply");
+
+      reader.close();
+    });
+  });
+
+  it("enforces RLS tenant isolation for conversation rows under studio_app", async () => {
+    const runId = `run-${uid("rls")}`;
+    const conversationId = uid("conv-rls");
+    await seedRun(runId);
+
+    await withOrganization(pool, tenantId, "service", async () => {
+      const writer = new PostgresConversationStore(pool);
+      writer.createConversation(conversationSeed({
+        id: conversationId,
+        tenantId,
+        runId,
+      }));
+      await writer.flush();
+      writer.close();
+    });
+
+    await admin.query(`GRANT USAGE ON SCHEMA "${schema}" TO studio_app`);
+    await admin.query(`GRANT ALL ON ALL TABLES IN SCHEMA "${schema}" TO studio_app`);
+    await admin.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "${schema}" TO studio_app`);
+    await admin.query(`GRANT studio_app TO CURRENT_USER`);
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE studio_app");
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [otherTenantId]);
+      await client.query("SELECT set_config('app.principal_kind', 'user', true)");
+      const outsider = await client.query(
+        "SELECT id FROM studio_agent_conversations WHERE id = $1",
+        [conversationId],
+      );
+      expect(outsider.rows).toHaveLength(0);
+
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+      const owner = await client.query(
+        "SELECT id FROM studio_agent_conversations WHERE id = $1",
+        [conversationId],
+      );
+      expect(owner.rows).toHaveLength(1);
+      await client.query("COMMIT");
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch { /* ignore */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
+  it("persists submission conflicts and recovers interrupted exchanges after hydrate", async () => {
+    const runId = `run-${uid("lease")}`;
+    const conversationId = uid("conv-lease");
+    await seedRun(runId);
+
+    await withOrganization(pool, tenantId, "service", async () => {
+      const store = new PostgresConversationStore(pool, {
+        instanceId: "instance-a",
+        leaseRenewalIntervalMs: 0,
+      });
+      const coordinator = new ConversationCoordinator({
+        store,
+        ownerId: "instance-a",
+        maxPendingPerConversation: 5,
+      });
+      await coordinator.ensureWorkflowConversation(conversationSeed({
+        id: conversationId,
+        tenantId,
+        runId,
+        latestSessionId: "sess-persist",
+      }));
+
+      const first = await coordinator.queueUserMessage({
+        tenantId,
+        conversationId,
+        runId,
+        message: "same",
+        submissionId: "sub-persist",
+        senderUserId: "user-1",
+      });
+      const replay = await coordinator.queueUserMessage({
+        tenantId,
+        conversationId,
+        runId,
+        message: "same",
+        submissionId: "sub-persist",
+        senderUserId: "user-1",
+      });
+      expect(replay.idempotentReplay).toBe(true);
+      expect(replay.exchange.id).toBe(first.exchange.id);
+
+      await expect(
+        coordinator.queueUserMessage({
+          tenantId,
+          conversationId,
+          runId,
+          message: "changed",
+          submissionId: "sub-persist",
+          senderUserId: "user-1",
+        }),
+      ).rejects.toBeInstanceOf(ConversationCoordinatorError);
+
+      store.updateExchange(first.exchange.id, { status: "running", startedAt: nowIso() });
+      store.claimLease(conversationId, "dead-owner", 1);
+      store.updateConversation(conversationId, {
+        executionOwnerId: "dead-owner",
+        executionLeaseExpiresAt: new Date(Date.now() - 5_000).toISOString(),
+      });
+      await store.flush();
+      store.close();
+    });
+
+    await withOrganization(pool, tenantId, "service", async () => {
+      const store = new PostgresConversationStore(pool, {
+        instanceId: "instance-b",
+        leaseRenewalIntervalMs: 0,
+      });
+      await store.hydrate();
+      const coordinator = new ConversationCoordinator({ store, ownerId: "instance-b" });
+      const recovery = await recoverInterruptedConversations({
+        store,
+        coordinator,
+        ownerId: "instance-b",
+      });
+      expect(recovery.interrupted.length).toBeGreaterThan(0);
+      const exchanges = store.listExchanges(conversationId);
+      const interrupted = exchanges.find((exchange) => exchange.status === "interrupted");
+      expect(interrupted?.errorCode).toBe("SERVER_RESTART");
+      await store.flush();
+      store.close();
+    });
+  });
+});
+
+(!databaseUrl ? describe : describe.skip)("agent conversation persistence skip notice", () => {
+  it("skips PostgreSQL suite when MEMORY_TEST_DATABASE_URL is unset", () => {
+    expect(databaseUrl).toBeUndefined();
+  });
+});

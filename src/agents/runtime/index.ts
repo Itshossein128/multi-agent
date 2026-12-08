@@ -92,7 +92,13 @@ export {
   parseClaudeOutput,
   parseAgyStreamOutputWithSession,
   continuationPrompt,
+  directConversationPrompt,
 } from "./cliAgentExecutor";
+export {
+  classifySessionResumeError,
+  isResumeCapableCliProvider,
+} from "./sessionResumeErrors";
+export type { SessionResumeErrorKind } from "./sessionResumeErrors";
 export {
   STUDIO_MCP_BRIDGE_URL_ENV,
   STUDIO_MCP_BRIDGE_TOKEN_ENV,

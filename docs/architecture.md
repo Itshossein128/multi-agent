@@ -142,6 +142,16 @@ Legacy workflowهایی که contract ندارند همچنان معتبرند. 
 
 محافظ قبل از بررسی، مسیر واقعی فایل‌ها و پیوندهای نمادین را محاسبه می‌کند. مسیر بیرون از ریشه‌های مجاز با `SandboxBoundaryViolationError` رد می‌شود. برای محدود کردن دسترسی خواندن و نوشتن به یک مسیر میزبان در بررسی‌های این محافظ، آن مسیر را در `SANDBOX_FORBIDDEN_HOST_PATHS` تنظیم کنید.
 
+## Agent Conversations (Feature 024)
+
+هر agent call داخل یک Run یک **Agent Conversation** می‌سازد (یا برای `sessionMode`های `node`/`shared` به conversation موجود می‌پیوندد). مبادله‌های کاربر از صفحهٔ Run، خارج از `workflowCompiler` و بدون تغییر `studio_runs` / `studio_run_events` اجرا می‌شوند.
+
+- ذخیره: `studio_agent_conversations` (+ exchanges / events / approvals) با RLS؛ `InMemoryConversationStore` / `PostgresConversationStore`
+- اجرا: `ConversationCoordinator` (FIFO + lease) و `ConversationRunner` از طریق `AgentRuntime` با `captureSession` / `directConversation`
+- API: `GET/POST /runs/:runId/conversations…` و SSE `…/events`
+- ادامهٔ CLI از session واقعی provider؛ API از `"Studio-managed history"`؛ بدون auto-fallback روی `SESSION_UNAVAILABLE`
+- نگهداری session: `CONVERSATION_SESSION_RETENTION_DAYS` (پیش‌فرض ۳۰ روز)
+
 ## Observability
 
 Operational truth در `RunStore`/`StudioStore` و execution timeline است. OpenTelemetry و Langfuse فقط لایه‌ی deep observability اختیاری هستند و خرابی exporter نباید workflow را fail کند. usage و cost فقط وقتی نمایش داده می‌شوند که provider مقدار معتبر گزارش کرده باشد؛ cost تخمینی ساخته نمی‌شود.

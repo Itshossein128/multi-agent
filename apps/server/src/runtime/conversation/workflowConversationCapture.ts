@@ -1,0 +1,330 @@
+/**
+ * Workflow agent call wrapping for Feature 024 conversation capture.
+ */
+
+import {
+  CONVERSATION_DEFAULTS,
+  nowIso,
+  uid,
+  type AgentRecord,
+  type AgentSessionState,
+  type ExchangeOutput,
+  type ExchangeToolActivity,
+} from "@multi-agent/types";
+export type WorkflowAgentEvent = {
+  type: string;
+  timestamp?: string;
+  payload?: unknown;
+  agentId?: string;
+  nodeId?: string;
+  runId?: string;
+};
+import { boundText, historyKey, type ShortTermHistories } from "../../../../../src/agents/runtime/shortTermMemory";
+import { redact } from "../../adapters/langGraphEventAdapter";
+import type { ConversationCoordinator } from "./conversationCoordinator";
+import type { StoredAgentConversation, StoredConversationExchange } from "./contracts";
+
+export interface WorkflowConversationAttribution {
+  tenantId?: string;
+  nodeName: string;
+  turnNumber?: number;
+  branchKey?: string;
+  fanoutItemIndex?: number;
+  fanoutItemLabel?: string;
+  subgraphPath?: string[];
+}
+
+function continuationKindFor(agent: AgentRecord): StoredAgentConversation["continuationKind"] {
+  if (agent.backend.type === "api") return "studio_history";
+  if (agent.backend.type === "cli") {
+    const provider = agent.backend.provider;
+    if (provider === "codex" || provider === "claude-code" || provider === "agy" || provider === "cursor") {
+      return "provider_session";
+    }
+  }
+  return "none";
+}
+
+function providerFor(agent: AgentRecord): string {
+  return "provider" in agent.backend && agent.backend.provider
+    ? String(agent.backend.provider)
+    : agent.backend.type;
+}
+
+function asReplyText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && "content" in value) {
+    const content = (value as { content?: unknown }).content;
+    if (typeof content === "string") return content;
+    if (content !== undefined) return JSON.stringify(content);
+  }
+  return value !== undefined ? JSON.stringify(value) : "";
+}
+
+function workflowPromptMessage(input: { taskInstruction?: string; carrier: unknown }): string {
+  const parts: string[] = [];
+  if (input.taskInstruction?.trim()) parts.push(input.taskInstruction.trim());
+  const payload = redact(input.carrier);
+  parts.push(JSON.stringify(payload));
+  const combined = parts.join("\n\n");
+  return boundText(combined, CONVERSATION_DEFAULTS.maxMessageChars);
+}
+
+function buildStudioHistories(
+  exchanges: StoredConversationExchange[],
+  agent: AgentRecord,
+  nodeId: string,
+  runId: string,
+  workflowId: string,
+): ShortTermHistories | undefined {
+  const entries = exchanges
+    .filter((exchange) => exchange.status === "completed" && exchange.message)
+    .map((exchange, index) => ({
+      id: `${nodeId}:conv:${index + 1}`,
+      input: exchange.message,
+      output: exchange.reply ?? "",
+      ...(exchange.toolActivity.length
+        ? { toolSummary: exchange.toolActivity.map((t) => `${t.name}:${t.status}`).join("\n") }
+        : {}),
+    }));
+  if (!entries.length) return undefined;
+  const key = historyKey({
+    agent,
+    nodeId,
+    runId,
+    workflowId,
+    input: entries[entries.length - 1]?.input ?? "",
+    sessionMode: "node",
+  });
+  return {
+    [key]: {
+      entries,
+      maxEntries: Math.min(100, entries.length + 5),
+      maxTokens: 16384,
+    },
+  };
+}
+
+function trackToolEvent(
+  event: WorkflowAgentEvent,
+  toolActivity: ExchangeToolActivity[],
+): void {
+  if (event.type === "tool.started") {
+    const p = event.payload as Record<string, unknown> | undefined;
+    toolActivity.push({
+      toolCallId: String(p?.toolCallId ?? uid("tool")),
+      toolId: typeof p?.toolId === "string" ? p.toolId : undefined,
+      name: String(p?.name ?? p?.toolId ?? "tool"),
+      status: "started",
+      startedAt: event.timestamp ?? nowIso(),
+    });
+    return;
+  }
+  if (event.type === "tool.completed" || event.type === "tool.failed") {
+    const p = event.payload as Record<string, unknown> | undefined;
+    const toolCallId = String(p?.toolCallId ?? "");
+    const activity = toolActivity.find((item) => item.toolCallId === toolCallId);
+    if (activity) {
+      activity.status = event.type === "tool.completed" ? "completed" : "failed";
+      activity.completedAt = event.timestamp ?? nowIso();
+      if (event.type === "tool.failed") activity.summary = String(p?.error ?? "failed");
+    }
+  }
+}
+
+async function patchConversationSession(
+  coordinator: ConversationCoordinator,
+  conversation: StoredAgentConversation,
+  session: AgentSessionState,
+): Promise<void> {
+  const chain = [...conversation.sessionIdChain];
+  if (session.sessionId && session.sessionId !== conversation.latestSessionId) {
+    chain.push(session.sessionId);
+  }
+  await coordinator.getStore().updateConversation(conversation.id, {
+    latestSessionId: session.sessionId,
+    sessionIdChain: chain,
+    lastActivityAt: nowIso(),
+  });
+}
+
+export interface WorkflowAgentRunHooks {
+  onSessionUpdate?: (session: AgentSessionState) => void;
+  onAgentEvent?: (event: WorkflowAgentEvent) => void;
+  resumeSession?: AgentSessionState;
+  shortTermHistories?: ShortTermHistories;
+}
+
+/**
+ * Wraps a workflow agent invocation with optional conversation FIFO capture.
+ * When coordinator is absent, runs execute() unchanged (still expects captureSession upstream).
+ */
+export async function executeWorkflowAgentWithCapture<T>(
+  coordinator: ConversationCoordinator | undefined,
+  attribution: WorkflowConversationAttribution,
+  agent: AgentRecord,
+  input: {
+    runId: string;
+    nodeId: string;
+    workflowId: string;
+    sessionMode?: import("@multi-agent/types").AgentSessionMode;
+    sessionKey?: string;
+    taskInstruction?: string;
+    carrier: unknown;
+    signal?: AbortSignal;
+  },
+  hooks: WorkflowAgentRunHooks,
+  execute: (patched: WorkflowAgentRunHooks) => Promise<T>,
+): Promise<T> {
+  if (!coordinator || !attribution.tenantId?.trim()) {
+    return execute(hooks);
+  }
+
+  const tenantId = attribution.tenantId.trim();
+  const sessionMode = input.sessionMode ?? "stateless";
+  const reusedSession = sessionMode === "node" || sessionMode === "shared";
+
+  let conversation = await coordinator.ensureWorkflowConversation({
+    id: uid("conv"),
+    tenantId,
+    runId: input.runId,
+    agentId: agent.id,
+    agentName: agent.name,
+    nodeId: input.nodeId,
+    nodeName: attribution.nodeName,
+    sessionKey: input.sessionKey,
+    sessionMode,
+    backendType: agent.backend.type as StoredAgentConversation["backendType"],
+    provider: providerFor(agent),
+    continuationKind: continuationKindFor(agent),
+    origin: "workflow",
+    turnNumber: attribution.turnNumber ?? 1,
+    branchKey: attribution.branchKey,
+    fanoutItemIndex: attribution.fanoutItemIndex,
+    fanoutItemLabel: attribution.fanoutItemLabel,
+    subgraphPath: attribution.subgraphPath,
+    availabilityState: continuationKindFor(agent) === "none" ? "provider_cannot_resume" : "active",
+    lastActivityAt: nowIso(),
+    retentionExpiresAt: new Date(
+      Date.now() + CONVERSATION_DEFAULTS.retentionDays * 86_400_000,
+    ).toISOString(),
+  });
+
+  const message = workflowPromptMessage({
+    taskInstruction: input.taskInstruction,
+    carrier: input.carrier,
+  });
+
+  let exchange: StoredConversationExchange;
+  if (reusedSession) {
+    exchange = await coordinator.acquireWorkflowTurn(conversation.id, {
+      tenantId,
+      runId: input.runId,
+      message,
+      workflowInvocationId: `${input.nodeId}:${nowIso()}`,
+      signal: input.signal,
+    });
+  } else {
+    await coordinator.acquireImmediateLease(conversation.id);
+    exchange = await coordinator.recordWorkflowExchange({
+      tenantId,
+      conversationId: conversation.id,
+      runId: input.runId,
+      message,
+      workflowInvocationId: `${input.nodeId}:${nowIso()}`,
+      status: "running",
+    });
+  }
+
+  const sessionIdBefore = conversation.latestSessionId;
+  let sessionIdAfter = sessionIdBefore;
+  const toolActivity: ExchangeToolActivity[] = [];
+
+  let resumeSession = hooks.resumeSession;
+  if (conversation.latestSessionId) {
+    resumeSession = {
+      ...(resumeSession ?? {
+        sessionKey: input.sessionKey ?? input.nodeId,
+        provider: providerFor(agent),
+        agentId: agent.id,
+        nodeId: input.nodeId,
+        turnCount: Math.max(0, conversation.exchangeCount),
+        createdAt: conversation.createdAt,
+        updatedAt: nowIso(),
+      }),
+      sessionId: conversation.latestSessionId,
+      updatedAt: nowIso(),
+    };
+  }
+
+  let shortTermHistories = hooks.shortTermHistories;
+  if (conversation.continuationKind === "studio_history") {
+    const priorExchanges = await coordinator.getStore().listExchanges(conversation.id);
+    shortTermHistories = buildStudioHistories(
+      priorExchanges.filter((item) => item.id !== exchange.id),
+      agent,
+      input.nodeId,
+      input.runId,
+      input.workflowId,
+    ) ?? shortTermHistories;
+  }
+
+  const patched: WorkflowAgentRunHooks = {
+    ...hooks,
+    resumeSession,
+    shortTermHistories,
+    onSessionUpdate: (session) => {
+      sessionIdAfter = session.sessionId;
+      void patchConversationSession(coordinator, conversation, session);
+      hooks.onSessionUpdate?.(session);
+    },
+    onAgentEvent: (event) => {
+      trackToolEvent(event, toolActivity);
+      hooks.onAgentEvent?.(event);
+    },
+  };
+
+  try {
+    const result = await execute(patched);
+    const reply = boundText(asReplyText(result), CONVERSATION_DEFAULTS.maxMessageChars);
+    const output: ExchangeOutput | undefined =
+      result && typeof result === "object" ? { raw: redact(result) } : undefined;
+
+    await coordinator.completeWorkflowExchange(exchange.id, {
+      reply,
+      output,
+      toolActivity,
+      sessionIdBefore,
+      sessionIdAfter,
+      status: "completed",
+    });
+
+    const refreshed = await coordinator.getStore().getConversation(conversation.id);
+    if (refreshed) {
+      const chain = [...refreshed.sessionIdChain];
+      if (sessionIdAfter && sessionIdAfter !== sessionIdBefore && !chain.includes(sessionIdAfter)) {
+        chain.push(sessionIdAfter);
+      }
+      await coordinator.getStore().updateConversation(conversation.id, {
+        latestSessionId: sessionIdAfter ?? refreshed.latestSessionId,
+        sessionIdChain: chain,
+        exchangeCount: refreshed.exchangeCount + 1,
+        lastActivityAt: nowIso(),
+      });
+    }
+    return result;
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    await coordinator.completeWorkflowExchange(exchange.id, {
+      status: "failed",
+      errorCode: "EXECUTION_FAILED",
+      errorMessage,
+      toolActivity,
+      sessionIdBefore,
+      sessionIdAfter,
+    });
+    throw error;
+  } finally {
+    await coordinator.releaseWorkflowTurn(conversation.id);
+  }
+}

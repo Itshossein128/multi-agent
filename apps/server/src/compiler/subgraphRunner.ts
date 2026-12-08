@@ -141,6 +141,7 @@ export function createStudioSubgraphRunner(deps: SubgraphRunnerDeps): NonNullabl
       workflowId: child.id,
       tools: tools ?? baseOptions?.tools,
       nestingDepth: args.nestingDepth,
+      subgraphPath: [...(baseOptions?.subgraphPath ?? []), args.parentNodeId],
       signal: args.signal ?? baseOptions?.signal,
       pendingHuman: savedChildPendingHuman,
       // Nested graphs may themselves contain subgraphs.

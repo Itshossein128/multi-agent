@@ -45,6 +45,11 @@ import { validateWorkflow, type WorkflowValidationLimits } from "./validation";
 import { ToolRuntime } from "../../../../src/tools";
 import { AbortableSemaphore } from "../runtime/semaphore";
 import { abortableDelay, abortError, coerceBranchCarrier, combineSignals, extractStructuredResultEnvelope, isGraphInterrupt, retryDelay, asToolInput } from "../runtime/execUtils";
+import type { ConversationCoordinator } from "../runtime/conversation/conversationCoordinator";
+import {
+  executeWorkflowAgentWithCapture,
+  type WorkflowConversationAttribution,
+} from "../runtime/conversation/workflowConversationCapture";
 
 export class UnsupportedPhase4NodeError extends Error {
   constructor(public readonly nodeId: string, node: WorkflowNode) {
@@ -205,6 +210,10 @@ export interface CompileOptions {
     shortTermHistories?: ShortTermHistories;
     resumeDecision?: unknown;
   }) => Promise<unknown>;
+  /** Feature 024: optional per-workflow agent conversation capture. */
+  conversationCoordinator?: ConversationCoordinator;
+  /** Nested subgraph labels for conversation attribution (innermost last). */
+  subgraphPath?: string[];
 }
 
 function isGapAuditorNode(node: { config: unknown }): boolean {
@@ -987,7 +996,15 @@ export function compileWorkflow(
                       let itemUpdates: unknown[] = [];
                       itemOutput = options.agentRunner
                         ? await options.agentRunner(targetAgent, itemState, { runId, nodeId: itemNodeId, signal: itemSignal })
-                        : await runAgentThroughRuntime(targetAgent, itemState, {
+                        : await runWorkflowAgentNode(options, {
+                            nodeName: node.id,
+                            fanoutItemIndex: index,
+                            fanoutItemLabel:
+                              typeof item === "string"
+                                ? item.slice(0, 200)
+                                : `item-${index}`,
+                            branchKey: branchKey ?? undefined,
+                          }, targetAgent, itemState, {
                             runId,
                             nodeId: itemNodeId,
                             workflowId: options.workflowId ?? definition.id,
@@ -1209,7 +1226,11 @@ export function compileWorkflow(
                 }
                 value = options.agentRunner
                   ? await options.agentRunner(agent, reinvokeState, { runId, nodeId: node.id, signal })
-                  : await runAgentThroughRuntime(agent, reinvokeState, {
+                  : await runWorkflowAgentNode(options, {
+                      nodeName: node.id,
+                      turnNumber: attempt,
+                      branchKey: branchKey ?? undefined,
+                    }, agent, reinvokeState, {
                       runId,
                       nodeId: node.id,
                       workflowId: options.workflowId ?? definition.id,
@@ -1270,7 +1291,11 @@ export function compileWorkflow(
               }
               value = options.agentRunner
                 ? await options.agentRunner(agent, executionState, { runId, nodeId: node.id, signal })
-                : await runAgentThroughRuntime(agent, executionState, {
+                : await runWorkflowAgentNode(options, {
+                    nodeName: node.id,
+                    turnNumber: attempt,
+                    branchKey: branchKey ?? undefined,
+                  }, agent, executionState, {
                   runId,
                   nodeId: node.id,
                   workflowId: options.workflowId ?? definition.id,
@@ -1968,6 +1993,7 @@ async function runAgentThroughRuntime(
     resumePromptMode: meta.resumePromptMode,
     resumeSession: meta.resumeSession,
     shortTermMemoryMaxTokens: meta.shortTermMemoryMaxTokens,
+    captureSession: true,
   })) {
     meta.onAgentEvent?.(event);
     if (event.type === "agent.completed" || event.type === "agent.output") {
@@ -1981,4 +2007,57 @@ async function runAgentThroughRuntime(
     }
   }
   return lastContent;
+}
+
+type WorkflowAgentCallMeta = Parameters<typeof runAgentThroughRuntime>[2];
+
+async function runWorkflowAgentNode(
+  options: CompileOptions,
+  attribution: Omit<WorkflowConversationAttribution, "subgraphPath" | "tenantId">,
+  agent: AgentRecord,
+  state: RuntimeState,
+  meta: WorkflowAgentCallMeta,
+): Promise<unknown> {
+  return executeWorkflowAgentWithCapture(
+    options.conversationCoordinator,
+    {
+      ...attribution,
+      subgraphPath: options.subgraphPath,
+      tenantId: options.credentialPrincipal?.tenantId,
+    },
+    agent,
+    {
+      runId: meta.runId,
+      nodeId: meta.nodeId,
+      workflowId: meta.workflowId,
+      sessionMode: meta.sessionMode,
+      sessionKey: meta.sessionKey,
+      taskInstruction: meta.taskInstruction,
+      carrier: state.lastValue ?? state.input,
+      signal: meta.signal,
+    },
+    {
+      onSessionUpdate: meta.onSessionUpdate,
+      onAgentEvent: meta.onAgentEvent
+        ? (event) => { meta.onAgentEvent!(event as never); }
+        : undefined,
+      resumeSession: meta.resumeSession,
+      shortTermHistories: state.shortTermHistories,
+    },
+    (hooks) => runAgentThroughRuntime(
+      agent,
+      {
+        ...state,
+        shortTermHistories: hooks.shortTermHistories ?? state.shortTermHistories,
+      },
+      {
+        ...meta,
+        onSessionUpdate: hooks.onSessionUpdate,
+        onAgentEvent: hooks.onAgentEvent
+          ? (event) => { hooks.onAgentEvent!(event as never); }
+          : undefined,
+        resumeSession: hooks.resumeSession,
+      },
+    ),
+  );
 }

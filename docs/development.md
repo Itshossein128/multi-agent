@@ -112,6 +112,23 @@ When a run pauses with structured `needs_human` questions (or a legacy clarifica
 
 These are distinct from Approve/Reject at `POST /runs/:runId/approvals/:approvalId/resolve`. Focused regression: `tests/clarificationResponse.test.ts`, `tests/workflowRuntimeContracts.test.ts`, `tests/taskBoardPhase2.test.ts`.
 
+## Agent Conversations
+
+Direct chat with any agent call of a Run (post-run and mid-run) lives under `/runs/:runId/conversations/*` and the Run page **Agent Conversations** panel.
+
+- Migration: `infrastructure/studio/migrations/029_agent_conversations.sql` (applied by `pnpm db:migrate`)
+- Retention: `CONVERSATION_SESSION_RETENTION_DAYS` (default `30`)
+- Deterministic CLI fixture: `tests/fixtures/mockResumableCli.cjs`
+- Focused tests:
+
+```bash
+pnpm test --runInBand tests/agentConversations.foundation.test.ts
+pnpm test --runInBand tests/agentConversations.test.ts tests/agentConversationPolicy.test.ts tests/agentConversationMidRun.test.ts
+# PostgreSQL durability (optional):
+# $env:MEMORY_TEST_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
+pnpm test --runInBand tests/agentConversationPersistence.test.ts
+```
+
 ## Credential Broker
 
 کد broker در `src/broker/` است و هر دو سمت را دارد: سرویس مستقل (سرور) و client سرور اجرایی (`HttpCredentialGateway` در `src/security/credentialGateway.ts`).

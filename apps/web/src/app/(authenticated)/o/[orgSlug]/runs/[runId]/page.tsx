@@ -37,6 +37,8 @@ import { RunThinkingSection } from "@/components/runs/RunThinkingSection";
 import { LiveApprovalBanner } from "@/components/workflow/live/LiveApprovalBanner";
 import { ReadableContent } from "@/components/runs/ReadableContent";
 import { RunDeliveryBadge, RunDeliveryOutcomeBanner } from "@/components/runs/RunDeliveryOutcomeBanner";
+import { AgentConversationsSection } from "@/components/runs/AgentConversationsSection";
+import { RunCancelConfirmDialog } from "@/components/runs/RunCancelConfirmDialog";
 import { formatDateTime } from "@/lib/formatDateTime";
 import { getRunDeliveryOutcome, isAttentionDeliveryOutcome } from "@/lib/runDeliveryOutcome";
 import {
@@ -277,6 +279,9 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
   const [controlError, setControlError] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<"id" | "error" | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [cancellingRun, setCancellingRun] = useState(false);
+  const [activeUserExchangesCount, setActiveUserExchangesCount] = useState(0);
   const load = useRunStore((state) => state.load);
   const attach = useRunStore((state) => state.attach);
 
@@ -560,7 +565,7 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
             </>
           )}
           {runActive && (
-            <Button variant="destructive" size="sm" onClick={() => void runService.cancelRun(runId)}>
+            <Button variant="destructive" size="sm" onClick={() => setCancelDialogOpen(true)}>
               <Ban className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
               Cancel
             </Button>
@@ -804,6 +809,34 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
           <ReadableContent text={formattedRunOutput} />
         </section>
       )}
+
+      {run && (
+        <AgentConversationsSection
+          runId={runId}
+          runStatus={run.status}
+          onMetaChange={({ activeUserExchangesCount: count }) => setActiveUserExchangesCount(count)}
+        />
+      )}
+
+      <RunCancelConfirmDialog
+        open={cancelDialogOpen}
+        activeUserExchangesCount={activeUserExchangesCount}
+        busy={cancellingRun}
+        onCancel={() => {
+          if (!cancellingRun) setCancelDialogOpen(false);
+        }}
+        onConfirm={() => {
+          setCancellingRun(true);
+          setControlError(null);
+          void runService
+            .cancelRun(runId)
+            .then(() => setCancelDialogOpen(false))
+            .catch((error) => {
+              setControlError(error instanceof Error ? error.message : "Unable to cancel run.");
+            })
+            .finally(() => setCancellingRun(false));
+        }}
+      />
 
       <RunThinkingSection events={events} run={run} definition={definition} />
 

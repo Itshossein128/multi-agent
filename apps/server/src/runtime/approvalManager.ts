@@ -6,6 +6,7 @@ import type { RuntimeGuardrails } from "./guardrails";
 import { compileWorkflow, type CompileOptions, type AgentExecutionEvent } from "../compiler/workflowCompiler";
 import type { RuntimeState } from "../compiler/workflowCompiler";
 import type { StudioPrincipal, StudioStore } from "../../../../src/studio/contracts";
+import type { ConversationCoordinator } from "./conversation/conversationCoordinator";
 
 export interface ApprovalManagerDependencies {
   store: RunStoreContract;
@@ -35,6 +36,7 @@ export interface ApprovalManagerDependencies {
   studioStore?: StudioStore;
   /** Resolve Studio principal for nested subgraph access on resume. */
   studioPrincipalForRun?: (runId: string) => StudioPrincipal | undefined;
+  conversationCoordinator?: ConversationCoordinator;
 }
 
 export interface PausedContext {
@@ -254,6 +256,7 @@ export class ApprovalManager {
         },
         branchSignals: this.deps.branchControllers.get(runId),
         onAgentEvent: (event: AgentExecutionEvent) => { this.deps.appendAgentEvent(runId, event); },
+        conversationCoordinator: this.deps.conversationCoordinator,
       } satisfies CompileOptions;
       const studioPrincipal = this.deps.studioPrincipalForRun?.(runId);
       const compiled = compileWorkflow(context.workflow, context.agents, {

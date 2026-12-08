@@ -74,6 +74,14 @@ const KNOWN_STUDIO_MIGRATIONS = [
   "019_tenant_constraints.sql",
   "020_rls_prerequisites.sql",
   "021_run_initiator.sql",
+  "022_tenant_composite_constraints.sql",
+  "023_rls_prerequisites_complete.sql",
+  "024_enable_rls.sql",
+  "025_run_provenance.sql",
+  "026_recovery_organizations.sql",
+  "027_deletion_fence.sql",
+  "028_organization_lifecycle.sql",
+  "029_agent_conversations.sql",
 ];
 
 const KNOWN_MEMORY_MIGRATIONS = [
@@ -132,7 +140,7 @@ export async function runOnboarding(options: OnboardingOptions = {}): Promise<On
   report.database.memoryDatabaseUrlConfigured = Boolean(memoryUrl);
   report.database.configured = Boolean(studioUrl || memoryUrl);
 
-  const vectorEnabled = Boolean(options.vectorEnabled || process.env.MEMORY_VECTOR_ENABLED === "true");
+  const vectorEnabled = options.vectorEnabled ?? (process.env.MEMORY_VECTOR_ENABLED === "true");
 
   let studioPool: Pool | undefined;
   let memoryPool: Pool | undefined;

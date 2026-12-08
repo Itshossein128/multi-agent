@@ -83,21 +83,26 @@ export class AgentRuntime {
     };
     const memory = input.agent.memory;
     const sessionContinuationEnabled = input.sessionMode === "node" || input.sessionMode === "shared";
+    // Direct conversations for API agents inject Studio-managed history via shortTermHistories.
+    const directConversationHistory = Boolean(input.directConversation) && input.agent.backend.type === "api";
     const shortEnabled =
       (memory?.enabled && memory.shortTerm?.enabled !== false) ||
-      (sessionContinuationEnabled && input.agent.backend.type !== "cli");
+      (sessionContinuationEnabled && input.agent.backend.type !== "cli") ||
+      directConversationHistory;
     const key = historyKey(input);
     const store = input.memoryStore ?? new Map<string, { input: unknown; output: unknown }[]>();
     const maxEntries = boundedInteger(memory?.maxEntries, 20, 100);
     const priorHistoryMaxTokens =
-      input.sessionMode === "shared" ? input.shortTermHistories?.[key]?.maxTokens : undefined;
+      input.sessionMode === "shared" || directConversationHistory
+        ? input.shortTermHistories?.[key]?.maxTokens
+        : undefined;
     const defaultMaxTokens =
       input.sessionMode === "shared"
         ? SHARED_SESSION_DEFAULT_SHORT_TERM_MEMORY_MAX_TOKENS
         : DEFAULT_SHORT_TERM_MEMORY_MAX_TOKENS;
     const maxTokens = boundedInteger(
       input.shortTermMemoryMaxTokens ??
-        (input.sessionMode === "shared"
+        (input.sessionMode === "shared" || directConversationHistory
           ? (priorHistoryMaxTokens ?? memory?.shortTerm?.maxTokens)
           : memory?.shortTerm?.maxTokens),
       defaultMaxTokens,
@@ -107,7 +112,7 @@ export class AgentRuntime {
     const prior = input.shortTermHistories
       ? checkpointEntries
       : (store.get(key) ?? []).map((entry, i) => ({ ...(entry as { input: unknown; output: unknown; toolSummary?: string }), id: String(i) }));
-    const history = shortEnabled && memory?.mode !== "write"
+    const history = (shortEnabled && memory?.mode !== "write") || directConversationHistory
       ? boundHistory({ entries: prior, maxEntries, maxTokens }).entries.map(({ input, output, toolSummary }) => ({
           input,
           output,
@@ -300,7 +305,7 @@ export class AgentRuntime {
     }
     yield completion;
     input.signal?.throwIfAborted();
-    if (sessionContinuationEnabled && input.onSessionUpdate && !executorUpdatedSession) {
+    if ((sessionContinuationEnabled || (input.captureSession && input.agent.backend.type !== "cli")) && input.onSessionUpdate && !executorUpdatedSession) {
       const now = nowIso();
       const effectiveSessionKey = input.sessionMode === "shared"
         ? (input.sessionKey?.trim() || input.nodeId)
@@ -319,7 +324,7 @@ export class AgentRuntime {
         updatedAt: now,
       });
     }
-    if (shortEnabled && memory?.mode !== "read") {
+    if ((shortEnabled || directConversationHistory) && memory?.mode !== "read") {
       const toolSummaryBudget = Math.min(8192, Math.floor(maxTokens / 6));
       const clippedToolSummary = observedToolSummary && toolSummaryBudget > 0
         ? boundText(observedToolSummary, toolSummaryBudget)

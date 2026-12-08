@@ -15,6 +15,7 @@ export * from "./branching";
 export * from "./archetype";
 export * from "./topologyIssueCodes";
 export * from "./supervisorOutcome";
+export * from "./agentConversations";
 import type { ToolRecord } from "./toolConfiguration";
 import type { NodeContract, NodeResultEnvelope } from "./nodeContract";
 import type { WorkflowArchetypeCategory, WorkflowArchetypeConfig } from "./archetype";

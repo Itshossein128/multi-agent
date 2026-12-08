@@ -17,6 +17,7 @@ describe("Local First-Run Onboarding Assistant", () => {
     delete process.env.DATABASE_URL;
     delete process.env.STUDIO_DATABASE_URL;
     delete process.env.MEMORY_DATABASE_URL;
+    delete process.env.MEMORY_VECTOR_ENABLED;
   });
 
   afterAll(() => {

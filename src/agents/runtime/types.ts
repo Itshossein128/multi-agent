@@ -115,6 +115,18 @@ export interface AgentExecutionInput {
   onSessionUpdate?: (session: AgentSessionState) => void;
   /** Node-level short-term history byte/token ceiling override (64-65536). */
   shortTermMemoryMaxTokens?: number;
+  /**
+   * When true, resume-capable CLI providers persist/capture a real provider session ID
+   * even if sessionMode is "stateless". Does not change in-Run session reuse semantics —
+   * callers must not write captured sessions into workflow agentSessions for stateless calls.
+   */
+  captureSession?: boolean;
+  /**
+   * When true, this invocation is a direct user conversation turn (not a workflow node).
+   * CLI resume skips review-loop continuation boilerplate and sends the user message directly.
+   * API agents use shortTermHistories for Studio-managed history replay.
+   */
+  directConversation?: boolean;
 }
 
 /**

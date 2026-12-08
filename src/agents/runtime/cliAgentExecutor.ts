@@ -162,15 +162,23 @@ export class CliAgentExecutor implements AgentExecutor {
       this.runtimePolicy.workerMode,
     );
     const sessionEnabled = input.sessionMode === "node" || input.sessionMode === "shared";
+    // captureSession: persist/capture a real provider session on otherwise-stateless
+    // workflow calls for Agent Conversations without changing in-Run reuse semantics.
+    const resumeCapable =
+      backend.provider === "codex"
+      || backend.provider === "claude-code"
+      || backend.provider === "agy"
+      || backend.provider === "cursor";
+    const sessionPersistenceEnabled = sessionEnabled || (Boolean(input.captureSession) && resumeCapable);
     const effectiveSessionKey = input.sessionMode === "shared"
       ? (input.sessionKey?.trim() || input.nodeId)
       : input.nodeId;
-    const resumingSession = sessionEnabled
+    const resumingSession = sessionPersistenceEnabled
       && input.resumeSession?.sessionId
       && (!input.resumeSession.provider || input.resumeSession.provider === backend.provider)
       ? input.resumeSession
       : undefined;
-    const { args: baseArgs, provisionalSessionId } = sessionEnabled
+    const { args: baseArgs, provisionalSessionId } = sessionPersistenceEnabled
       ? sessionCommandArgs(backend, this.runtimePolicy.workerMode, resumingSession?.sessionId)
       : { args: commandArgs(backend, this.runtimePolicy.workerMode), provisionalSessionId: undefined };
 
@@ -217,10 +225,12 @@ export class CliAgentExecutor implements AgentExecutor {
         executable: spawnExecutable,
         args,
         ...(mcpBridge ? { mcpTools: resolvedTools.map((tool) => tool.name || tool.id) } : {}),
-        ...(sessionEnabled
+        ...(sessionPersistenceEnabled
           ? {
-              sessionMode: input.sessionMode,
+              sessionMode: input.sessionMode ?? (input.captureSession ? "stateless" : undefined),
               sessionKey: effectiveSessionKey,
+              ...(input.captureSession && !sessionEnabled ? { captureSession: true } : {}),
+              ...(input.directConversation ? { directConversation: true } : {}),
               ...(resumingSession ? { sessionId: resumingSession.sessionId, sessionResumed: true, sessionTurn: resumingSession.turnCount + 1 } : { sessionResumed: false, sessionTurn: 1 }),
             }
           : {}),
@@ -267,9 +277,12 @@ export class CliAgentExecutor implements AgentExecutor {
       };
 
       const mcpToolsSection = mcpBridge ? formatCliMcpToolsPromptSection(resolvedTools) : "";
-      const composedPrompt = resumingSession && input.resumePromptMode !== "full"
-        ? continuationPrompt(input, resumingSession)
-        : prompt(input, mcpToolsSection);
+      // Direct conversation resumes send the user message as-is (no review-loop boilerplate).
+      const composedPrompt = input.directConversation && resumingSession
+        ? directConversationPrompt(input)
+        : resumingSession && input.resumePromptMode !== "full"
+          ? continuationPrompt(input, resumingSession)
+          : prompt(input, mcpToolsSection);
       const workerInput = backend.provider === "agy" ? agyStreamInput(composedPrompt) : composedPrompt;
       const handle = await this.workerRuntime.start(spec, input.signal, workerInput, launchSecrets);
 
@@ -349,15 +362,15 @@ export class CliAgentExecutor implements AgentExecutor {
           const parsedAgy = parseAgyStreamOutputWithSession(result.stdout);
           outputContent = parsedAgy.response;
           detectedSessionId = parsedAgy.sessionId;
-        } else if (backend.provider === "codex" && (sessionEnabled || args.includes("--json"))) {
+        } else if (backend.provider === "codex" && (sessionPersistenceEnabled || args.includes("--json"))) {
           const parsedCodex = parseCodexOutput(result.stdout);
           outputContent = parsedCodex.content;
           detectedSessionId = parsedCodex.sessionId;
-        } else if (backend.provider === "claude-code" && sessionEnabled) {
+        } else if (backend.provider === "claude-code" && sessionPersistenceEnabled) {
           const parsedClaude = parseClaudeOutput(result.stdout);
           outputContent = parsedClaude.content;
           detectedSessionId = parsedClaude.sessionId ?? provisionalSessionId;
-        } else if (backend.provider === "cursor" && (sessionEnabled || hasCursorJsonOutputFormat(args))) {
+        } else if (backend.provider === "cursor" && (sessionPersistenceEnabled || hasCursorJsonOutputFormat(args))) {
           const parsedCursor = parseCursorOutput(result.stdout);
           outputContent = parsedCursor.content;
           detectedSessionId = parsedCursor.sessionId;
@@ -366,7 +379,7 @@ export class CliAgentExecutor implements AgentExecutor {
         }
 
         let updatedSession: AgentSessionState | undefined;
-        if (sessionEnabled) {
+        if (sessionPersistenceEnabled) {
           const now = nowIso();
           const finalSessionId =
             detectedSessionId
@@ -489,6 +502,24 @@ function assembledContextToPrompt(ctx: import("./contextAssembler").AssembledCon
     }
   }
   return sections.filter(Boolean).join("\n\n");
+}
+
+/**
+ * Direct user-conversation prompt for resumed CLI sessions.
+ * Sends the user's message without review-loop "prior to review" boilerplate.
+ */
+export function directConversationPrompt(input: AgentExecutionInput): string {
+  const serialize = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value ?? {});
+  if (typeof input.input === "string" && input.input.trim()) return input.input;
+  if (input.assembledContext) {
+    for (const item of input.assembledContext.items) {
+      if (item.source === "task") {
+        const content = item.content as Record<string, unknown>;
+        if (typeof content.text === "string" && content.text.trim()) return content.text;
+      }
+    }
+  }
+  return serialize(input.input);
 }
 
 /**

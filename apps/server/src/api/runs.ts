@@ -10,6 +10,9 @@ import type { PrincipalResolver } from "../auth/authorization";
 import { requireOrganizationContext, respondWithApiError, type PrincipalVariables } from "./shared/http";
 import { streamRunEvents } from "./runs/eventStream";
 import { RunApiService } from "./runs/runApiService";
+import { ConversationApiService } from "./runs/conversationApiService";
+import { streamConversationEvents } from "./runs/conversationEventStream";
+import { toExchangeView } from "../runtime/conversation/contracts";
 
 type RunVariables = PrincipalVariables;
 
@@ -18,6 +21,7 @@ export function createRunsRouter(
   resolveMemoryAccess: MemoryAccessResolver = async () => null,
   studioStore?: StudioStore,
   resolvePrincipal: PrincipalResolver = resolveRequestPrincipal,
+  conversationService?: ConversationApiService,
 ) {
   const app = new Hono<{ Variables: RunVariables }>();
   const service = new RunApiService(executor, resolveMemoryAccess, studioStore, resolvePrincipal);
@@ -82,5 +86,55 @@ export function createRunsRouter(
     return c.json(await service.retry(c.req.param("runId"), c.req.raw, c.get("principal"), { mode }), 202);
   });
   app.get("/:runId/events", (c) => streamRunEvents(c, service.store, c.req.param("runId"), Number(c.req.query("sequence") ?? c.req.header("Last-Event-ID") ?? 0) || 0));
+
+  if (conversationService) {
+    const conv = conversationService;
+    app.get("/:runId/conversations", async (c) => c.json(await conv.listConversations(c.req.param("runId"), c.get("principal"))));
+    app.get("/:runId/conversations/:conversationId", async (c) => c.json(await conv.getConversation(c.req.param("runId"), c.req.param("conversationId"), c.get("principal"))));
+    app.post("/:runId/conversations/:conversationId/messages", async (c) => {
+      const body = await c.req.json<import("@multi-agent/types").SubmitConversationMessageRequest>().catch(() => ({} as import("@multi-agent/types").SubmitConversationMessageRequest));
+      const result = await conv.submitMessage(
+        c.req.param("runId"),
+        c.req.param("conversationId"),
+        body,
+        c.get("principal"),
+        c.req.header("Idempotency-Key") ?? undefined,
+      );
+      return c.json(result, result.idempotentReplay ? 200 : 202);
+    });
+    app.get("/:runId/conversations/:conversationId/events", (c) => {
+      const after = Number(c.req.query("sequence") ?? c.req.header("Last-Event-ID") ?? 0) || 0;
+      return streamConversationEvents(c, conv.getEventStore(), c.req.param("conversationId"), after);
+    });
+    app.post("/:runId/conversations/:conversationId/exchanges/:exchangeId/cancel", async (c) => {
+      const exchangeId = c.req.param("exchangeId");
+      const result = await conv.cancelExchange(
+        c.req.param("runId"),
+        c.req.param("conversationId"),
+        exchangeId,
+        c.get("principal"),
+      );
+      const exchange = await conv.getEventStore().getExchange(exchangeId);
+      return c.json({ exchange: exchange ? toExchangeView(exchange) : null }, result.httpStatus);
+    });
+    app.post("/:runId/conversations/:conversationId/exchanges/:exchangeId/approvals/:approvalId/resolve", async (c) => {
+      const body = await c.req.json<import("@multi-agent/types").ResolveConversationApprovalRequest>().catch(() => ({} as import("@multi-agent/types").ResolveConversationApprovalRequest));
+      const result = await conv.resolveApproval(
+        c.req.param("runId"),
+        c.req.param("conversationId"),
+        c.req.param("exchangeId"),
+        c.req.param("approvalId"),
+        body,
+        c.get("principal"),
+      );
+      return c.json(result, 202);
+    });
+    app.post("/:runId/conversations/fresh", async (c) => {
+      const body = await c.req.json<import("@multi-agent/types").StartFreshConversationRequest>();
+      const result = await conv.startFresh(c.req.param("runId"), body, c.get("principal"));
+      return c.json(result, 201);
+    });
+  }
+
   return { app, executor };
 }

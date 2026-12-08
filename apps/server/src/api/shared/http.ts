@@ -31,6 +31,18 @@ export class ApiError extends Error {
   }
 }
 
+export class CodedApiError extends ApiError {
+  constructor(
+    status: ContentfulStatusCode,
+    message: string,
+    public readonly code: string,
+    details?: Record<string, unknown>,
+  ) {
+    super(status, message, details);
+    this.name = "CodedApiError";
+  }
+}
+
 export function requirePrincipal(
   resolvePrincipal: PrincipalResolver = resolveRequestPrincipal,
 ): MiddlewareHandler<{ Variables: PrincipalVariables }> {
@@ -46,6 +58,13 @@ export function requirePrincipal(
 export function respondWithApiError(error: unknown, context: Context) {
   if (error instanceof ConfigurationValidationError || error instanceof ContractViolationError || error instanceof ToolInputValidationError || error instanceof ToolPolicyError) return context.json({ error: error.message }, 400);
   if (error instanceof PermissionDeniedError) return context.json({ error: "Permission denied", code: error.code }, 403);
+  if (error instanceof CodedApiError) {
+    return context.json({
+      error: error.message,
+      code: error.code,
+      details: (error.details && typeof error.details === "object" ? error.details : {}) as Record<string, unknown>,
+    }, error.status);
+  }
   if (error instanceof ApiError && error.status < 500) {
     if (error.status === 404) return context.json({ error: "Not found" }, 404);
     return context.json(error.details !== undefined ? { error: error.message, details: error.details } : { error: error.message }, error.status);
