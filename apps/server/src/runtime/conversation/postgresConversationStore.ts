@@ -311,16 +311,49 @@ export class PostgresConversationStore implements ConversationStoreContract {
     return updated;
   }
 
-  claimLease(
+  async claimLease(
     conversationId: string,
     ownerId: string,
     leaseDurationMs: number,
-  ): ConversationLeaseClaim | null {
+  ): Promise<ConversationLeaseClaim | null> {
     this.assertHealthy();
     const before = this.memory.getConversation(conversationId);
     const claim = this.memory.claimLease(conversationId, ownerId, leaseDurationMs);
     if (!claim) return null;
-    this.enqueueFor(conversationId, async () => {
+    const tenantId = before?.tenantId ?? this.memory.getConversation(conversationId)?.tenantId;
+    try {
+      await this.persistLeaseClaim(conversationId, ownerId, claim, tenantId);
+    } catch (error) {
+      if (before) {
+        this.memory.updateConversation(conversationId, {
+          executionOwnerId: before.executionOwnerId,
+          executionLeaseExpiresAt: before.executionLeaseExpiresAt,
+          executionHeartbeatAt: before.executionHeartbeatAt,
+        });
+      } else {
+        this.memory.releaseLease(conversationId, ownerId);
+      }
+      if (error instanceof ConversationLeaseLostError) return null;
+      throw error;
+    }
+    return claim;
+  }
+
+  private async persistLeaseClaim(
+    conversationId: string,
+    ownerId: string,
+    claim: ConversationLeaseClaim,
+    tenantId?: string,
+  ): Promise<void> {
+    const ambient = currentOrganizationScope();
+    const scope = tenantId
+      ? Object.freeze({
+        organizationId: tenantId,
+        principalKind: ambient?.principalKind ?? ("service" as const),
+        source: "conversation.lease",
+      })
+      : undefined;
+    const operation = async () => {
       const result = await this.query(
         `UPDATE studio_agent_conversations
             SET execution_owner_id = $2,
@@ -334,26 +367,17 @@ export class PostgresConversationStore implements ConversationStoreContract {
               OR execution_lease_expires_at <= now()
               OR execution_owner_id = $2
             )`,
-        [
-          conversationId,
-          ownerId,
-          claim.leaseExpiresAt,
-          claim.heartbeatAt,
-          before?.tenantId ?? this.memory.getConversation(conversationId)?.tenantId,
-        ],
+        [conversationId, ownerId, claim.leaseExpiresAt, claim.heartbeatAt, tenantId],
       );
       if (result.rowCount === 0) {
-        if (before) {
-          this.memory.updateConversation(conversationId, {
-            executionOwnerId: before.executionOwnerId,
-            executionLeaseExpiresAt: before.executionLeaseExpiresAt,
-            executionHeartbeatAt: before.executionHeartbeatAt,
-          });
-        }
         throw new ConversationLeaseLostError(conversationId);
       }
-    });
-    return claim;
+    };
+    await organizationStorage.run(scope, () =>
+      scope
+        ? withOrganization(this.pool, scope.organizationId, scope.principalKind, operation)
+        : operation(),
+    );
   }
 
   renewLease(

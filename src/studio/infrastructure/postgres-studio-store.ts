@@ -15,7 +15,7 @@ import {
 } from "@multi-agent/types";
 import { randomUUID } from "node:crypto";
 import type { PgClient, PgPool } from "../../memory/infrastructure";
-import { withOrganization, scopedDbClient, type PrincipalKind } from "./withOrganization";
+import { withOrganization, scopedDbClient, currentOrganizationScope, type PrincipalKind } from "./withOrganization";
 
 import type {
   AcceptWebhookDeliveryParams,
@@ -334,7 +334,12 @@ export class PostgresStudioStore implements StudioStore {
     // Statements issued while an organization scope owns a transaction
     // for this pool run on that connection, so `app.tenant_id`
     // (RLS prerequisite) applies to request and background handler work.
-    return (this.client ?? scopedDbClient(this.pool) ?? this.pool).query(text, values);
+    const client = this.client ?? scopedDbClient(this.pool);
+    if (client) return client.query(text, values);
+    const scope = currentOrganizationScope();
+    return scope
+      ? withOrganization(this.pool, scope.organizationId, scope.principalKind, (scoped) => scoped.query(text, values))
+      : this.pool.query(text, values);
   }
 
   private scopedExecution<T>(

@@ -588,9 +588,9 @@
     "semantic_hash": "e84a1d9ea9b8777da22680cca89ed907"
   },
   "apps/server/src/api/runs.ts": {
-    "mtime": 1796649118.7424664,
-    "seen": 1796649859.5051544,
-    "ast_hash": "029055637d09cf8d24f5ef23d989c34f",
+    "mtime": 1796709042.9721546,
+    "seen": 1796714076.7318141,
+    "ast_hash": "84a91648fcba74a51f3e2ff413807465",
     "semantic_hash": ""
   },
   "apps/server/src/api/runs/approvalAuthorization.ts": {
@@ -846,10 +846,10 @@
     "semantic_hash": "a9810b9ab04cee707de38cf3b3e8b290"
   },
   "apps/server/src/budgets/budgetedAgentRuntime.ts": {
-    "mtime": 1795339673.7393217,
-    "seen": 1796645437.0700457,
-    "ast_hash": "0225155ca499e53bccec79a2a27b9680",
-    "semantic_hash": "0225155ca499e53bccec79a2a27b9680"
+    "mtime": 1796713861.7155213,
+    "seen": 1796714076.7319596,
+    "ast_hash": "5e42223db79c413a9e451c7ea2ae6e58",
+    "semantic_hash": ""
   },
   "apps/server/src/budgets/runBudgetController.ts": {
     "mtime": 1795339673.7404547,
@@ -882,9 +882,9 @@
     "semantic_hash": "86df52883b297016a5ae61d51f6f1750"
   },
   "apps/server/src/compiler/workflowCompiler.ts": {
-    "mtime": 1796649175.2658582,
-    "seen": 1796649859.5053349,
-    "ast_hash": "5890e612eda502dcc509bc4ce377a128",
+    "mtime": 1796710303.9715583,
+    "seen": 1796714076.731978,
+    "ast_hash": "24728b659bf1f88d9f84ba29df539f7a",
     "semantic_hash": ""
   },
   "apps/server/src/composition.ts": {
@@ -894,9 +894,9 @@
     "semantic_hash": "20f206ad330fed2077e6f2dd32316e13"
   },
   "apps/server/src/index.ts": {
-    "mtime": 1796649261.985852,
-    "seen": 1796649859.5053408,
-    "ast_hash": "5ee123aa5c6e60da4c6f6898f6000ee5",
+    "mtime": 1796713861.7779253,
+    "seen": 1796714076.7319844,
+    "ast_hash": "254ecab286af016adfac13be9587b767",
     "semantic_hash": ""
   },
   "apps/server/src/infrastructure/postgresPool.ts": {
@@ -2376,10 +2376,10 @@
     "semantic_hash": "3e473803cc162d7132906f0acc2809ae"
   },
   "jest.config.js": {
-    "mtime": 1796629189.919545,
-    "seen": 1796645437.071029,
-    "ast_hash": "2fa3856d73727bc8a55e1bc7c1155ea6",
-    "semantic_hash": "2fa3856d73727bc8a55e1bc7c1155ea6"
+    "mtime": 1796651085.1041417,
+    "seen": 1796714076.73307,
+    "ast_hash": "2a88594975b514f70d6032c436b5485e",
+    "semantic_hash": ""
   },
   "package.json": {
     "mtime": 1795339677.055328,
@@ -3036,10 +3036,10 @@
     "semantic_hash": "83e13eca51ce46dadf7eb20d80bb96e3"
   },
   "src/cli/onboard.ts": {
-    "mtime": 1795339678.3652167,
-    "seen": 1796645437.0713904,
-    "ast_hash": "1f69806317a39495b289fcade23b05d0",
-    "semantic_hash": "1f69806317a39495b289fcade23b05d0"
+    "mtime": 1796651680.878014,
+    "seen": 1796714076.7334757,
+    "ast_hash": "e31e0c8b1898f8bb84dd0b508ad8ce79",
+    "semantic_hash": ""
   },
   "src/evaluation/index.ts": {
     "mtime": 1795339332.973836,
@@ -3414,10 +3414,10 @@
     "semantic_hash": "9312f55a1f2d74a8dc526aa05fc85a16"
   },
   "src/studio/infrastructure/postgres-studio-store.ts": {
-    "mtime": 1795339678.4144745,
-    "seen": 1796645437.0715907,
-    "ast_hash": "3b722ad48da72feae121c25544da7bc3",
-    "semantic_hash": "3b722ad48da72feae121c25544da7bc3"
+    "mtime": 1796712672.7892272,
+    "seen": 1796714076.7336879,
+    "ast_hash": "735fcdef85980f6a05916af7d2cb5987",
+    "semantic_hash": ""
   },
   "src/studio/infrastructure/withOrganization.ts": {
     "mtime": 1795339678.415434,
@@ -4140,10 +4140,10 @@
     "semantic_hash": "df19b9667a73df5d53f44bd2eabf57e3"
   },
   "tests/onboarding.test.ts": {
-    "mtime": 1795339678.5473318,
-    "seen": 1796645437.0720327,
-    "ast_hash": "b1871409ae2d487966f365fd20d6be54",
-    "semantic_hash": "b1871409ae2d487966f365fd20d6be54"
+    "mtime": 1796651621.6003492,
+    "seen": 1796714076.734149,
+    "ast_hash": "ccc41244b95fa663e9783938610712c4",
+    "semantic_hash": ""
   },
   "tests/operationalE2E.test.ts": {
     "mtime": 1796540024.3470235,
@@ -7536,10 +7536,10 @@
     "semantic_hash": "4ef9a24aecdcbed9d5f13b3bfc642a97"
   },
   "apps/web/src/components/ui/ConfirmDialog.tsx": {
-    "mtime": 1796540024.1159232,
-    "seen": 1796645437.070649,
-    "ast_hash": "6fe8f8c5bdc057206dd77e4793d79180",
-    "semantic_hash": "6fe8f8c5bdc057206dd77e4793d79180"
+    "mtime": 1796708988.7654848,
+    "seen": 1796714076.7326381,
+    "ast_hash": "db1f7d0bd5c19e1bb6c4677b1526d69f",
+    "semantic_hash": ""
   },
   "src/tools/mcpManagedPolicy.ts": {
     "mtime": 1796105288.6956937,
@@ -7878,9 +7878,9 @@
     "semantic_hash": "0c5b1d0fb7e86ab447d024962f1ba153"
   },
   "apps/server/src/api/runs/conversationApiService.ts": {
-    "mtime": 1796649122.9239216,
-    "seen": 1796649859.5051634,
-    "ast_hash": "f2bafcc3c5801d796cb7ff8526a1a519",
+    "mtime": 1796713179.1203146,
+    "seen": 1796714076.7318232,
+    "ast_hash": "0f2976d4fc4ad1929b57b3089e3b251e",
     "semantic_hash": ""
   },
   "apps/server/src/api/runs/conversationEventStream.ts": {
@@ -7902,27 +7902,27 @@
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/conversationCoordinator.ts": {
-    "mtime": 1796648961.2986226,
-    "seen": 1796649859.5054066,
-    "ast_hash": "02d936fff564a8957dae289dbc7fdd1d",
+    "mtime": 1796709205.94074,
+    "seen": 1796714076.7320464,
+    "ast_hash": "13ebfa0adedfce76ef1a283a9b271f8b",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/conversationPolicy.ts": {
-    "mtime": 1796649295.1332893,
-    "seen": 1796649859.5054092,
-    "ast_hash": "687b34eacc57288c7f0ed0723a9c907e",
+    "mtime": 1796713861.6459782,
+    "seen": 1796714076.7320492,
+    "ast_hash": "dc471663573c29bdc19b05c9fc2c4a52",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/conversationRecovery.ts": {
-    "mtime": 1796649273.259882,
-    "seen": 1796649859.5054123,
-    "ast_hash": "542f8dcfff3814a71f26476ab1205714",
+    "mtime": 1796709205.711917,
+    "seen": 1796714076.7320523,
+    "ast_hash": "d0df37e897f4303c78d9af83a4cd550e",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/conversationRunner.ts": {
-    "mtime": 1796649098.8974428,
-    "seen": 1796649859.5054154,
-    "ast_hash": "2451fe6eb76f6148b8baedd661bf3237",
+    "mtime": 1796713861.6810417,
+    "seen": 1796714076.7320552,
+    "ast_hash": "9281cc9d01e69d46748ab694fac21750",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/inMemoryConversationStore.ts": {
@@ -7932,39 +7932,39 @@
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/index.ts": {
-    "mtime": 1796649258.6189227,
-    "seen": 1796649859.5054214,
-    "ast_hash": "4d24fef6aeb96e14a3e173cbd65e268b",
+    "mtime": 1796709217.171407,
+    "seen": 1796714076.7320657,
+    "ast_hash": "12ab71f260450dbbd75490432dbf06e3",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/postgresConversationStore.ts": {
-    "mtime": 1796649575.6890452,
-    "seen": 1796649859.505424,
-    "ast_hash": "ae346018b95fbb94605477ca2cfb8f46",
+    "mtime": 1796709223.031028,
+    "seen": 1796714076.7320695,
+    "ast_hash": "ee30ee000790b2d21e85d5fbabbbd25e",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/workflowConversationCapture.ts": {
-    "mtime": 1796649173.8265767,
-    "seen": 1796649859.5054266,
-    "ast_hash": "540a142f409d92125014a186d13e9eff",
+    "mtime": 1796709212.3812282,
+    "seen": 1796714076.7320726,
+    "ast_hash": "03a464e9605d6aa98d7ef4bfea38a6c6",
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/AgentConversationsSection.tsx": {
-    "mtime": 1796649078.8738904,
-    "seen": 1796649859.5059397,
-    "ast_hash": "e3da4bede6bfeeef90efe94c92bcb3a7",
+    "mtime": 1796709219.9817379,
+    "seen": 1796714076.7325256,
+    "ast_hash": "2d24ca5a9d7020c01fdb40e1082b2713",
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/ConversationComposer.tsx": {
-    "mtime": 1796649001.584829,
-    "seen": 1796649859.505947,
-    "ast_hash": "0d731327b249afae868d1bb75b86f5f1",
+    "mtime": 1796708988.7632701,
+    "seen": 1796714076.732533,
+    "ast_hash": "3bc137d1a64521abf513d856c3887e66",
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/ConversationPicker.tsx": {
-    "mtime": 1796649001.5847049,
-    "seen": 1796649859.5059502,
-    "ast_hash": "7528a9f6bd23ff791b1f9e76a1ffac94",
+    "mtime": 1796709219.982108,
+    "seen": 1796714076.73254,
+    "ast_hash": "ceba8e6b91e09fdd21430e3b9feb1a7d",
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/ConversationThread.tsx": {
@@ -7980,9 +7980,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/conversationEventMerge.ts": {
-    "mtime": 1796649017.416113,
-    "seen": 1796649859.5061705,
-    "ast_hash": "f9c369be84a1c15871ee0580a61ec8c8",
+    "mtime": 1796709042.9820015,
+    "seen": 1796714076.73275,
+    "ast_hash": "2fc6266dabb676d181c908ea683859e4",
     "semantic_hash": ""
   },
   "apps/web/src/services/conversationEventStream.ts": {
@@ -8016,21 +8016,21 @@
     "semantic_hash": ""
   },
   "tests/agentConversationMidRun.test.ts": {
-    "mtime": 1796649360.5321424,
-    "seen": 1796649859.5072396,
-    "ast_hash": "2a4454973939c0fe57729184fd0764c3",
+    "mtime": 1796712978.1355193,
+    "seen": 1796714076.7337577,
+    "ast_hash": "c76d8fbafd903b6a9f7d7927c9a8f325",
     "semantic_hash": ""
   },
   "tests/agentConversationPersistence.test.ts": {
-    "mtime": 1796649655.464352,
-    "seen": 1796649859.5072432,
-    "ast_hash": "ca45196bc94802b98b861600152ed20e",
+    "mtime": 1796713882.794947,
+    "seen": 1796714076.7337606,
+    "ast_hash": "ea98b7a9066477432195d1b594b458e2",
     "semantic_hash": ""
   },
   "tests/agentConversationPolicy.test.ts": {
-    "mtime": 1796649457.8495586,
-    "seen": 1796649859.5072465,
-    "ast_hash": "471cade532df96c99427f064901027aa",
+    "mtime": 1796713129.8083587,
+    "seen": 1796714076.7337632,
+    "ast_hash": "ab6c056fd4b85f7b8b2c2045bf6eacf8",
     "semantic_hash": ""
   },
   "tests/agentConversations.foundation.test.ts": {
@@ -8040,15 +8040,15 @@
     "semantic_hash": ""
   },
   "tests/agentConversations.test.ts": {
-    "mtime": 1796649434.3940306,
-    "seen": 1796649859.5072534,
-    "ast_hash": "80f4899fc547634023da47935781c1d0",
+    "mtime": 1796713078.0115445,
+    "seen": 1796714076.7337697,
+    "ast_hash": "7b930ef7e5c42b91d52cf06dc36a5a9c",
     "semantic_hash": ""
   },
   "tests/fixtures/mockResumableCli.cjs": {
-    "mtime": 1796648786.3804176,
-    "seen": 1796649859.5074806,
-    "ast_hash": "3328820ea50720d45fb40a82ac949f67",
+    "mtime": 1796713129.8073435,
+    "seen": 1796714076.7339656,
+    "ast_hash": "a58e056e64d68a7aaba8fb619b139c76",
     "semantic_hash": ""
   },
   "specs/024-run-session-continuation/checklists/requirements.md": {
@@ -8094,9 +8094,15 @@
     "semantic_hash": ""
   },
   "specs/024-run-session-continuation/tasks.md": {
-    "mtime": 1796649680.8149788,
-    "seen": 1796649859.509713,
-    "ast_hash": "70100e60fe14dc5eff1fb37f353b9b36",
+    "mtime": 1796713944.8936408,
+    "seen": 1796714076.7360485,
+    "ast_hash": "e96af20c6ad6a9c958c9b5c13688211b",
+    "semantic_hash": ""
+  },
+  "apps/server/src/runtime/conversation/conversationRuntimeConfig.ts": {
+    "mtime": 1796709197.4290438,
+    "seen": 1796714076.7320583,
+    "ast_hash": "06c3e001442ced8678e3aa49cff0c017",
     "semantic_hash": ""
   }
 }

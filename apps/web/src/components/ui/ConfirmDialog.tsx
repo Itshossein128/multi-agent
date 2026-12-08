@@ -14,6 +14,7 @@ export interface ConfirmDialogProps {
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: React.ReactNode;
 }
 
 export function ConfirmDialog({
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   busy = false,
   onConfirm,
   onCancel,
+  children,
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -121,6 +123,8 @@ export function ConfirmDialog({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+
+        {children ? <div className="mt-4 space-y-2">{children}</div> : null}
 
         <div className="mt-5 flex items-center justify-end gap-2">
           <Button

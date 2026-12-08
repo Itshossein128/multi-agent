@@ -3,6 +3,7 @@
 import { CheckCircle2, Loader2, MessageSquare, Sparkles } from "lucide-react";
 import type { AgentConversationSummary } from "@multi-agent/types";
 import { cn } from "@/lib/utils";
+import { formatRelativeTime } from "@/lib/formatRelativeTime";
 
 function availabilityTone(availability: AgentConversationSummary["availability"]): string {
   switch (availability) {
@@ -149,6 +150,9 @@ export function ConversationPicker({
                     {conversation.pendingUserCount} queued
                   </span>
                 )}
+                <span className="text-[10px] text-zinc-500" title={conversation.lastActivityAt}>
+                  Active {formatRelativeTime(conversation.lastActivityAt)}
+                </span>
               </div>
             </button>
           </li>

@@ -59,6 +59,22 @@ export async function recoverInterruptedConversations(
           errorMessage: "Server restarted while waiting for approval.",
           completedAt: nowIso(),
         });
+        await deps.store.appendEvent({
+          tenantId: exchange.tenantId,
+          conversationId,
+          exchangeId: exchange.id,
+          type: "exchange.interrupted",
+          payload: { errorCode: "SERVER_RESTART" },
+        });
+        const approvals = await deps.store.listApprovals(conversationId, exchange.id);
+        for (const approval of approvals) {
+          if (approval.status === "requested") {
+            await deps.store.updateApproval(approval.id, {
+              status: "cancelled",
+              resolvedAt: nowIso(),
+            });
+          }
+        }
         interrupted.push(exchange.id);
       }
     }

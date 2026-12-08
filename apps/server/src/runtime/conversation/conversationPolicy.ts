@@ -9,7 +9,12 @@ import {
   type Run,
 } from "@multi-agent/types";
 import type { RequestPrincipal } from "../../auth/principal";
+import { permissionsForRole } from "../../auth/organizationPermissions";
 import type { OrganizationAuditEntry, StudioStore } from "../../../../../src/studio/contracts";
+import {
+  asyncLocalOrganizationScopeRunner,
+  type OrganizationScopeRunner,
+} from "../../../../../src/studio/infrastructure/organizationJobScope";
 import { redact } from "../../adapters/langGraphEventAdapter";
 import type { RunStoreContract } from "../runStore";
 import type { RunInitiatorKind } from "../runOrganizationAccess";
@@ -51,6 +56,7 @@ export interface ConversationPolicyDeps {
   canAccessRun: (principal: RequestPrincipal | undefined, runId: string, readOnly?: boolean) => boolean;
   getRun: (runId: string) => { run: Run } | undefined;
   studioStore?: Pick<StudioStore, "getOrganizationProfile" | "getMembership" | "appendOrganizationAudit" | "getAgent">;
+  scopeRunner?: OrganizationScopeRunner;
 }
 
 export interface ConversationPolicyAuditContext {
@@ -130,11 +136,13 @@ export function canAccessRun(
 export function conversationPolicyDepsFromRunStore(
   runStore: RunStoreContract,
   studioStore?: ConversationPolicyDeps["studioStore"],
+  scopeRunner?: OrganizationScopeRunner,
 ): ConversationPolicyDeps {
   return {
     canAccessRun: (principal, runId, readOnly) => canAccessRun(runStore, principal, runId, readOnly),
     getRun: (runId) => runStore.get(runId),
     studioStore,
+    scopeRunner,
   };
 }
 
@@ -203,6 +211,35 @@ export class ConversationPolicyService {
     return entry.run;
   }
 
+  private runInScope<T>(organizationId: string, source: string, fn: () => Promise<T>): Promise<T> {
+    const normalized = organizationId.trim();
+    if (!normalized) return fn();
+    const runner = this.deps.scopeRunner ?? asyncLocalOrganizationScopeRunner;
+    return runner({ organizationId: normalized, principalKind: "service", source }, fn);
+  }
+
+  /** Re-verify sender at exchange execution (FR-025) using current membership, not JWT claims. */
+  async evaluateWriteAccessForUser(
+    userId: string,
+    tenantId: string,
+    run: Run,
+  ): Promise<ConversationWriteDenialReason | null> {
+    const store = this.deps.studioStore;
+    if (store) {
+      const organizationId = (run.tenantId ?? tenantId)?.trim();
+      if (!organizationId) return "not_found";
+      return this.runInScope(organizationId, "conversation.policy_check", async () => {
+        const profile = await store.getOrganizationProfile({ userId, tenantId: organizationId });
+        if (!profile || profile.status !== "active") return "organization_inactive";
+        const membership = await store.getMembership(organizationId, userId);
+        if (!membership || membership.status !== "active") return "membership_inactive";
+        const permissions = permissionsForRole(membership.role);
+        return this.evaluateWriteAccess({ userId, tenantId: organizationId, permissions }, run);
+      });
+    }
+    return this.evaluateWriteAccess({ userId, tenantId }, run);
+  }
+
   async evaluateWriteAccess(
     principal: RequestPrincipal,
     run: Run,
@@ -223,9 +260,7 @@ export class ConversationPolicyService {
 
       const role = membership.role;
       const isAdminOwner = role === "admin" || role === "owner";
-      const hasExecute =
-        principal.permissions === undefined
-        || principal.permissions.includes("runs.execute");
+      const hasExecute = permissionsForRole(role).includes("runs.execute");
       if (!hasExecute) return "missing_permission";
 
       if (isUserRunInitiator(principal, run) || isAdminOwner) return null;
@@ -268,7 +303,7 @@ export class ConversationPolicyService {
       return this.result("not_permitted", false, false);
     }
     if (input.agent === null) {
-      return this.result("agent_deleted", false, true);
+      return this.result("agent_deleted", false, false);
     }
     if (input.agent !== undefined && !agentMatchesConversation(input.agent, input.conversation)) {
       return this.result("agent_provider_changed", false, true);
@@ -389,10 +424,12 @@ export class ConversationPolicyService {
     const store = this.deps.studioStore;
     if (!store?.appendOrganizationAudit) return;
     try {
-      await store.appendOrganizationAudit({
-        ...entry,
-        details: entry.details ? redact(entry.details) as Record<string, unknown> : undefined,
-      });
+      await this.runInScope(entry.organizationId, "conversation.audit", () =>
+        store.appendOrganizationAudit({
+          ...entry,
+          details: entry.details ? redact(entry.details) as Record<string, unknown> : undefined,
+        }),
+      );
     } catch {
       // Audit failures must not block conversation control plane.
     }

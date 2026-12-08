@@ -89,6 +89,25 @@ interface WorkPackageProgress {
   completed: Array<{ id: string; result: unknown }>;
 }
 
+function workflowNodeDisplayName(node: WorkflowNode, _agent?: AgentRecord): string {
+  return (node.config as { label?: string })?.label?.trim() || node.id;
+}
+
+function workflowAgentTurnNumber(state: RuntimeState, nodeId: string, retryAttempt: number): number {
+  const iterations = state.loopIterations;
+  if (iterations) {
+    let loopTurn = 0;
+    for (const [key, value] of Object.entries(iterations)) {
+      if (typeof value !== "number" || value <= 0) continue;
+      if (key === nodeId || key.endsWith(`->${nodeId}`) || key.startsWith(`${nodeId}->`)) {
+        loopTurn = Math.max(loopTurn, value);
+      }
+    }
+    if (loopTurn > 0) return loopTurn;
+  }
+  return retryAttempt;
+}
+
 const State = Annotation.Root({
   shortTermHistories: Annotation<ShortTermHistories>({ reducer: mergeHistories, default: () => ({}) }),
   input: Annotation<Record<string, unknown>>({ reducer: (_, next) => next, default: () => ({}) }),
@@ -997,7 +1016,7 @@ export function compileWorkflow(
                       itemOutput = options.agentRunner
                         ? await options.agentRunner(targetAgent, itemState, { runId, nodeId: itemNodeId, signal: itemSignal })
                         : await runWorkflowAgentNode(options, {
-                            nodeName: node.id,
+                            nodeName: workflowNodeDisplayName(node, targetAgent),
                             fanoutItemIndex: index,
                             fanoutItemLabel:
                               typeof item === "string"
@@ -1227,8 +1246,8 @@ export function compileWorkflow(
                 value = options.agentRunner
                   ? await options.agentRunner(agent, reinvokeState, { runId, nodeId: node.id, signal })
                   : await runWorkflowAgentNode(options, {
-                      nodeName: node.id,
-                      turnNumber: attempt,
+                      nodeName: workflowNodeDisplayName(node, agent),
+                      turnNumber: workflowAgentTurnNumber(state, node.id, attempt),
                       branchKey: branchKey ?? undefined,
                     }, agent, reinvokeState, {
                       runId,
@@ -1292,8 +1311,8 @@ export function compileWorkflow(
               value = options.agentRunner
                 ? await options.agentRunner(agent, executionState, { runId, nodeId: node.id, signal })
                 : await runWorkflowAgentNode(options, {
-                    nodeName: node.id,
-                    turnNumber: attempt,
+                    nodeName: workflowNodeDisplayName(node, agent),
+                    turnNumber: workflowAgentTurnNumber(state, node.id, attempt),
                     branchKey: branchKey ?? undefined,
                   }, agent, executionState, {
                   runId,

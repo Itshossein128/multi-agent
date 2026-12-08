@@ -61,7 +61,7 @@ export function AgentConversationsSection({
       setSelectedId((prev) => {
         if (prev && response.conversations.some((c) => c.id === prev)) return prev;
         if (response.defaultConversationId) return response.defaultConversationId;
-        return response.conversations[0]?.id ?? null;
+        return null;
       });
     } catch (cause) {
       if (cause instanceof ApiRequestError && cause.status === 404) {
@@ -109,6 +109,14 @@ export function AgentConversationsSection({
   useEffect(() => {
     void refreshList();
   }, [refreshList]);
+
+  useEffect(() => {
+    if (!runActive) return undefined;
+    const timer = window.setInterval(() => {
+      void refreshList();
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [runActive, refreshList]);
 
   useEffect(() => {
     void refreshDetail();
@@ -250,15 +258,13 @@ export function AgentConversationsSection({
           )}
 
           {list && list.conversations.length > 0 && (
-            <div className={cn("grid gap-4", list.conversations.length > 1 && "lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]")}>
-              {list.conversations.length > 1 && (
-                <ConversationPicker
-                  conversations={list.conversations}
-                  selectedId={selectedId}
-                  defaultConversationId={list.defaultConversationId}
-                  onSelect={setSelectedId}
-                />
-              )}
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+              <ConversationPicker
+                conversations={list.conversations}
+                selectedId={selectedId}
+                defaultConversationId={list.defaultConversationId}
+                onSelect={setSelectedId}
+              />
               <div className="min-w-0 space-y-3">
                 {selectedConversation && (
                   <ConversationThread

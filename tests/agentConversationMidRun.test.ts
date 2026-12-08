@@ -2,12 +2,20 @@
  * Mid-run conversation steering tests (Feature 024 — T030).
  */
 
-import { CONVERSATION_AVAILABILITY_COPY, nowIso, uid } from "@multi-agent/types";
+import { CONVERSATION_AVAILABILITY_COPY, createAgentRecord, nowIso, uid } from "@multi-agent/types";
 import {
   ConversationCoordinator,
   ConversationCoordinatorError,
+  ConversationPolicyService,
+  ConversationRunner,
   InMemoryConversationStore,
+  conversationPolicyDepsFromRunStore,
+  executeWorkflowAgentWithCapture,
+  recoverInterruptedConversations,
 } from "../apps/server/src/runtime/conversation";
+import { InMemoryRunStore } from "../apps/server/src/runtime/runStore";
+import { InMemoryStudioStore } from "../src/studio/infrastructure/in-memory-studio-store";
+import { seedUs2 } from "./organizationUs2Fixtures";
 
 function conversationInput(conversationId: string) {
   const stamp = nowIso();
@@ -33,6 +41,43 @@ function conversationInput(conversationId: string) {
 }
 
 describe("agent conversation mid-run steering (T030)", () => {
+  it("waits for the active user turn before a reused workflow turn and hands off its updated session", async () => {
+    const agent = createAgentRecord({ name: "Worker", backend: { type: "cli", provider: "codex" } });
+    const studio = new InMemoryStudioStore();
+    await seedUs2(studio);
+    const runs = new InMemoryRunStore();
+    runs.create({ id: "run-mid", workflowId: "wf-1", status: "running", startedAt: nowIso(), tenantId: "org-a", ownerId: "owner", initiatorKind: "user", metadata: {} });
+    const store = new InMemoryConversationStore();
+    const coordinator = new ConversationCoordinator({ store });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let started!: () => void;
+    const active = new Promise<void>(resolve => { started = resolve; });
+    const runner = new ConversationRunner({ coordinator, policy: new ConversationPolicyService(conversationPolicyDepsFromRunStore(runs, studio)), getAgent: async () => agent, getRun: id => runs.get(id),
+      runtime: { execute: async function* (input) {
+        expect(input.resumeSession?.sessionId).toBe("session-before");
+        started();
+        await gate;
+        input.onSessionUpdate?.({ ...input.resumeSession!, sessionId: "session-after", updatedAt: nowIso() });
+        yield { type: "agent.completed" as const, timestamp: nowIso(), agentId: agent.id, nodeId: "node-1", runId: "run-mid", payload: { content: "user done" } };
+      } },
+    });
+    const conv = await coordinator.ensureWorkflowConversation({ ...conversationInput(uid("fifo")), agentId: agent.id, latestSessionId: "session-before", sessionIdChain: ["session-before"] });
+    await coordinator.queueUserMessage({ tenantId: "org-a", runId: "run-mid", conversationId: conv.id, message: "user turn", submissionId: "fifo-user", senderUserId: "owner" });
+    const user = runner.pump(conv.id);
+    await active;
+    let workflowStarted = false;
+    const workflow = executeWorkflowAgentWithCapture(coordinator, { tenantId: "org-a", nodeName: "step" }, agent,
+      { runId: "run-mid", nodeId: "node-1", workflowId: "wf-1", sessionMode: "node", sessionKey: "node-1", carrier: {}, taskInstruction: "workflow turn" }, {},
+      async hooks => { workflowStarted = true; expect(hooks.resumeSession?.sessionId).toBe("session-after"); return "workflow done"; });
+    for (let i = 0; i < 50 && store.listExchanges(conv.id).length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+    expect(store.listExchanges(conv.id).map(item => [item.source, item.status])).toEqual([["user", "running"], ["workflow", "queued"]]);
+    expect(workflowStarted).toBe(false);
+    release();
+    await user;
+    await workflow;
+    expect(store.listExchanges(conv.id).map(item => [item.source, item.status])).toEqual([["user", "completed"], ["workflow", "completed"]]);
+  });
   it("still accepts user messages when a workflow call is in progress (call_in_progress)", async () => {
     const store = new InMemoryConversationStore();
     const pumped: string[] = [];
@@ -153,5 +198,111 @@ describe("agent conversation mid-run steering (T030)", () => {
     expect(replay.statusCode).toBe(200);
 
     await expect(coordinator.cancelExchange(uid("missing"))).rejects.toBeInstanceOf(ConversationCoordinatorError);
+  });
+
+  it("keeps user exchanges independent when the run is cancelled", async () => {
+    const agent = createAgentRecord({
+      name: "Worker",
+      backend: { type: "cli", provider: "codex" },
+    });
+    const runStore = new InMemoryRunStore();
+    const studioStore = new InMemoryStudioStore();
+    await seedUs2(studioStore, "org-a");
+    runStore.create({
+      id: "run-mid",
+      workflowId: "wf-1",
+      status: "cancelled",
+      startedAt: nowIso(),
+      completedAt: nowIso(),
+      tenantId: "org-a",
+      ownerId: "owner",
+      initiatorKind: "user",
+      metadata: {},
+    });
+    const store = new InMemoryConversationStore();
+    const policy = new ConversationPolicyService(conversationPolicyDepsFromRunStore(runStore, studioStore));
+    const coordinator = new ConversationCoordinator({ store, onPump: () => undefined });
+    const runner = new ConversationRunner({
+      coordinator,
+      policy,
+      runtime: {
+        execute: async function* reply() {
+          yield {
+            type: "agent.completed" as const,
+            timestamp: nowIso(),
+            agentId: agent.id,
+            nodeId: "node-1",
+            runId: "run-mid",
+            payload: { content: "Still answering after cancel." },
+          };
+        },
+      },
+      getAgent: async () => agent,
+      getRun: (runId) => runStore.get(runId),
+    });
+
+    const conversation = await coordinator.ensureWorkflowConversation({
+      ...conversationInput(uid("conv-cancel")),
+      agentId: agent.id,
+      agentName: agent.name,
+      latestSessionId: "sess-mid-cancel",
+      sessionIdChain: ["sess-mid-cancel"],
+    });
+    const queued = await coordinator.queueUserMessage({
+      tenantId: conversation.tenantId,
+      conversationId: conversation.id,
+      runId: conversation.runId,
+      message: "continue after run cancel",
+      submissionId: "sub-after-cancel",
+      senderUserId: "owner",
+    });
+    await runner.pump(conversation.id);
+    let exchange = await store.getExchange(queued.exchange.id);
+    for (let i = 0; i < 30 && exchange && (exchange.status === "queued" || exchange.status === "running"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      exchange = await store.getExchange(queued.exchange.id);
+    }
+    expect(exchange?.status).toBe("completed");
+    expect(exchange?.reply).toContain("Still answering");
+  });
+
+  it("interrupts waiting_for_approval exchanges and cancels pending approvals on recovery", async () => {
+    const store = new InMemoryConversationStore();
+    const coordinator = new ConversationCoordinator({ store, ownerId: "recovery-owner" });
+    const conversation = await coordinator.ensureWorkflowConversation(conversationInput(uid("conv-recover")));
+    const exchange = store.appendExchange({
+      tenantId: conversation.tenantId,
+      conversationId: conversation.id,
+      runId: conversation.runId,
+      source: "user",
+      senderUserId: "owner",
+      message: "needs approval",
+      status: "waiting_for_approval",
+      submissionId: "sub-approval",
+    });
+    await store.addApproval({
+      tenantId: conversation.tenantId,
+      runId: conversation.runId,
+      conversationId: conversation.id,
+      exchangeId: exchange.id,
+      message: "Approve?",
+    });
+    await store.updateConversation(conversation.id, {
+      executionOwnerId: "dead-owner",
+      executionLeaseExpiresAt: new Date(Date.now() - 5_000).toISOString(),
+    });
+
+    const recovery = await recoverInterruptedConversations({
+      store,
+      coordinator,
+      ownerId: "recovery-owner",
+    });
+    expect(recovery.interrupted).toContain(exchange.id);
+    const updated = await store.getExchange(exchange.id);
+    expect(updated?.status).toBe("interrupted");
+    const events = await store.listEventsAfter(conversation.id, 0);
+    expect(events.some((event) => event.type === "exchange.interrupted")).toBe(true);
+    const approvals = await store.listApprovals(conversation.id, exchange.id);
+    expect(approvals[0]?.status).toBe("cancelled");
   });
 });

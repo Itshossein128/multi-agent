@@ -4,16 +4,27 @@
 
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { nowIso, uid } from "@multi-agent/types";
+import { createAgentRecord, createToolRecord, nowIso, uid } from "@multi-agent/types";
 import {
   ConversationCoordinator,
   ConversationCoordinatorError,
+  ConversationPolicyService,
+  ConversationRunner,
+  conversationPolicyDepsFromRunStore,
   InMemoryConversationStore,
   PostgresConversationStore,
   pruneExpiredConversationSessions,
   recoverInterruptedConversations,
 } from "../apps/server/src/runtime/conversation";
 import { PostgresRunStore } from "../apps/server/src/runtime/runStore";
+import { InMemoryRunStore } from "../apps/server/src/runtime/runStore";
+import { ConversationApiService } from "../apps/server/src/api/runs/conversationApiService";
+import { PostgresStudioStore } from "../src/studio/infrastructure/postgres-studio-store";
+import { createPgOrganizationScopeRunner } from "../src/studio/infrastructure/organizationJobScope";
+import { PostgresBudgetStore } from "../apps/server/src/budgets/budgetStore";
+import { RunBudgetController } from "../apps/server/src/budgets/runBudgetController";
+import { BudgetedAgentRuntime } from "../apps/server/src/budgets/budgetedAgentRuntime";
+import { seedUs2 } from "./organizationUs2Fixtures";
 import { runStudioMigrations } from "../src/studio/infrastructure/migrate";
 import { withOrganization } from "../src/studio/infrastructure/withOrganization";
 
@@ -153,7 +164,7 @@ describe("agent conversation durability behaviors (T044 in-memory)", () => {
       submissionId: "sub-run",
       senderUserId: "user-1",
     });
-    store.claimLease(conversation.id, "dead-owner", 1);
+    await store.claimLease(conversation.id, "dead-owner", 1);
     store.updateConversation(conversation.id, {
       executionLeaseExpiresAt: new Date(Date.now() - 1_000).toISOString(),
     });
@@ -336,6 +347,87 @@ describePostgres("agent conversation PostgreSQL persistence (T044)", () => {
     }
   });
 
+  it("scopes background exchanges per query and commits approvals while waiting", async () => {
+    await admin.query(`GRANT USAGE ON SCHEMA "${schema}" TO studio_app`);
+    await admin.query(`GRANT ALL ON ALL TABLES IN SCHEMA "${schema}" TO studio_app`);
+    await admin.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "${schema}" TO studio_app`);
+    await admin.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "${schema}" TO studio_app`);
+    await admin.query("GRANT studio_app TO CURRENT_USER");
+    const org = `org-${uid("scope")}`;
+    const runId = `run-${uid("scope")}`;
+    for (const user of ["owner", "admin", "member", "viewer"]) {
+      await pool.query("INSERT INTO studio_users (id,email,password_hash,status) VALUES ($1,$2,'hash','active') ON CONFLICT (id) DO NOTHING", [user, `${user}-scope@test.local`]);
+    }
+    const setup = new PostgresStudioStore(pool);
+    await withOrganization(pool, org, "service", () => seedUs2(setup, org));
+    await seedRun(runId, org);
+    const agent = { ...createAgentRecord({ name: "Shared", backend: { type: "cli", provider: "codex" } }), tenantId: org };
+    const tool = { ...createToolRecord({ name: "Shared tool" }), tenantId: org };
+    for (const [table, item] of [["studio_agents", agent], ["studio_tools", tool]] as const) {
+      await pool.query(`INSERT INTO ${table} (id,name,record,owner_id,tenant_id,is_system,created_at,updated_at) VALUES ($1,$2,$3::jsonb,'another-member',$4,false,$5,$6)`, [item.id, item.name, JSON.stringify(item), org, item.createdAt, item.updatedAt]);
+    }
+    const appPool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema},public -c role=studio_app`, max: 4 });
+    const store = new PostgresConversationStore(appPool, { leaseRenewalIntervalMs: 0 });
+    const studio = new PostgresStudioStore(appPool);
+    const pgScopeRunner = createPgOrganizationScopeRunner(appPool);
+    const scopeSources: string[] = [];
+    const scopeRunner: typeof pgScopeRunner = (scope, fn) => {
+      scopeSources.push(scope.source);
+      return pgScopeRunner(scope, fn);
+    };
+    const budgets = new RunBudgetController(new PostgresBudgetStore(appPool));
+    try {
+      const runs = new InMemoryRunStore();
+      const run = { id: runId, workflowId: "wf-1", status: "completed" as const, startedAt: nowIso(), metadata: { cost: 0 }, tenantId: org, ownerId: "owner", initiatorKind: "user" as const };
+      runs.create(run);
+      const policy = new ConversationPolicyService(conversationPolicyDepsFromRunStore(runs, studio, scopeRunner));
+      const coordinator = new ConversationCoordinator({ store });
+      const conversation = await coordinator.ensureWorkflowConversation(conversationSeed({ tenantId: org, runId, agentId: agent.id, latestSessionId: "session-1" }));
+      const { exchange } = await coordinator.queueUserMessage({ tenantId: org, runId, conversationId: conversation.id, message: "run", submissionId: "submission", senderUserId: "owner" });
+      await store.flush();
+      let calls = 0;
+      const innerRuntime = { execute: async function* (input: { resolvedTools?: Array<{ id: string }> }) {
+        expect(input.resolvedTools?.some(item => item.id === tool.id)).toBe(true);
+        calls++;
+        yield { type: "agent.started" as const, timestamp: nowIso(), agentId: agent.id, nodeId: "node-1", runId, payload: {} };
+        if (calls === 1) yield { type: "tool.failed" as const, timestamp: nowIso(), agentId: agent.id, nodeId: "node-1", runId, payload: { code: "TOOL_POLICY_REJECTED", error: "requires server approval", toolId: tool.id } };
+        else yield { type: "agent.completed" as const, timestamp: nowIso(), agentId: agent.id, nodeId: "node-1", runId, payload: { content: "done" } };
+      } };
+      const budgetedRuntime = new BudgetedAgentRuntime(innerRuntime, budgets, runs, studio, scopeRunner);
+      const runner = new ConversationRunner({ coordinator, policy, scopeRunner, getRun: id => runs.get(id),
+        getAgent: id => studio.getAgent(id, { userId: "owner", tenantId: org, principalKind: "service" }),
+        getTools: () => studio.listTools({ userId: "owner", tenantId: org, principalKind: "service" }),
+        runtime: budgetedRuntime,
+      });
+      const api = new ConversationApiService({ runStore: runs, conversationStore: store, coordinator, policy, runner, studioStore: studio, getAgent: id => studio.getAgent(id, { userId: "owner", tenantId: org, principalKind: "service" }) });
+      const execution = runner.executeUserExchange(exchange);
+      for (let i = 0; i < 200 && !store.listEventsAfter(conversation.id).some(event => event.type === "exchange.approval_requested"); i++) await new Promise(resolve => setTimeout(resolve, 10));
+      const approval = store.listApprovals(conversation.id, exchange.id)[0];
+      expect(approval).toBeDefined();
+      await store.flush();
+      const visible = await withOrganization(appPool, org, "service", client => client.query("SELECT id FROM studio_agent_conversation_approvals WHERE id=$1", [approval!.id]));
+      expect(visible.rows).toHaveLength(1);
+      const hidden = await withOrganization(appPool, otherTenantId, "service", client => client.query("SELECT id FROM studio_agent_conversation_approvals WHERE id=$1", [approval!.id]));
+      expect(hidden.rows).toHaveLength(0);
+      const hiddenAgent = await withOrganization(appPool, otherTenantId, "service", () => studio.getAgent(agent.id, { userId: "owner", tenantId: org, principalKind: "service" }));
+      expect(hiddenAgent).toBeNull();
+      const audit = await withOrganization(appPool, org, "service", client => client.query("SELECT action FROM studio_organization_audit WHERE organization_id=$1 AND action='conversation.approval_requested'", [org]));
+      expect(audit.rows).toHaveLength(1);
+      await withOrganization(appPool, org, "user", () => api.resolveApproval(runId, conversation.id, exchange.id, approval!.id, { decision: "approved" }, { userId: "owner", tenantId: org, permissions: ["runs.execute"] }));
+      await execution;
+      await store.flush();
+      expect(store.getExchange(exchange.id)?.status).toBe("completed");
+      expect(calls).toBe(2);
+      expect(scopeSources).toEqual(expect.arrayContaining([
+        "conversation.policy_check",
+        "conversation.load_agent",
+        "conversation.load_tools",
+        "conversation.audit",
+      ]));
+      expect(runs.get(runId)?.run.metadata).toEqual({ cost: 0 });
+    } finally { store.close(); await appPool.end(); }
+  }, 30_000);
+
   it("persists submission conflicts and recovers interrupted exchanges after hydrate", async () => {
     const runId = `run-${uid("lease")}`;
     const conversationId = uid("conv-lease");
@@ -389,7 +481,7 @@ describePostgres("agent conversation PostgreSQL persistence (T044)", () => {
       ).rejects.toBeInstanceOf(ConversationCoordinatorError);
 
       store.updateExchange(first.exchange.id, { status: "running", startedAt: nowIso() });
-      store.claimLease(conversationId, "dead-owner", 1);
+      await store.claimLease(conversationId, "dead-owner", 1);
       store.updateConversation(conversationId, {
         executionOwnerId: "dead-owner",
         executionLeaseExpiresAt: new Date(Date.now() - 5_000).toISOString(),

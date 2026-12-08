@@ -104,6 +104,7 @@ export function applyConversationEvent(
       if (!exchangeId) break;
       const chunk =
         readString(payload, "text") ??
+        readString(payload, "thoughts") ??
         readString(payload, "chunk") ??
         readString(payload, "delta") ??
         "";

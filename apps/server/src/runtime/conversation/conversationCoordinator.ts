@@ -4,11 +4,11 @@
  */
 
 import {
-  CONVERSATION_DEFAULTS,
   nowIso,
   uid,
   type ConversationEvent,
 } from "@multi-agent/types";
+import { getConversationRuntimeConfig } from "./conversationRuntimeConfig";
 import type {
   AppendExchangeInput,
   ConversationStoreContract,
@@ -77,7 +77,8 @@ export class ConversationCoordinator {
     this.store = options.store;
     this.ownerId = options.ownerId ?? `conv-coord-${uid("owner")}`;
     this.leaseDurationMs = options.leaseDurationMs ?? 30_000;
-    this.maxPending = options.maxPendingPerConversation ?? CONVERSATION_DEFAULTS.maxPendingPerConversation;
+    const bounds = getConversationRuntimeConfig();
+    this.maxPending = options.maxPendingPerConversation ?? bounds.maxPendingPerConversation;
     this.onPump = options.onPump;
   }
 
@@ -109,7 +110,7 @@ export class ConversationCoordinator {
       id: input.id || uid("conv"),
       lastActivityAt: input.lastActivityAt || nowIso(),
       retentionExpiresAt: input.retentionExpiresAt || new Date(
-        Date.now() + CONVERSATION_DEFAULTS.retentionDays * 86_400_000,
+        Date.now() + getConversationRuntimeConfig().retentionDays * 86_400_000,
       ).toISOString(),
     });
     await this.store.appendEvent({
@@ -224,13 +225,36 @@ export class ConversationCoordinator {
       waiters.push(entry);
       this.workflowWaiters.set(conversationId, waiters);
 
+      const removeWaiter = () => {
+        const current = this.workflowWaiters.get(conversationId);
+        if (!current) return;
+        const filtered = current.filter((item) => item.exchangeId !== exchange.id);
+        if (filtered.length) this.workflowWaiters.set(conversationId, filtered);
+        else this.workflowWaiters.delete(conversationId);
+      };
+
       const onAbort = () => {
+        removeWaiter();
         reject(new ConversationCoordinatorError("ABORTED", "Workflow turn aborted", 499));
       };
       input.signal?.addEventListener("abort", onAbort, { once: true });
 
-      void this.tryPromoteWorkflowTurn(conversationId).catch(reject);
+      void this.tryPromoteWorkflowTurn(conversationId).catch((error) => {
+        removeWaiter();
+        reject(error);
+      });
     });
+  }
+
+  /** Promote the earliest queued workflow exchange when it leads strict sequence FIFO. */
+  async promoteWorkflowQueue(conversationId: string): Promise<void> {
+    await this.tryPromoteWorkflowTurn(conversationId);
+  }
+
+  private headQueuedExchange(exchanges: StoredConversationExchange[]): StoredConversationExchange | undefined {
+    return exchanges
+      .filter((exchange) => exchange.status === "queued")
+      .sort((a, b) => a.sequence - b.sequence)[0];
   }
 
   private async tryPromoteWorkflowTurn(conversationId: string): Promise<void> {
@@ -243,16 +267,18 @@ export class ConversationCoordinator {
     );
     if (hasActive) return;
 
+    const head = this.headQueuedExchange(exchanges);
+    if (!head || head.source !== "workflow") return;
+
+    const next = waiters.find((waiter) => waiter.exchangeId === head.id);
+    if (!next) return;
+
     const claim = await this.store.claimLease(conversationId, this.ownerId, this.leaseDurationMs);
     if (!claim) return;
 
-    const next = waiters.shift();
-    if (!waiters.length) this.workflowWaiters.delete(conversationId);
-    else this.workflowWaiters.set(conversationId, waiters);
-    if (!next) {
-      await this.store.releaseLease(conversationId, this.ownerId);
-      return;
-    }
+    const remaining = waiters.filter((waiter) => waiter.exchangeId !== next.exchangeId);
+    if (remaining.length) this.workflowWaiters.set(conversationId, remaining);
+    else this.workflowWaiters.delete(conversationId);
 
     const updated = await this.store.updateExchange(next.exchangeId, {
       status: "running",
@@ -273,15 +299,25 @@ export class ConversationCoordinator {
     next.resolve(updated);
   }
 
+  async cancelRequestedApprovals(conversationId: string, exchangeId: string): Promise<void> {
+    const approvals = await this.store.listApprovals(conversationId, exchangeId);
+    const stamp = nowIso();
+    for (const approval of approvals) {
+      if (approval.status !== "requested") continue;
+      await this.store.updateApproval(approval.id, { status: "cancelled", resolvedAt: stamp });
+    }
+  }
+
   async queueUserMessage(input: QueueUserMessageInput): Promise<QueueUserMessageResult> {
     const message = input.message.trim();
     if (!message) {
       throw new ConversationCoordinatorError("INVALID_MESSAGE", "Message must be non-empty", 400);
     }
-    if (message.length > CONVERSATION_DEFAULTS.maxMessageChars) {
+    const maxMessageChars = getConversationRuntimeConfig().maxMessageChars;
+    if (message.length > maxMessageChars) {
       throw new ConversationCoordinatorError(
         "INVALID_MESSAGE",
-        `Message exceeds ${CONVERSATION_DEFAULTS.maxMessageChars} characters`,
+        `Message exceeds ${maxMessageChars} characters`,
         400,
       );
     }
@@ -383,6 +419,8 @@ export class ConversationCoordinator {
       await this.onPump?.(updated.conversationId);
       return { exchange: updated, statusCode: 200 };
     }
+
+    await this.cancelRequestedApprovals(exchange.conversationId, exchangeId);
 
     // running / waiting_for_approval — runner owns AbortController; mark cancelled here as fallback
     const updated = await this.store.updateExchange(exchangeId, {

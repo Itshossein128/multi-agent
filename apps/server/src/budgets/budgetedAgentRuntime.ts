@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { AgentRuntime, AgentExecutionEvent, AgentExecutionInput } from "../../../../src/agents/runtime";
 import type { StudioStore } from "../../../../src/studio/contracts";
+import {
+  asyncLocalOrganizationScopeRunner,
+  type OrganizationScopeRunner,
+} from "../../../../src/studio/infrastructure/organizationJobScope";
 import type { RunStoreContract } from "../runtime/runStore";
 import { RunBudgetController } from "./runBudgetController";
 
@@ -11,14 +15,27 @@ export class BudgetedAgentRuntime implements Pick<AgentRuntime, "execute"> {
     private readonly budgets: RunBudgetController,
     private readonly runs: RunStoreContract,
     private readonly studio?: StudioStore,
+    private readonly scopeRunner: OrganizationScopeRunner = asyncLocalOrganizationScopeRunner,
   ) {}
 
   async *execute(input: AgentExecutionInput): AsyncIterable<AgentExecutionEvent> {
     const entry = this.runs.get(input.runId);
     const tenantId = input.credentialPrincipal?.tenantId ?? entry?.run.tenantId;
     if (!tenantId) { yield* this.inner.execute(input); return; }
-    const principal = entry?.run.ownerId ? { userId: entry.run.ownerId, tenantId } : undefined;
-    const task = entry?.run.taskId && principal ? await this.studio?.getTask(entry.run.taskId, principal) : null;
+    const budgetUserId = input.credentialPrincipal?.principalId ?? entry?.run.ownerId;
+    const principal = budgetUserId
+      ? {
+          userId: budgetUserId,
+          tenantId,
+          ...(input.directConversation ? { principalKind: "service" as const } : {}),
+        }
+      : undefined;
+    const task = entry?.run.taskId && principal && this.studio
+      ? await this.scopeRunner(
+          { organizationId: tenantId, principalKind: "service", source: "budget.load_task" },
+          () => this.studio!.getTask(entry.run.taskId!, principal),
+        )
+      : null;
     const projectIds = task?.projectId ? [task.projectId] : [];
     const reservationId = `${input.runId}:${randomUUID()}`;
     const admitted = await this.budgets.admitInvocation(reservationId, tenantId, input.agent.id, projectIds);
@@ -33,7 +50,7 @@ export class BudgetedAgentRuntime implements Pick<AgentRuntime, "execute"> {
     } finally {
       const usage = await this.budgets.settle(reservationId, started ? undefined : 0);
       const current = this.runs.get(input.runId)?.run;
-      if (current && started) {
+      if (current && started && !input.directConversation) {
         const previous = current.metadata ?? {};
         const numeric = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : 0;
         this.runs.update(input.runId, { metadata: {

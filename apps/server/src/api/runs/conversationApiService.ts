@@ -3,7 +3,6 @@
  */
 
 import {
-  CONVERSATION_DEFAULTS,
   type AgentConversationSummary,
   type ConversationDetailResponse,
   type ResolveConversationApprovalRequest,
@@ -26,8 +25,14 @@ import {
   toExchangeView,
   type ConversationStoreContract,
   type StoredAgentConversation,
+  getConversationRuntimeConfig,
 } from "../../runtime/conversation";
 import type { RunStoreContract } from "../../runtime/runStore";
+import type { StudioStore } from "../../../../../src/studio/contracts";
+import {
+  assertApprovalDecisionAuthorized,
+} from "./approvalAuthorization";
+import type { StoredConversationApproval } from "../../runtime/conversation/contracts";
 
 export interface ConversationApiServiceDeps {
   runStore: RunStoreContract;
@@ -35,7 +40,8 @@ export interface ConversationApiServiceDeps {
   coordinator: ConversationCoordinator;
   policy: ConversationPolicyService;
   runner: ConversationRunner;
-  getAgent: (agentId: string) => Promise<import("@multi-agent/types").AgentRecord | null>;
+  getAgent: (agentId: string, runId: string) => Promise<import("@multi-agent/types").AgentRecord | null>;
+  studioStore?: Pick<StudioStore, "getMembership">;
 }
 
 function toSummary(
@@ -85,8 +91,63 @@ function toSummary(
 export class ConversationApiService {
   constructor(private readonly deps: ConversationApiServiceDeps) {}
 
+  private async enrichApprovalView(
+    approval: StoredConversationApproval,
+    principal: RequestPrincipal | undefined,
+    tenantId: string,
+    canWrite: boolean,
+  ) {
+    const base = toApprovalView(approval);
+    const viewerAllowedDecisions: Array<"approved" | "rejected"> = [];
+    if (canWrite && approval.status === "requested" && principal) {
+      for (const decision of ["approved", "rejected"] as const) {
+        try {
+          await assertApprovalDecisionAuthorized({
+            studioStore: this.deps.studioStore as StudioStore | undefined,
+            principal,
+            tenantId,
+            approval,
+            decision,
+          });
+          viewerAllowedDecisions.push(decision);
+        } catch (error) {
+          if (!(error instanceof ApiError) || ![400, 401, 403].includes(error.status)) {
+            throw error;
+          }
+        }
+      }
+    }
+    return {
+      ...base,
+      canDecide: viewerAllowedDecisions.length > 0,
+      viewerAllowedDecisions,
+    };
+  }
+
   getStore(): ConversationStoreContract {
     return this.deps.conversationStore;
+  }
+
+  async assertConversationStreamAccess(
+    runId: string,
+    conversationId: string,
+    principal: RequestPrincipal | undefined,
+  ): Promise<void> {
+    try {
+      this.deps.policy.assertCanRead(principal, runId);
+      const entry = this.deps.runStore.get(runId);
+      if (!entry) throw new ConversationAccessError(404, "NOT_FOUND", "Not found");
+      const tenantId = entry.run.tenantId ?? principal?.tenantId;
+      if (!tenantId || tenantId !== principal?.tenantId) {
+        throw new ConversationAccessError(404, "NOT_FOUND", "Not found");
+      }
+      const conversation = await this.deps.conversationStore.getConversation(conversationId);
+      if (!conversation || conversation.runId !== runId || conversation.tenantId !== tenantId) {
+        throw new ConversationAccessError(404, "NOT_FOUND", "Not found");
+      }
+    } catch (error) {
+      this.mapError(error);
+    }
   }
 
   /** @deprecated alias — prefer getStore() */
@@ -127,14 +188,18 @@ export class ConversationApiService {
 
       if (conversations.length === 0) {
         summaries = synthesizeLegacyConversations({ run: entry.run, events });
-        summaries = summaries.map((s) => ({
-          ...s,
-          canStartFresh: canWrite,
-          canSendMessage: false,
-          availability: canWrite ? s.availability : "not_permitted",
-          availabilityMessage: canWrite
-            ? s.availabilityMessage
-            : "Only the run initiator or an organization admin/owner with run-execution permission can send messages.",
+        summaries = await Promise.all(summaries.map(async (s) => {
+          const agent = await this.deps.getAgent(s.agentId, runId);
+          const canStartFresh = canWrite && agent !== null;
+          return {
+            ...s,
+            canStartFresh,
+            canSendMessage: false,
+            availability: canWrite ? s.availability : "not_permitted",
+            availabilityMessage: canWrite
+              ? s.availabilityMessage
+              : "Only the run initiator or an organization admin/owner with run-execution permission can send messages.",
+          };
         }));
       } else {
         const defaultId = resolveDefaultConversationId({
@@ -148,7 +213,7 @@ export class ConversationApiService {
           const exchanges = await this.deps.conversationStore.listExchanges(conversation.id);
           const pendingUserCount = exchanges.filter((e) => e.source === "user" && e.status === "queued").length;
           const inProgress = exchanges.some((e) => e.status === "running" || e.status === "waiting_for_approval");
-          const agent = await this.deps.getAgent(conversation.agentId);
+          const agent = await this.deps.getAgent(conversation.agentId, runId);
           const availability = this.deps.policy.resolveAvailabilityState({
             conversation,
             canWrite,
@@ -184,8 +249,8 @@ export class ConversationApiService {
         runStatus: entry.run.status,
         defaultConversationId,
         activeUserExchangesCount,
-        maxMessageChars: CONVERSATION_DEFAULTS.maxMessageChars,
-        maxPendingPerConversation: CONVERSATION_DEFAULTS.maxPendingPerConversation,
+        maxMessageChars: getConversationRuntimeConfig().maxMessageChars,
+        maxPendingPerConversation: getConversationRuntimeConfig().maxPendingPerConversation,
         conversations: summaries,
       };
     } catch (error) {
@@ -207,7 +272,22 @@ export class ConversationApiService {
         const legacy = synthesizeLegacyConversations({ run: entry.run, events: this.deps.runStore.events(runId) })
           .find((c) => c.id === conversationId);
         if (!legacy) throw new ConversationAccessError(404, "NOT_FOUND", "Not found");
-        return { conversation: legacy, exchanges: [] };
+        const canWrite = principal
+          ? (await this.deps.policy.evaluateWriteAccess(principal, entry.run)) === null
+          : false;
+        const agent = await this.deps.getAgent(legacy.agentId, runId);
+        return {
+          conversation: {
+            ...legacy,
+            canStartFresh: canWrite && agent !== null,
+            canSendMessage: false,
+            availability: canWrite ? legacy.availability : "not_permitted",
+            availabilityMessage: canWrite
+              ? legacy.availabilityMessage
+              : "Only the run initiator or an organization admin/owner with run-execution permission can send messages.",
+          },
+          exchanges: [],
+        };
       }
 
       const conversation = await this.deps.conversationStore.getConversation(conversationId);
@@ -219,7 +299,7 @@ export class ConversationApiService {
         ? (await this.deps.policy.evaluateWriteAccess(principal, entry.run)) === null
         : false;
       const exchanges = await this.deps.conversationStore.listExchanges(conversationId);
-      const agent = await this.deps.getAgent(conversation.agentId);
+      const agent = await this.deps.getAgent(conversation.agentId, runId);
       const inProgress = exchanges.some((e) => e.status === "running" || e.status === "waiting_for_approval");
       const availability = this.deps.policy.resolveAvailabilityState({
         conversation,
@@ -236,8 +316,10 @@ export class ConversationApiService {
 
       const views = [];
       for (const exchange of exchanges) {
-        const approvals = (await this.deps.conversationStore.listApprovals(conversationId, exchange.id))
-          .map(toApprovalView);
+        const approvals = await Promise.all(
+          (await this.deps.conversationStore.listApprovals(conversationId, exchange.id))
+            .map((approval) => this.enrichApprovalView(approval, principal, conversation.tenantId, canWrite)),
+        );
         views.push(toExchangeView(exchange, approvals));
       }
 
@@ -279,7 +361,7 @@ export class ConversationApiService {
         throw new ConversationAccessError(404, "NOT_FOUND", "Not found");
       }
 
-      const agent = await this.deps.getAgent(conversation.agentId);
+      const agent = await this.deps.getAgent(conversation.agentId, runId);
       const exchanges = await this.deps.conversationStore.listExchanges(conversationId);
       const inProgress = exchanges.some((e) => e.status === "running" || e.status === "waiting_for_approval");
       const availability = this.deps.policy.resolveAvailabilityState({
@@ -326,8 +408,10 @@ export class ConversationApiService {
         void this.deps.runner.pump(conversationId);
       }
 
-      const approvals = (await this.deps.conversationStore.listApprovals(conversationId, result.exchange.id))
-        .map(toApprovalView);
+      const approvals = await Promise.all(
+        (await this.deps.conversationStore.listApprovals(conversationId, result.exchange.id))
+          .map((approval) => this.enrichApprovalView(approval, principal, tenantId, true)),
+      );
       return {
         exchange: toExchangeView(result.exchange, approvals),
         idempotentReplay: result.idempotentReplay,
@@ -346,12 +430,12 @@ export class ConversationApiService {
   ) {
     try {
       await this.deps.policy.assertCanWrite(principal, runId);
-      this.deps.runner.abortExchange(exchangeId);
-      const result = await this.deps.coordinator.cancelExchange(exchangeId);
       const exchange = await this.deps.conversationStore.getExchange(exchangeId);
-      if (exchange && exchange.conversationId !== conversationId) {
+      if (!exchange || exchange.runId !== runId || exchange.conversationId !== conversationId) {
         throw new ConversationAccessError(404, "NOT_FOUND", "Not found");
       }
+      this.deps.runner.abortExchange(exchangeId);
+      const result = await this.deps.coordinator.cancelExchange(exchangeId);
       await this.deps.policy.audit({
         organizationId: principal!.tenantId,
         actorUserId: principal!.userId,
@@ -374,21 +458,34 @@ export class ConversationApiService {
     principal: RequestPrincipal | undefined,
   ) {
     try {
-      await this.deps.policy.assertCanWrite(principal, runId);
+      const run = await this.deps.policy.assertCanWrite(principal, runId);
       const approval = await this.deps.conversationStore.getApproval(approvalId);
       if (!approval || approval.conversationId !== conversationId || approval.exchangeId !== exchangeId) {
         throw new ConversationAccessError(404, "NOT_FOUND", "Not found");
       }
       if (approval.status !== "requested") {
-        return { approval: toApprovalView(approval), exchange: toExchangeView((await this.deps.conversationStore.getExchange(exchangeId))!) };
+        const exchange = await this.deps.conversationStore.getExchange(exchangeId);
+        return {
+          approval: await this.enrichApprovalView(approval, principal, run.tenantId ?? principal!.tenantId, true),
+          exchange: toExchangeView(exchange!),
+        };
       }
       const decision = body.decision;
       if (decision !== "approved" && decision !== "rejected") {
         throw new ApiError(400, "decision must be approved or rejected");
       }
+      const tenantId = run.tenantId ?? principal!.tenantId ?? "";
+      const authorized = await assertApprovalDecisionAuthorized({
+        studioStore: this.deps.studioStore as StudioStore | undefined,
+        principal,
+        tenantId,
+        approval,
+        decision,
+      });
       const updated = await this.deps.conversationStore.updateApproval(approvalId, {
         status: decision,
-        reviewerId: principal!.userId,
+        reviewerId: authorized.reviewerId,
+        reviewerRole: String(authorized.reviewerRole),
         response: body.response,
         resolvedAt: new Date().toISOString(),
       });
@@ -399,21 +496,32 @@ export class ConversationApiService {
           errorMessage: "Approval rejected",
           completedAt: new Date().toISOString(),
         });
-      } else {
-        await this.deps.conversationStore.updateExchange(exchangeId, {
-          status: "running",
-        });
       }
+      this.deps.runner.notifyApprovalResolved(approvalId, decision);
       await this.deps.policy.audit({
-        organizationId: principal!.tenantId,
+        organizationId: tenantId,
         actorUserId: principal!.userId,
         action: "conversation.approval_resolved",
         details: { runId, conversationId, exchangeId, approvalId, decision },
       });
-      void this.deps.runner.pump(conversationId);
       const exchange = await this.deps.conversationStore.getExchange(exchangeId);
+      const enrichedApproval = await this.enrichApprovalView(updated!, principal, tenantId, true);
+      await this.deps.coordinator.emit({
+        tenantId,
+        conversationId,
+        exchangeId,
+        type: "exchange.approval_resolved",
+        payload: {
+          decision,
+          approval: enrichedApproval,
+          exchange: exchange ? toExchangeView(exchange, [enrichedApproval]) : undefined,
+        },
+      });
+      if (decision === "rejected") {
+        void this.deps.runner.pump(conversationId);
+      }
       return {
-        approval: toApprovalView(updated!),
+        approval: enrichedApproval,
         exchange: toExchangeView(exchange!),
       };
     } catch (error) {
@@ -425,9 +533,23 @@ export class ConversationApiService {
     runId: string,
     body: StartFreshConversationRequest,
     principal: RequestPrincipal | undefined,
+    idempotencyKey?: string,
   ) {
     try {
       const run = await this.deps.policy.assertCanWrite(principal, runId);
+      const initialMessage = typeof body.initialMessage === "string" ? body.initialMessage.trim() : "";
+      const submissionId = (body.submissionId ?? idempotencyKey ?? "").trim();
+      if (initialMessage && !submissionId) {
+        throw new ApiError(400, "submissionId or Idempotency-Key is required when initialMessage is provided", {
+          code: "MISSING_SUBMISSION_ID",
+        });
+      }
+      const maxMessageChars = getConversationRuntimeConfig().maxMessageChars;
+      if (initialMessage.length > maxMessageChars) {
+        throw new ApiError(400, `Message exceeds ${maxMessageChars} characters`, {
+          code: "INVALID_MESSAGE",
+        });
+      }
       const result = await this.deps.runner.startFreshConversation({
         run,
         agentId: body.agentId,
@@ -436,8 +558,8 @@ export class ConversationApiService {
         sourceNodeId: body.sourceNodeId,
         tenantId: run.tenantId ?? principal!.tenantId ?? "",
         actorUserId: principal!.userId,
-        initialMessage: body.initialMessage,
-        submissionId: body.submissionId,
+        initialMessage: initialMessage || undefined,
+        submissionId: submissionId || undefined,
       });
       const detail = await this.getConversation(runId, result.conversation.id, principal);
       return {
@@ -456,8 +578,8 @@ export class ConversationApiService {
     runId: string,
     body: StartFreshConversationRequest,
     principal: RequestPrincipal | undefined,
-    _idempotencyKey?: string,
+    idempotencyKey?: string,
   ) {
-    return this.startFresh(runId, body, principal);
+    return this.startFresh(runId, body, principal, idempotencyKey);
   }
 }

@@ -214,34 +214,30 @@ export function ConversationComposer({
           if (!freshBusy) setFreshOpen(false);
         }}
         onConfirm={() => void confirmFresh()}
-      />
-
-      {freshOpen && (
-        <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
-          <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            Optional first message
-          </label>
-          <textarea
-            rows={3}
-            aria-label="Initial message for new conversation"
-            disabled={freshBusy}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 focus:outline-2 focus:outline-indigo-400"
-            placeholder="Optional message to enqueue immediately"
-            value={freshMessage}
-            onChange={(e) => setFreshMessage(e.target.value)}
-            maxLength={maxMessageChars}
-          />
-          <p className="text-[10px] text-zinc-600">
-            {freshMessage.length.toLocaleString()} / {maxMessageChars.toLocaleString()}
-            {freshCharsLeft < 500 && <span className="text-amber-400"> · near limit</span>}
+      >
+        <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          Optional first message
+        </label>
+        <textarea
+          rows={3}
+          aria-label="Initial message for new conversation"
+          disabled={freshBusy}
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 focus:outline-2 focus:outline-indigo-400"
+          placeholder="Optional message to enqueue immediately"
+          value={freshMessage}
+          onChange={(e) => setFreshMessage(e.target.value)}
+          maxLength={maxMessageChars}
+        />
+        <p className="text-[10px] text-zinc-600">
+          {freshMessage.length.toLocaleString()} / {maxMessageChars.toLocaleString()}
+          {freshCharsLeft < 500 && <span className="text-amber-400"> · near limit</span>}
+        </p>
+        {freshError && (
+          <p role="alert" className="text-xs text-red-300">
+            {freshError}
           </p>
-          {freshError && (
-            <p role="alert" className="text-xs text-red-300">
-              {freshError}
-            </p>
-          )}
-        </div>
-      )}
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

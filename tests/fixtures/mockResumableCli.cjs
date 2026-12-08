@@ -58,6 +58,8 @@ function parseArgs(argv) {
   const resumeIdx = argv.indexOf("resume");
   if (resumeIdx >= 0 && argv[resumeIdx + 1] && !argv[resumeIdx + 1].startsWith("-")) {
     args.resume = argv[resumeIdx + 1];
+  } else if (resumeIdx >= 0) {
+    args.resume = argv.slice(resumeIdx + 1).filter((value) => !value.startsWith("-")).at(-1);
   }
 
   return args;
@@ -202,6 +204,7 @@ async function main() {
       tag: session.tag,
       side_effect_count: session.sideEffectCount,
     });
+    emitJson({ type: "item.completed", item: { type: "agent_message", text: reply } });
     emitJson({
       type: "result",
       session_id: session.sessionId,

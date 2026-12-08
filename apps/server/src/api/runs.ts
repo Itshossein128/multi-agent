@@ -34,7 +34,13 @@ export function createRunsRouter(
   const authorizeRun: MiddlewareHandler<{ Variables: RunVariables }> = async (c, next) => {
     const runId = c.req.param("runId")!;
     if (runId === "agent-test") return next();
-    if (!service.canAccess(c.get("principal"), runId, c.req.method === "GET" || c.req.method === "HEAD")) return c.json({ error: "Not found" }, 404);
+    const path = c.req.path;
+    const conversationRoute = /\/conversations(?:\/|$)/.test(path);
+    const readOnly =
+      c.req.method === "GET"
+      || c.req.method === "HEAD"
+      || conversationRoute;
+    if (!service.canAccess(c.get("principal"), runId, readOnly)) return c.json({ error: "Not found" }, 404);
     await next();
   };
   app.use("/:runId", authorizeRun);
@@ -102,7 +108,12 @@ export function createRunsRouter(
       );
       return c.json(result, result.idempotentReplay ? 200 : 202);
     });
-    app.get("/:runId/conversations/:conversationId/events", (c) => {
+    app.get("/:runId/conversations/:conversationId/events", async (c) => {
+      await conv.assertConversationStreamAccess(
+        c.req.param("runId"),
+        c.req.param("conversationId"),
+        c.get("principal"),
+      );
       const after = Number(c.req.query("sequence") ?? c.req.header("Last-Event-ID") ?? 0) || 0;
       return streamConversationEvents(c, conv.getEventStore(), c.req.param("conversationId"), after);
     });
@@ -131,7 +142,12 @@ export function createRunsRouter(
     });
     app.post("/:runId/conversations/fresh", async (c) => {
       const body = await c.req.json<import("@multi-agent/types").StartFreshConversationRequest>();
-      const result = await conv.startFresh(c.req.param("runId"), body, c.get("principal"));
+      const result = await conv.startFresh(
+        c.req.param("runId"),
+        body,
+        c.get("principal"),
+        c.req.header("Idempotency-Key") ?? undefined,
+      );
       return c.json(result, 201);
     });
   }

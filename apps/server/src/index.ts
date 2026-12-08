@@ -49,6 +49,8 @@ import {
   conversationPolicyDepsFromRunStore,
   recoverInterruptedConversations,
   startConversationRetentionPruner,
+  conversationRuntimeConfigFromEnvironment,
+  setConversationRuntimeConfig,
 } from "./runtime/conversation";
 
 async function createDurableCheckpointer(connectionString: string): Promise<(BaseCheckpointSaver & { end?: () => Promise<void> }) | undefined> {
@@ -80,7 +82,7 @@ async function main() {
     const origin = c.req.header("Origin");
     if (origin && webOrigins.includes(origin)) c.header("Access-Control-Allow-Origin", origin);
     c.header("Vary", "Origin");
-    c.header("Access-Control-Allow-Headers", "Content-Type, Last-Event-ID, Authorization");
+    c.header("Access-Control-Allow-Headers", "Content-Type, Last-Event-ID, Authorization, Idempotency-Key");
     c.header("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
     await next();
   });
@@ -133,9 +135,15 @@ async function main() {
 
   const studioScope = studio.pool ? createPgOrganizationScopeRunner(studio.pool) : undefined;
 
+  const conversationRuntimeConfig = conversationRuntimeConfigFromEnvironment();
+  setConversationRuntimeConfig(conversationRuntimeConfig);
+
   const conversationStore = studio.mode === "postgres" && studio.pool
-    ? new PostgresConversationStore(recoveryPool ?? studio.pool, { instanceId })
-    : new InMemoryConversationStore();
+    ? new PostgresConversationStore(recoveryPool ?? studio.pool, { instanceId, recoveryPool })
+    : new InMemoryConversationStore({
+      maxMessageChars: conversationRuntimeConfig.maxMessageChars,
+      retentionDays: conversationRuntimeConfig.retentionDays,
+    });
   if (conversationStore instanceof PostgresConversationStore) {
     await conversationStore.hydrate?.();
   }
@@ -143,12 +151,13 @@ async function main() {
   const conversationCoordinator = new ConversationCoordinator({
     store: conversationStore,
     ownerId: `conv-${instanceId}`,
+    maxPendingPerConversation: conversationRuntimeConfig.maxPendingPerConversation,
     onPump: (conversationId) => {
       void conversationRunner?.pump(conversationId);
     },
   });
   const conversationPolicy = new ConversationPolicyService(
-    conversationPolicyDepsFromRunStore(runStore, studio.store),
+    conversationPolicyDepsFromRunStore(runStore, studio.store, studioScope),
   );
 
   const toolRuntime = new ToolRuntime(undefined, undefined, new ToolExecutorFactory(credentials.gateway, studio.store, studioScope));
@@ -163,7 +172,7 @@ async function main() {
     // D-5 credential-lease checkpoint: no broker lease is issued for a run
     // that no longer exists, changed organization, or lost its initiator.
     checkpointedApiCredentials(credentials.apiCredentials, runAccessCheckpoint),
-  ), budgetController, runStore, studio.store);
+  ), budgetController, runStore, studio.store, studioScope);
 
   const executor = new RunExecutor(
     runStore,
@@ -186,6 +195,7 @@ async function main() {
     policy: conversationPolicy,
     runtime: agentRuntime,
     toolRuntime,
+    scopeRunner: studioScope,
     getRun: (runId) => runStore.get(runId),
     getAgent: async (agentId, runId) => {
       if (!studio.store) return null;
@@ -193,6 +203,7 @@ async function main() {
       const stored = await studio.store.getAgent(agentId, {
         userId: entry?.run.ownerId ?? "conversation-runner",
         tenantId: entry?.run.tenantId ?? "",
+        principalKind: "service",
       });
       return stored ? migrateAgentRecord(stored) : null;
     },
@@ -201,6 +212,7 @@ async function main() {
         const tools = await studio.store.listTools({
           userId: runEntry.run.ownerId ?? "conversation-runner",
           tenantId: runEntry.run.tenantId,
+          principalKind: "service",
         });
         return resolveAgentToolsForRuntime(agent, tools);
       }
@@ -213,9 +225,17 @@ async function main() {
     coordinator: conversationCoordinator,
     policy: conversationPolicy,
     runner: conversationRunner,
-    getAgent: async (agentId) => {
+    studioStore: studio.store,
+    getAgent: async (agentId, runId) => {
       if (!studio.store) return null;
-      const stored = await studio.store.getAgent(agentId, { userId: "conversation-api", tenantId: "" });
+      const entry = runStore.get(runId);
+      const tenantId = entry?.run.tenantId ?? "";
+      if (!tenantId) return null;
+      const stored = await studio.store.getAgent(agentId, {
+        userId: entry?.run.ownerId ?? "conversation-api",
+        tenantId,
+        principalKind: "service",
+      });
       return stored ? migrateAgentRecord(stored) : null;
     },
   });
@@ -329,12 +349,16 @@ async function main() {
     heartbeatScheduler?.stop();
     routineScheduler?.stop();
     stopConversationRetentionPruner();
+    if ("close" in conversationStore && typeof conversationStore.close === "function") {
+      conversationStore.close();
+    }
     runStore.close();
     server.close(() => {
       credentials.close();
+      const conversationFlush = "flush" in conversationStore ? conversationStore.flush() : Promise.resolve();
       const persistenceFlush = "flush" in runStore ? runStore.flush() : Promise.resolve();
       void Promise.resolve(organizationPurgeWorker?.stopRecovery()).then(async () => {
-        await persistenceFlush;
+        await Promise.all([conversationFlush, persistenceFlush]);
         await Promise.all([memory.close(), studio.close(), observability.shutdown(), recoveryPool?.end()]);
       }).then(
         () => process.exit(0),

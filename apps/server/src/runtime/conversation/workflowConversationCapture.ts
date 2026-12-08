@@ -3,7 +3,6 @@
  */
 
 import {
-  CONVERSATION_DEFAULTS,
   nowIso,
   uid,
   type AgentRecord,
@@ -11,6 +10,7 @@ import {
   type ExchangeOutput,
   type ExchangeToolActivity,
 } from "@multi-agent/types";
+import { getConversationRuntimeConfig } from "./conversationRuntimeConfig";
 export type WorkflowAgentEvent = {
   type: string;
   timestamp?: string;
@@ -67,7 +67,7 @@ function workflowPromptMessage(input: { taskInstruction?: string; carrier: unkno
   const payload = redact(input.carrier);
   parts.push(JSON.stringify(payload));
   const combined = parts.join("\n\n");
-  return boundText(combined, CONVERSATION_DEFAULTS.maxMessageChars);
+  return boundText(combined, getConversationRuntimeConfig().maxMessageChars);
 }
 
 function buildStudioHistories(
@@ -130,6 +130,33 @@ function trackToolEvent(
       if (event.type === "tool.failed") activity.summary = String(p?.error ?? "failed");
     }
   }
+}
+
+async function maybeMarkNoSessionCreated(
+  coordinator: ConversationCoordinator,
+  conversation: StoredAgentConversation,
+  exchange: StoredConversationExchange,
+  sessionIdAfter: string | undefined,
+): Promise<void> {
+  if (conversation.continuationKind !== "provider_session") return;
+  if (exchange.sequence !== 1) return;
+  const effectiveSession = sessionIdAfter ?? conversation.latestSessionId;
+  if (effectiveSession) return;
+
+  await coordinator.getStore().updateConversation(conversation.id, {
+    availabilityState: "no_session_created",
+    availabilityReason: "Provider session was not created on the first workflow exchange.",
+    lastActivityAt: nowIso(),
+  });
+  await coordinator.emit({
+    tenantId: conversation.tenantId,
+    conversationId: conversation.id,
+    type: "conversation.updated",
+    payload: {
+      availability: "no_session_created",
+      availabilityMessage: "No provider session was created for this conversation.",
+    },
+  });
 }
 
 async function patchConversationSession(
@@ -206,7 +233,7 @@ export async function executeWorkflowAgentWithCapture<T>(
     availabilityState: continuationKindFor(agent) === "none" ? "provider_cannot_resume" : "active",
     lastActivityAt: nowIso(),
     retentionExpiresAt: new Date(
-      Date.now() + CONVERSATION_DEFAULTS.retentionDays * 86_400_000,
+      Date.now() + getConversationRuntimeConfig().retentionDays * 86_400_000,
     ).toISOString(),
   });
 
@@ -224,6 +251,8 @@ export async function executeWorkflowAgentWithCapture<T>(
       workflowInvocationId: `${input.nodeId}:${nowIso()}`,
       signal: input.signal,
     });
+    const refreshedConversation = await coordinator.getStore().getConversation(conversation.id);
+    if (refreshedConversation) conversation = refreshedConversation;
   } else {
     await coordinator.acquireImmediateLease(conversation.id);
     exchange = await coordinator.recordWorkflowExchange({
@@ -286,7 +315,7 @@ export async function executeWorkflowAgentWithCapture<T>(
 
   try {
     const result = await execute(patched);
-    const reply = boundText(asReplyText(result), CONVERSATION_DEFAULTS.maxMessageChars);
+    const reply = boundText(asReplyText(result), getConversationRuntimeConfig().maxMessageChars);
     const output: ExchangeOutput | undefined =
       result && typeof result === "object" ? { raw: redact(result) } : undefined;
 
@@ -308,9 +337,9 @@ export async function executeWorkflowAgentWithCapture<T>(
       await coordinator.getStore().updateConversation(conversation.id, {
         latestSessionId: sessionIdAfter ?? refreshed.latestSessionId,
         sessionIdChain: chain,
-        exchangeCount: refreshed.exchangeCount + 1,
         lastActivityAt: nowIso(),
       });
+      await maybeMarkNoSessionCreated(coordinator, refreshed, exchange, sessionIdAfter);
     }
     return result;
   } catch (error) {
@@ -323,6 +352,7 @@ export async function executeWorkflowAgentWithCapture<T>(
       sessionIdBefore,
       sessionIdAfter,
     });
+    await maybeMarkNoSessionCreated(coordinator, conversation, exchange, sessionIdAfter);
     throw error;
   } finally {
     await coordinator.releaseWorkflowTurn(conversation.id);

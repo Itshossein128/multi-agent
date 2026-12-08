@@ -33,6 +33,14 @@ import { InMemoryStudioStore } from "../src/studio/infrastructure/in-memory-stud
 import { seedUs2 } from "./organizationUs2Fixtures";
 import { classifySessionResumeError } from "../src/agents/runtime/sessionResumeErrors";
 import type { AgentRuntime } from "../src/agents/runtime/agentRuntime";
+import { createRunsRouter } from "../apps/server/src/api/runs";
+import { SandboxBoundaryViolationError } from "../src/security/types";
+import { spawn, spawnSync } from "node:child_process";
+import { CliAgentExecutor } from "../src/agents/runtime/cliAgentExecutor";
+import { LocalProcessWorkerRuntime } from "../src/agents/runtime/workerRuntime";
+import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
 
 function principal(
   userId: string,
@@ -114,7 +122,7 @@ function buildHarness(options?: {
     coordinator,
     policy,
     runtime,
-    getAgent: async (agentId) => agents.get(agentId) ?? null,
+    getAgent: async (agentId, _runId) => agents.get(agentId) ?? null,
     getRun: (runId) => runStore.get(runId),
   });
 
@@ -124,7 +132,7 @@ function buildHarness(options?: {
     coordinator,
     policy,
     runner,
-    getAgent: async (agentId) => agents.get(agentId) ?? null,
+    getAgent: async (agentId, _runId) => agents.get(agentId) ?? null,
   });
 
   return { runStore, conversationStore, coordinator, policy, runner, api, agents, studioStore };
@@ -391,6 +399,7 @@ describe("agent conversations (T014, T035, T039)", () => {
     const conversationStore = new InMemoryConversationStore();
     const runStore = new InMemoryRunStore();
     const studioStore = new InMemoryStudioStore();
+    await seedUs2(studioStore, "org-a");
     const policy = new ConversationPolicyService(
       conversationPolicyDepsFromRunStore(runStore, studioStore),
     );
@@ -403,7 +412,7 @@ describe("agent conversations (T014, T035, T039)", () => {
           throw new Error("session not found: deadbeef");
         },
       },
-      getAgent: async () => agent,
+      getAgent: async (_agentId, _runId) => agent,
       getRun: (runId) => runStore.get(runId),
     });
     runStore.create(baseRun());
@@ -495,5 +504,202 @@ describe("agent conversations (T014, T035, T039)", () => {
         principal("owner"),
       ),
     ).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("reuses an existing fresh_with_run_context conversation for the same source", async () => {
+    const agent = codexAgent();
+    const { runStore, api, studioStore } = buildHarness({ agents: [agent] });
+    await seedOrg(studioStore);
+    runStore.create(baseRun());
+
+    const unavailable = await api.getStore().createConversation({
+      id: uid("conv-src"),
+      tenantId: "org-a",
+      runId: "run-conv-1",
+      agentId: agent.id,
+      agentName: agent.name,
+      nodeId: "n1",
+      nodeName: "N1",
+      sessionMode: "stateless",
+      backendType: "cli",
+      provider: "codex",
+      continuationKind: "provider_session",
+      origin: "workflow",
+      turnNumber: 1,
+      availabilityState: "session_unavailable",
+      lastActivityAt: nowIso(),
+      retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      exchangeCount: 0,
+    });
+
+    const first = await api.startFresh(
+      "run-conv-1",
+      {
+        agentId: agent.id,
+        confirmed: true,
+        sourceConversationId: unavailable.id,
+        submissionId: "fresh-1",
+      },
+      principal("owner"),
+    );
+    const second = await api.startFresh(
+      "run-conv-1",
+      {
+        agentId: agent.id,
+        confirmed: true,
+        sourceConversationId: unavailable.id,
+        submissionId: "fresh-2",
+      },
+      principal("owner"),
+    );
+    expect(second.conversation.id).toBe(first.conversation.id);
+    const all = await api.getStore().listByRun("run-conv-1", "org-a");
+    expect(all.filter((c) => c.origin === "fresh_with_run_context")).toHaveLength(1);
+  });
+
+  it("mockResumableCli persists sessions and resumes with file writes", () => {
+    const fixture = path.join(__dirname, "fixtures", "mockResumableCli.cjs");
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "mock-cli-state-"));
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "mock-cli-work-"));
+    const outFile = path.join(workspace, "note.txt");
+
+    const first = spawnSync(process.execPath, [fixture, "exec", "--json", "--write", outFile, "--tag", "alpha"], {
+      env: { ...process.env, MOCK_CLI_STATE_DIR: stateDir },
+      input: "write it to note.txt",
+      encoding: "utf8",
+    });
+    expect(first.status).toBe(0);
+    const sessionLine = first.stdout.split("\n").find((line) => line.includes("thread.started"));
+    expect(sessionLine).toBeTruthy();
+    const started = JSON.parse(sessionLine!) as { session_id?: string; thread_id?: string };
+    const sessionId = started.session_id ?? started.thread_id;
+    expect(sessionId).toBeTruthy();
+    expect(fs.existsSync(outFile)).toBe(true);
+
+    const second = spawnSync(process.execPath, [fixture, "exec", "--json", "--resume", sessionId!], {
+      env: { ...process.env, MOCK_CLI_STATE_DIR: stateDir },
+      input: "remember the tag",
+      encoding: "utf8",
+    });
+    expect(second.status).toBe(0);
+    expect(second.stdout).toContain("tag=alpha");
+    expect(second.stdout).toContain("turn=2");
+  });
+
+  it("captures a CLI session and resumes it through ConversationRunner with a real worker process", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "conversation-cli-"));
+    const fixture = path.join(__dirname, "fixtures", "mockResumableCli.cjs");
+    const oldState = process.env.MOCK_CLI_STATE_DIR;
+    process.env.MOCK_CLI_STATE_DIR = path.join(root, "sessions");
+    try {
+      const policy = { enabled: true, workerMode: "local" as const, allowedExecutables: ["codex"], workspaceRoots: [root], maxOutputBytes: 65536 };
+      const fixtureSpawn = (_command: string, args: string[], options: import("node:child_process").SpawnOptions) => spawn(process.execPath, [fixture, ...args], options);
+      const worker = new LocalProcessWorkerRuntime(policy, fixtureSpawn as unknown as typeof spawn, ["MOCK_CLI_STATE_DIR"]);
+      const executor = new CliAgentExecutor(worker, policy);
+      const agent = codexAgent();
+      agent.executionPolicy = { shell: "restricted", filesystem: "read-write", workspaceRoot: root, allowedCommands: ["codex"] };
+      let session: import("@multi-agent/types").AgentSessionState | undefined;
+      let initial = "";
+      for await (const event of executor.execute({ agent, input: "remember the unique tag", runId: "run-conv-1", nodeId: "n1", captureSession: true, onSessionUpdate: value => { session = value; } })) {
+        if (event.type === "agent.completed") initial = String((event.payload as { content?: string }).content ?? "");
+      }
+      expect(session?.sessionId).toBeTruthy();
+      const tag = initial.match(/tag=([^\s]+)/)?.[1];
+      expect(tag).toBeTruthy();
+      const harness = buildHarness({ agents: [agent], runtimeExecute: input => executor.execute(input) });
+      await seedOrg(harness.studioStore);
+      harness.runStore.create(baseRun());
+      const conversation = await harness.coordinator.ensureWorkflowConversation({ id: uid("cli"), tenantId: "org-a", runId: "run-conv-1", agentId: agent.id, agentName: agent.name, nodeId: "n1", nodeName: "Write", sessionMode: "stateless", backendType: "cli", provider: "codex", continuationKind: "provider_session", origin: "workflow", turnNumber: 1, availabilityState: "active", latestSessionId: session!.sessionId, sessionIdChain: [session!.sessionId], lastActivityAt: nowIso(), retentionExpiresAt: new Date(Date.now() + 86400000).toISOString() });
+      const { exchange } = await harness.coordinator.queueUserMessage({ tenantId: "org-a", runId: "run-conv-1", conversationId: conversation.id, message: "remember the tag and write it to note.txt", submissionId: "real-cli", senderUserId: "owner" });
+      for (let i = 0; i < 200; i++) {
+        const status = harness.conversationStore.getExchange(exchange.id)?.status;
+        if (status === "completed" || status === "failed") break;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      const result = harness.conversationStore.getExchange(exchange.id);
+      expect(result?.status).toBe("completed");
+      expect(result?.reply).toContain(`tag=${tag}`);
+      expect(result?.reply).toContain("turn=2");
+      expect(fs.readFileSync(path.join(root, "note.txt"), "utf8")).toContain(`tag=${tag}`);
+      expect(result?.sessionIdBefore).toBe(session!.sessionId);
+    } finally {
+      if (oldState === undefined) delete process.env.MOCK_CLI_STATE_DIR; else process.env.MOCK_CLI_STATE_DIR = oldState;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("records workspace boundary denials on direct conversation exchanges", async () => {
+    const agent = codexAgent();
+    const harness = buildHarness({
+      agents: [agent],
+      runtimeExecute: async function* boundaryFail() {
+        throw new SandboxBoundaryViolationError("/etc/passwd", "/workspace");
+        yield { type: "agent.completed" as const, timestamp: nowIso(), agentId: agent.id, nodeId: "n1", runId: "run-conv-1", payload: {} };
+      },
+    });
+    await seedOrg(harness.studioStore);
+    harness.runStore.create(baseRun());
+
+    const conversation = await harness.coordinator.ensureWorkflowConversation({
+      id: uid("conv-boundary"),
+      tenantId: "org-a",
+      runId: "run-conv-1",
+      agentId: agent.id,
+      agentName: agent.name,
+      nodeId: "n1",
+      nodeName: "N1",
+      sessionMode: "stateless",
+      backendType: "cli",
+      provider: "codex",
+      continuationKind: "provider_session",
+      origin: "workflow",
+      turnNumber: 1,
+      availabilityState: "active",
+      latestSessionId: "sess-boundary",
+      sessionIdChain: ["sess-boundary"],
+      lastActivityAt: nowIso(),
+      retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    const queued = await harness.coordinator.queueUserMessage({
+      tenantId: "org-a",
+      conversationId: conversation.id,
+      runId: "run-conv-1",
+      message: "write /etc/passwd",
+      submissionId: "sub-boundary",
+      senderUserId: "owner",
+    });
+    await harness.runner.pump(conversation.id);
+    let exchange = await harness.conversationStore.getExchange(queued.exchange.id);
+    for (let i = 0; i < 20 && exchange && (exchange.status === "queued" || exchange.status === "running"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      await harness.runner.pump(conversation.id);
+      exchange = await harness.conversationStore.getExchange(queued.exchange.id);
+    }
+    expect(exchange?.status).toBe("failed");
+    expect(exchange?.errorCode).toBe("WORKSPACE_BOUNDARY_VIOLATION");
+  });
+
+  it("returns 404 for unauthorized conversation HTTP access (non-disclosure)", async () => {
+    const agent = codexAgent();
+    const { runStore, api, studioStore } = buildHarness({ agents: [agent] });
+    await seedOrg(studioStore);
+    runStore.create(baseRun());
+
+    const { app } = createRunsRouter(
+      undefined as never,
+      async () => null,
+      studioStore,
+      async () => ({
+        userId: "outsider",
+        tenantId: "org-a",
+        permissions: [],
+      }),
+      api,
+    );
+
+    const response = await app.request("http://local/runs/run-conv-1/conversations", {
+      headers: { "x-organization-id": "org-a" },
+    });
+    expect(response.status).toBe(404);
   });
 });

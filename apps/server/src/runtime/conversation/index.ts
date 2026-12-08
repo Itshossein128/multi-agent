@@ -81,3 +81,9 @@ export {
   startConversationRetentionPruner,
 } from "./conversationRecovery";
 export type { ConversationRecoveryDeps } from "./conversationRecovery";
+export {
+  conversationRuntimeConfigFromEnvironment,
+  getConversationRuntimeConfig,
+  setConversationRuntimeConfig,
+} from "./conversationRuntimeConfig";
+export type { ConversationRuntimeConfig } from "./conversationRuntimeConfig";
