@@ -19,7 +19,7 @@ export type WorkflowAgentEvent = {
   nodeId?: string;
   runId?: string;
 };
-import { boundText, historyKey, type ShortTermHistories } from "../../../../../src/agents/runtime/shortTermMemory";
+import { historyKey, type ShortTermHistories } from "../../../../../src/agents/runtime/shortTermMemory";
 import { redact } from "../../adapters/langGraphEventAdapter";
 import type { ConversationCoordinator } from "./conversationCoordinator";
 import type { StoredAgentConversation, StoredConversationExchange } from "./contracts";
@@ -61,13 +61,30 @@ function asReplyText(value: unknown): string {
   return value !== undefined ? JSON.stringify(value) : "";
 }
 
-function workflowPromptMessage(input: { taskInstruction?: string; carrier: unknown }): string {
-  const parts: string[] = [];
-  if (input.taskInstruction?.trim()) parts.push(input.taskInstruction.trim());
+function boundChars(text: string, maxChars: number): { text: string; truncated: boolean } {
+  if (text.length <= maxChars) return { text, truncated: false };
+  return { text: text.slice(0, maxChars), truncated: true };
+}
+
+function workflowPromptMessage(input: {
+  taskInstruction?: string;
+  carrier: unknown;
+}): { message: string; messageTruncated: boolean } {
+  const instruction = input.taskInstruction?.trim();
   const payload = redact(input.carrier);
-  parts.push(JSON.stringify(payload));
+  const parts: string[] = [];
+  if (instruction) parts.push(instruction);
+  if (payload !== undefined) {
+    if (typeof payload === "string") {
+      if (payload.trim()) parts.push(payload.trim());
+    } else {
+      const json = JSON.stringify(payload, null, 2);
+      parts.push(instruction ? `\`\`\`json\n${json}\n\`\`\`` : json);
+    }
+  }
   const combined = parts.join("\n\n");
-  return boundText(combined, getConversationRuntimeConfig().maxMessageChars);
+  const bounded = boundChars(combined, getConversationRuntimeConfig().maxMessageChars);
+  return { message: bounded.text, messageTruncated: bounded.truncated };
 }
 
 function buildStudioHistories(
@@ -237,7 +254,7 @@ export async function executeWorkflowAgentWithCapture<T>(
     ).toISOString(),
   });
 
-  const message = workflowPromptMessage({
+  const { message, messageTruncated } = workflowPromptMessage({
     taskInstruction: input.taskInstruction,
     carrier: input.carrier,
   });
@@ -248,6 +265,7 @@ export async function executeWorkflowAgentWithCapture<T>(
       tenantId,
       runId: input.runId,
       message,
+      messageTruncated,
       workflowInvocationId: `${input.nodeId}:${nowIso()}`,
       signal: input.signal,
     });
@@ -260,6 +278,7 @@ export async function executeWorkflowAgentWithCapture<T>(
       conversationId: conversation.id,
       runId: input.runId,
       message,
+      messageTruncated,
       workflowInvocationId: `${input.nodeId}:${nowIso()}`,
       status: "running",
     });
@@ -315,12 +334,14 @@ export async function executeWorkflowAgentWithCapture<T>(
 
   try {
     const result = await execute(patched);
-    const reply = boundText(asReplyText(result), getConversationRuntimeConfig().maxMessageChars);
+    const rawReply = asReplyText(result);
+    const boundedReply = boundChars(rawReply, getConversationRuntimeConfig().maxMessageChars);
     const output: ExchangeOutput | undefined =
       result && typeof result === "object" ? { raw: redact(result) } : undefined;
 
     await coordinator.completeWorkflowExchange(exchange.id, {
-      reply,
+      reply: boundedReply.text,
+      replyTruncated: boundedReply.truncated,
       output,
       toolActivity,
       sessionIdBefore,

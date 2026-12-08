@@ -17,7 +17,7 @@ export function ReadableContent({
   const textSize = isInline ? "text-xs" : "text-sm";
   const containerClass = isInline
     ? "readable-md mt-1 break-words text-xs leading-relaxed text-zinc-200"
-    : "readable-md max-h-80 overflow-auto rounded-md bg-zinc-950/80 p-3 text-sm leading-relaxed text-zinc-200";
+    : "readable-md max-h-80 overflow-auto break-words rounded-md bg-zinc-950/80 p-3 text-sm leading-relaxed text-zinc-200";
   return (
     <div dir="auto" className={containerClass}>
       <ReactMarkdown

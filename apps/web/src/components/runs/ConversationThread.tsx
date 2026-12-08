@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Ban,
@@ -18,6 +18,7 @@ import type {
   ExchangeToolActivity,
 } from "@multi-agent/types";
 import { ReadableContent } from "@/components/runs/ReadableContent";
+import { formatAgentTextForReading } from "@/lib/readableAgentText";
 import { Button } from "@/components/ui/button";
 import { conversationService } from "@/services/conversationService";
 import { formatDateTime } from "@/lib/formatDateTime";
@@ -183,6 +184,12 @@ function ExchangeCard({
 }) {
   const isWorkflow = exchange.source === "workflow";
   const isUser = exchange.source === "user";
+  const [showRawPrompt, setShowRawPrompt] = useState(false);
+  const promptInfo = useMemo(
+    () => (isWorkflow && exchange.message ? formatAgentTextForReading(exchange.message) : null),
+    [isWorkflow, exchange.message],
+  );
+  const isPromptTruncated = exchange.messageTruncated || Boolean(promptInfo?.truncatedJson);
   const cancellable =
     isUser && ["queued", "running", "waiting_for_approval"].includes(exchange.status);
   const thinkingText = liveThinking?.trim();
@@ -207,8 +214,17 @@ function ExchangeCard({
               {exchange.senderDisplayName ?? "You"}
             </span>
           )}
-          {exchange.messageTruncated && (
+          {isPromptTruncated && (
             <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] text-amber-300">Message truncated</span>
+          )}
+          {isWorkflow && promptInfo?.formattedFromJson && (
+            <button
+              type="button"
+              onClick={() => setShowRawPrompt((prev) => !prev)}
+              className="rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
+            >
+              {showRawPrompt ? "Formatted" : "Raw JSON"}
+            </button>
           )}
         </div>
         <ExchangeStatusRow exchange={exchange} cancellable={cancellable} onCancel={onCancel} />
@@ -219,7 +235,16 @@ function ExchangeCard({
           {isWorkflow && conversation.continuationKind === "studio_history" && exchange.sequence === 1 && (
             <p className="mb-1 text-[10px] uppercase tracking-wider text-sky-400">Studio-managed history</p>
           )}
-          <ReadableContent text={exchange.message} variant="box" />
+          {showRawPrompt ? (
+            <pre
+              dir="ltr"
+              className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-zinc-950/80 p-3 font-mono text-xs leading-relaxed text-zinc-300"
+            >
+              {exchange.message}
+            </pre>
+          ) : (
+            <ReadableContent text={exchange.message} variant="box" />
+          )}
         </div>
       )}
 

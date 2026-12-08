@@ -202,6 +202,7 @@ export class ConversationCoordinator {
       tenantId: string;
       runId: string;
       message: string;
+      messageTruncated?: boolean;
       workflowInvocationId?: string;
       signal?: AbortSignal;
     },
@@ -211,6 +212,7 @@ export class ConversationCoordinator {
       conversationId,
       runId: input.runId,
       message: input.message,
+      messageTruncated: input.messageTruncated,
       workflowInvocationId: input.workflowInvocationId,
       status: "queued",
     });

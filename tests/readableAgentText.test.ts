@@ -209,4 +209,53 @@ describe("readableAgentText formatting for logs and agent reports", () => {
     expect(completed[0].outcome).toBe("completed");
     expect(completed[0].availability).toBe("unavailable");
   });
+
+  test("parses raw JSON with embedded escaped newlines before decoding and avoids 4-space nested list code blocks", () => {
+    const raw = JSON.stringify({
+      module: "scenario-execution-recovery",
+      query: "پایش اجرای سناریو",
+      features: [
+        { id: "F1", title: "Execution view", excerpt: "export function Page() {\n  return <section />;\n}" },
+      ],
+    });
+    const { markdown, formattedFromJson, truncatedJson } = formatAgentTextForReading(raw);
+    expect(formattedFromJson).toBe(true);
+    expect(truncatedJson).toBeUndefined();
+    expect(markdown).toContain("**Module:** scenario-execution-recovery");
+    expect(markdown).toContain("**Query:** پایش اجرای سناریو");
+    expect(markdown).toContain("  - **Id:** F1");
+    expect(markdown).not.toMatch(/-\s{3,}-\s+\*\*Id:\*\*/);
+    expect(markdown).toContain("```");
+    expect(markdown).toContain("export function Page()");
+  });
+
+  test("recovers truncated JSON workflow prompts cleanly and flags truncatedJson", () => {
+    const full = JSON.stringify({
+      module: "scenario-execution-recovery",
+      query: "SCENARIO_MP5_RAG پایش اجرای سناریو",
+      documentationTypes: ["user", "technical"],
+      code: [
+        { id: "C1", repo: "scenario_web", path: "src/pages/view.tsx", excerpt: "line1\nline2\nline3" },
+        { id: "C2", repo: "scenario_web", path: "src/pages/health.tsx", excerpt: "var selector=ScenarioJson" },
+      ],
+    });
+    const truncated = full.slice(0, full.length - 12);
+    const { markdown, formattedFromJson, truncatedJson } = formatAgentTextForReading(truncated);
+    expect(formattedFromJson).toBe(true);
+    expect(truncatedJson).toBe(true);
+    expect(markdown).toContain("**Module:** scenario-execution-recovery");
+    expect(markdown).toContain("**Query:** SCENARIO_MP5_RAG پایش اجرای سناریو");
+    expect(markdown).toContain("- user");
+    expect(markdown).toContain("  - **Id:** C1");
+    expect(markdown).toContain("  - **Id:** C2");
+  });
+
+  test("formats instruction text followed by a raw JSON carrier cleanly", () => {
+    const raw = `Analyze the module.\n\n${JSON.stringify({ module: "billing", query: "invoices" })}`;
+    const { markdown, formattedFromJson } = formatAgentTextForReading(raw);
+    expect(formattedFromJson).toBe(true);
+    expect(markdown).toContain("Analyze the module.");
+    expect(markdown).toContain("---");
+    expect(markdown).toContain("**Module:** billing");
+  });
 });

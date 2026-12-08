@@ -147,18 +147,223 @@ function tryParseJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
-function formatBulletValue(value: unknown, depth = 0): string {
+function skipWs(text: string, index: number): number {
+  let i = index;
+  while (i < text.length && /\s/.test(text[i]!)) i += 1;
+  return i;
+}
+
+function scanJsonStringEnd(text: string, start: number): number {
+  if (text[start] !== "\"") return -1;
+  let i = start + 1;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === "\"") return i + 1;
+    i += 1;
+  }
+  return -1;
+}
+
+function scanJsonValueEnd(text: string, start: number): number {
+  const i = skipWs(text, start);
+  if (i >= text.length) return -1;
+  const ch = text[i]!;
+  if (ch === "\"") return scanJsonStringEnd(text, i);
+  if (ch === "{" || ch === "[") {
+    const stack: string[] = [ch === "{" ? "}" : "]"];
+    let cursor = i + 1;
+    while (cursor < text.length && stack.length > 0) {
+      const c = text[cursor]!;
+      if (c === "\"") {
+        const end = scanJsonStringEnd(text, cursor);
+        if (end < 0) return -1;
+        cursor = end;
+        continue;
+      }
+      if (c === "{") stack.push("}");
+      else if (c === "[") stack.push("]");
+      else if (c === stack[stack.length - 1]) stack.pop();
+      cursor += 1;
+    }
+    return stack.length === 0 ? cursor : -1;
+  }
+  let cursor = i;
+  while (cursor < text.length && !/[,}\]\s]/.test(text[cursor]!)) cursor += 1;
+  const token = text.slice(i, cursor);
+  if (!token) return -1;
+  if (cursor >= text.length) {
+    // At end of truncated text, only trust complete literals/numbers.
+    if (token === "true" || token === "false" || token === "null" || /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(token)) {
+      return cursor;
+    }
+    return -1;
+  }
+  return cursor;
+}
+
+function decodePartialJsonString(text: string, start: number): string {
+  // Decode as much of a truncated JSON string literal as possible.
+  let raw = text.slice(start + 1);
+  if (raw.endsWith("\\")) raw = raw.slice(0, -1);
+  try {
+    return JSON.parse(`"${raw}"`) as string;
+  } catch {
+    return raw.replaceAll("\\n", "\n").replaceAll("\\t", "\t").replaceAll('\\"', '"');
+  }
+}
+
+function recoverTruncatedJsonArray(text: string, start: number): unknown[] {
+  const items: unknown[] = [];
+  let cursor = skipWs(text, start + 1);
+  while (cursor < text.length) {
+    if (text[cursor] === "]") break;
+    const end = scanJsonValueEnd(text, cursor);
+    if (end < 0) {
+      if (text[cursor] === "{") {
+        const partial = tryRecoverTruncatedJsonObject(text.slice(cursor));
+        if (partial) items.push(partial.record);
+      }
+      break;
+    }
+    try {
+      items.push(JSON.parse(text.slice(cursor, end)));
+    } catch {
+      break;
+    }
+    cursor = skipWs(text, end);
+    if (text[cursor] === ",") cursor = skipWs(text, cursor + 1);
+    else break;
+  }
+  return items;
+}
+
+/**
+ * Recover complete top-level key/value pairs (and complete array items) from a
+ * truncated JSON object so oversized workflow prompts still render readably.
+ */
+export function tryRecoverTruncatedJsonObject(
+  text: string,
+): { record: Record<string, unknown>; truncated: true } | null {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return null;
+  const record: Record<string, unknown> = {};
+  let cursor = skipWs(trimmed, 1);
+  let recoveredAny = false;
+
+  while (cursor < trimmed.length) {
+    if (trimmed[cursor] === "}") break;
+    if (trimmed[cursor] !== "\"") break;
+    const keyEnd = scanJsonStringEnd(trimmed, cursor);
+    if (keyEnd < 0) break;
+    let key: string;
+    try {
+      key = JSON.parse(trimmed.slice(cursor, keyEnd)) as string;
+    } catch {
+      break;
+    }
+    cursor = skipWs(trimmed, keyEnd);
+    if (trimmed[cursor] !== ":") break;
+    cursor = skipWs(trimmed, cursor + 1);
+    if (cursor >= trimmed.length) break;
+
+    const valEnd = scanJsonValueEnd(trimmed, cursor);
+    if (valEnd < 0) {
+      if (trimmed[cursor] === "[") {
+        const partialItems = recoverTruncatedJsonArray(trimmed, cursor);
+        if (partialItems.length > 0) {
+          record[key] = partialItems;
+          recoveredAny = true;
+        }
+      } else if (trimmed[cursor] === "{") {
+        const nested = tryRecoverTruncatedJsonObject(trimmed.slice(cursor));
+        if (nested) {
+          record[key] = nested.record;
+          recoveredAny = true;
+        }
+      } else if (trimmed[cursor] === "\"") {
+        const partialStr = decodePartialJsonString(trimmed, cursor).trim();
+        if (partialStr) {
+          record[key] = `${partialStr}…`;
+          recoveredAny = true;
+        }
+      }
+      break;
+    }
+
+    try {
+      record[key] = JSON.parse(trimmed.slice(cursor, valEnd));
+      recoveredAny = true;
+    } catch {
+      break;
+    }
+    cursor = skipWs(trimmed, valEnd);
+    if (trimmed[cursor] === ",") cursor = skipWs(trimmed, cursor + 1);
+    else break;
+  }
+
+  return recoveredAny ? { record, truncated: true } : null;
+}
+
+function formatMultilineString(text: string, indent: string, fieldKey?: string): string {
+  const cleaned = decodeEscapedNewlines(text).trim();
+  if (!cleaned.includes("\n")) return cleaned;
+  const isCodeField = Boolean(
+    fieldKey && /^(?:code|excerpt|snippet|sql|script|source|diff|patch|command)$/i.test(fieldKey),
+  );
+  if (isCodeField || cleaned.split("\n").length >= 3) {
+    const fence = cleaned.includes("```") ? "````" : "```";
+    const body = cleaned
+      .split("\n")
+      .map((line) => `${indent}${line}`)
+      .join("\n");
+    return `\n${indent}${fence}\n${body}\n${indent}${fence}`;
+  }
+  return cleaned.replace(/\n+/g, " ");
+}
+
+function formatBulletValue(value: unknown, depth = 0, fieldKey?: string): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return decodeEscapedNewlines(value).trim();
+  if (typeof value === "string") {
+    return formatMultilineString(value, "  ".repeat(depth), fieldKey);
+  }
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) {
     if (value.length === 0) return "None";
+    const indent = "  ".repeat(depth);
     if (value.every((item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean")) {
-      const indent = "  ".repeat(depth);
       return "\n" + value.map((item) => `${indent}- ${decodeEscapedNewlines(String(item)).trim()}`).join("\n");
     }
-    const indent = "  ".repeat(depth);
-    return "\n" + value.map((item) => `${indent}- ${formatBulletValue(item, depth + 1).replace(/^\n/, "")}`).join("\n");
+    return (
+      "\n" +
+      value
+        .map((item) => {
+          if (isRecord(item)) {
+            const entries = Object.entries(item).filter(([, v]) => v !== undefined && v !== null);
+            if (entries.length === 0) return `${indent}- None`;
+            const [first, ...rest] = entries;
+            const childIndent = "  ".repeat(depth + 1);
+            const firstRendered = formatBulletValue(first[1], depth + 1, first[0]);
+            const firstLine = firstRendered.startsWith("\n")
+              ? `${indent}- **${humanizeKey(first[0])}:**${firstRendered}`
+              : `${indent}- **${humanizeKey(first[0])}:** ${firstRendered}`;
+            if (rest.length === 0) return firstLine;
+            const restLines = rest.map(([k, v]) => {
+              const rendered = formatBulletValue(v, depth + 2, k);
+              return rendered.startsWith("\n")
+                ? `${childIndent}- **${humanizeKey(k)}:**${rendered}`
+                : `${childIndent}- **${humanizeKey(k)}:** ${rendered}`;
+            });
+            return [firstLine, ...restLines].join("\n");
+          }
+          const rendered = formatBulletValue(item, depth + 1);
+          return rendered.startsWith("\n") ? `${indent}-${rendered}` : `${indent}- ${rendered}`;
+        })
+        .join("\n")
+    );
   }
   if (isRecord(value)) {
     const entries = Object.entries(value).filter(([, v]) => v !== undefined && v !== null);
@@ -168,7 +373,7 @@ function formatBulletValue(value: unknown, depth = 0): string {
       "\n" +
       entries
         .map(([k, v]) => {
-          const rendered = formatBulletValue(v, depth + 1);
+          const rendered = formatBulletValue(v, depth + 1, k);
           if (rendered.startsWith("\n")) {
             return `${indent}- **${humanizeKey(k)}:**${rendered}`;
           }
@@ -233,7 +438,7 @@ export function formatStructuredObjectAsMarkdown(record: Record<string, unknown>
   const remaining = Object.entries(record).filter(([k, v]) => !consumed.has(k) && v !== undefined && v !== null);
   if (remaining.length > 0) {
     const detailLines = remaining.map(([k, v]) => {
-      const rendered = formatBulletValue(v, 1);
+      const rendered = formatBulletValue(v, 1, k);
       return rendered.startsWith("\n")
         ? `- **${humanizeKey(k)}:**${rendered}`
         : `- **${humanizeKey(k)}:** ${rendered}`;
@@ -248,11 +453,58 @@ export function formatStructuredObjectAsMarkdown(record: Record<string, unknown>
  * Transform raw JSON or Markdown containing fenced ```json ... ``` agent reports
  * into clean human-readable Markdown prose. Plain non-JSON Markdown passes through unchanged.
  */
-export function formatAgentTextForReading(raw: string): { markdown: string; formattedFromJson: boolean } {
+export function formatAgentTextForReading(raw: string): {
+  markdown: string;
+  formattedFromJson: boolean;
+  truncatedJson?: boolean;
+} {
+  const rawTrimmed = raw.trim();
+  if (!rawTrimmed) return { markdown: "", formattedFromJson: false };
+
+  // Case 1a: Try parsing raw JSON BEFORE decodeEscapedNewlines so embedded `\n` escapes stay valid JSON.
+  const rawObj = tryParseJsonObject(rawTrimmed);
+  if (rawObj) {
+    return { markdown: formatStructuredObjectAsMarkdown(rawObj), formattedFromJson: true };
+  }
+
+  // Case 1b: Truncated JSON object (e.g. bounded workflow prompt cut mid-payload).
+  if (rawTrimmed.startsWith("{")) {
+    const recovered = tryRecoverTruncatedJsonObject(rawTrimmed);
+    if (recovered) {
+      return {
+        markdown: formatStructuredObjectAsMarkdown(recovered.record),
+        formattedFromJson: true,
+        truncatedJson: true,
+      };
+    }
+  }
+
+  // Case 1c: Instruction text followed by a raw JSON object (`<instruction>\n\n{...}`).
+  const trailingJsonIdx = rawTrimmed.indexOf("\n\n{");
+  if (trailingJsonIdx > 0) {
+    const prefix = decodeEscapedNewlines(rawTrimmed.slice(0, trailingJsonIdx)).trim();
+    const suffix = rawTrimmed.slice(trailingJsonIdx + 2).trim();
+    const trailingObj = tryParseJsonObject(suffix);
+    if (trailingObj) {
+      return {
+        markdown: `${prefix}\n\n---\n\n${formatStructuredObjectAsMarkdown(trailingObj)}`,
+        formattedFromJson: true,
+      };
+    }
+    const recoveredTrailing = tryRecoverTruncatedJsonObject(suffix);
+    if (recoveredTrailing) {
+      return {
+        markdown: `${prefix}\n\n---\n\n${formatStructuredObjectAsMarkdown(recoveredTrailing.record)}`,
+        formattedFromJson: true,
+        truncatedJson: true,
+      };
+    }
+  }
+
   const decoded = decodeEscapedNewlines(raw).trim();
   if (!decoded) return { markdown: "", formattedFromJson: false };
 
-  // Case 1: The entire text is a single JSON object.
+  // Case 1d: Double-escaped JSON object.
   const wholeObj = tryParseJsonObject(decoded);
   if (wholeObj) {
     return { markdown: formatStructuredObjectAsMarkdown(wholeObj), formattedFromJson: true };
@@ -260,9 +512,10 @@ export function formatAgentTextForReading(raw: string): { markdown: string; form
 
   // Case 2: Markdown containing one or more fenced ```json { ... } ``` blocks.
   let formattedFromJson = false;
+  let truncatedJson = false;
   const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
-  const replaced = decoded.replace(fenceRegex, (fullMatch, inner: string) => {
-    const parsed = tryParseJsonObject(inner);
+  const replaced = rawTrimmed.replace(fenceRegex, (fullMatch, inner: string) => {
+    const parsed = tryParseJsonObject(inner) ?? tryParseJsonObject(decodeEscapedNewlines(inner));
     if (!parsed) return fullMatch;
     // Only format agent-like structured payloads (avoid altering small code examples without recognized keys).
     const looksLikeAgentPayload = [
@@ -285,7 +538,51 @@ export function formatAgentTextForReading(raw: string): { markdown: string; form
     return formatStructuredObjectAsMarkdown(parsed);
   });
 
-  return { markdown: replaced.trim(), formattedFromJson };
+  // Handle an unclosed trailing ```json fence caused by message truncation.
+  const unclosedFenceMatch = !formattedFromJson
+    ? replaced.match(/^([\s\S]*?)```json\s*(\{[\s\S]+)$/i)
+    : null;
+  if (unclosedFenceMatch) {
+    const prefix = decodeEscapedNewlines(unclosedFenceMatch[1] ?? "").trim();
+    const recovered = tryRecoverTruncatedJsonObject(unclosedFenceMatch[2] ?? "");
+    if (recovered) {
+      formattedFromJson = true;
+      truncatedJson = true;
+      const body = formatStructuredObjectAsMarkdown(recovered.record);
+      return {
+        markdown: prefix ? `${prefix}\n\n---\n\n${body}` : body,
+        formattedFromJson,
+        truncatedJson,
+      };
+    }
+  }
+
+  return {
+    markdown: formattedFromJson ? replaced.trim() : decoded.replace(fenceRegex, (fullMatch, inner: string) => {
+      const parsed = tryParseJsonObject(inner);
+      if (!parsed) return fullMatch;
+      const looksLikeAgentPayload = [
+        "status",
+        "workPackage",
+        "blockers",
+        "summary",
+        "verdict",
+        "qaStatus",
+        "next",
+        "defects",
+        "verification",
+        "reason",
+        "required_input",
+        "questions",
+        "remainingTasks",
+      ].some((key) => key in parsed);
+      if (!looksLikeAgentPayload) return fullMatch;
+      formattedFromJson = true;
+      return formatStructuredObjectAsMarkdown(parsed);
+    }).trim(),
+    formattedFromJson,
+    ...(truncatedJson ? { truncatedJson: true } : {}),
+  };
 }
 
 /** Format any unknown value (string, structured object, primitive) for readable UI rendering. */

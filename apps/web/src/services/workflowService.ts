@@ -133,15 +133,26 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
     },
     async getWorkflow(workflowId?: string): Promise<WorkflowDefinition | null> {
       await ensureImported();
+      const loadFirst = async () => {
+        const workflows = await request<unknown[]>("/workflows");
+        const first = workflows[0] ? deserializeWorkflowDefinition(workflows[0]) : null;
+        setActiveWorkflowId(first?.id ?? null);
+        return first;
+      };
       const id = workflowId ?? getActiveWorkflowId();
       if (!id) {
-        const workflows = await request<WorkflowDefinition[]>("/workflows");
-        return workflows[0] ?? null;
+        return loadFirst();
       }
       try {
         return deserializeWorkflowDefinition(await request(`/workflows/${encodeURIComponent(id)}`));
       } catch (error) {
-        if (isNotFound(error)) return null;
+        if (isNotFound(error)) {
+          if (!workflowId) {
+            setActiveWorkflowId(null);
+            return loadFirst();
+          }
+          return null;
+        }
         throw error;
       }
     },

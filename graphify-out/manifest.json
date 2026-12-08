@@ -1782,10 +1782,10 @@
     "semantic_hash": "a9a5e4e7130626fc62a4f6b075bcaeef"
   },
   "apps/web/src/components/runs/ReadableContent.tsx": {
-    "mtime": 1795339673.8834515,
-    "seen": 1796645437.0705812,
-    "ast_hash": "72cc9281876937b73c7c065c5020b210",
-    "semantic_hash": "72cc9281876937b73c7c065c5020b210"
+    "mtime": 1796721378.7089982,
+    "seen": 1796721739.6081076,
+    "ast_hash": "b307f5adcaabb20823e5abad1aa72664",
+    "semantic_hash": ""
   },
   "apps/web/src/components/tasks/CreateTaskModal.tsx": {
     "mtime": 1795339673.8852384,
@@ -7488,10 +7488,10 @@
     "semantic_hash": "bd0111b033c1a3387a61c045cd887502"
   },
   "apps/web/src/lib/readableAgentText.ts": {
-    "mtime": 1795339675.3854284,
-    "seen": 1796645437.0707912,
-    "ast_hash": "53fff905c5667b15d722b204c7228328",
-    "semantic_hash": "53fff905c5667b15d722b204c7228328"
+    "mtime": 1796721378.635734,
+    "seen": 1796721739.6092474,
+    "ast_hash": "3839cb5f234d65896ea1af064b906444",
+    "semantic_hash": ""
   },
   "tests/helpers/reactMarkdownStub.tsx": {
     "mtime": 1795339678.5170932,
@@ -7500,10 +7500,10 @@
     "semantic_hash": "cc698679e3c55b929728fc891d49350c"
   },
   "tests/readableAgentText.test.ts": {
-    "mtime": 1795339678.6020153,
-    "seen": 1796645437.0722048,
-    "ast_hash": "96991c7befbabca5ed1884aa71f8732e",
-    "semantic_hash": "96991c7befbabca5ed1884aa71f8732e"
+    "mtime": 1796721397.5576751,
+    "seen": 1796721739.6123507,
+    "ast_hash": "d43a7bb9d90ab3081dc42236c832a9fc",
+    "semantic_hash": ""
   },
   "tests/runThinkingSection.test.tsx": {
     "mtime": 1795339678.610496,
@@ -7902,9 +7902,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/conversationCoordinator.ts": {
-    "mtime": 1796709205.94074,
-    "seen": 1796714076.7320464,
-    "ast_hash": "13ebfa0adedfce76ef1a283a9b271f8b",
+    "mtime": 1796721320.324143,
+    "seen": 1796721739.6068568,
+    "ast_hash": "b5f1c3b0cebb308dd36c7739cf139fd9",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/conversationPolicy.ts": {
@@ -7944,9 +7944,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/runtime/conversation/workflowConversationCapture.ts": {
-    "mtime": 1796709212.3812282,
-    "seen": 1796714076.7320726,
-    "ast_hash": "03a464e9605d6aa98d7ef4bfea38a6c6",
+    "mtime": 1796721320.3629646,
+    "seen": 1796721739.6068997,
+    "ast_hash": "4d5f0ee06334a530b679c7948bac7605",
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/AgentConversationsSection.tsx": {
@@ -7968,9 +7968,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/ConversationThread.tsx": {
-    "mtime": 1796649064.3446434,
-    "seen": 1796649859.5059538,
-    "ast_hash": "75f0bc00c0694ff906831ebf80229b8b",
+    "mtime": 1796721378.779152,
+    "seen": 1796721739.6080978,
+    "ast_hash": "15fad309cc191e2915f2131eb61a439f",
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/RunCancelConfirmDialog.tsx": {
@@ -8103,6 +8103,18 @@
     "mtime": 1796709197.4290438,
     "seen": 1796714076.7320583,
     "ast_hash": "06c3e001442ced8678e3aa49cff0c017",
+    "semantic_hash": ""
+  },
+  "infrastructure/pga-docs-mcp/scripts/pga-publication-search.py": {
+    "mtime": 1796720688.0769324,
+    "seen": 1796721739.6095214,
+    "ast_hash": "fc9440e2be72a03e14b058d8d62d8092",
+    "semantic_hash": ""
+  },
+  "infrastructure/pga-docs-mcp/scripts/pga-scenario-search.py": {
+    "mtime": 1796720688.010237,
+    "seen": 1796721739.609528,
+    "ast_hash": "0eb27d4267d1055f0d3c7cca4fd21619",
     "semantic_hash": ""
   }
 }
