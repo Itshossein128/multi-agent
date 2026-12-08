@@ -4,6 +4,8 @@ import type { RunStoreContract } from "./runStore";
 import type { InMemoryRunStore } from "./store/inMemoryRunStore";
 import type { PostgresRunStore } from "./store/postgresRunStore";
 
+type RecoveryOptions = { instanceId?: string; leaseDurationMs?: number; expiredRunningOnly?: boolean };
+
 /**
  * Recovers interrupted runs after restart.
  * When durable PostgreSQL store with claimOrphanedRuns is used, only runs with
@@ -15,25 +17,25 @@ export function recoverInterruptedRuns(
   executor: RunExecutor,
   store: InMemoryRunStore,
   checkpointer: BaseCheckpointSaver | undefined,
-  options?: { instanceId?: string; leaseDurationMs?: number },
+  options?: RecoveryOptions,
 ): { restored: string[]; failed: string[] };
 export function recoverInterruptedRuns(
   executor: RunExecutor,
   store: PostgresRunStore,
   checkpointer: BaseCheckpointSaver | undefined,
-  options?: { instanceId?: string; leaseDurationMs?: number },
+  options?: RecoveryOptions,
 ): Promise<{ restored: string[]; failed: string[] }>;
 export function recoverInterruptedRuns(
   executor: RunExecutor,
   store: RunStoreContract,
   checkpointer: BaseCheckpointSaver | undefined,
-  options?: { instanceId?: string; leaseDurationMs?: number },
+  options?: RecoveryOptions,
 ): { restored: string[]; failed: string[] } | Promise<{ restored: string[]; failed: string[] }>;
 export function recoverInterruptedRuns(
   executor: RunExecutor,
   store: RunStoreContract,
   checkpointer: BaseCheckpointSaver | undefined,
-  options?: { instanceId?: string; leaseDurationMs?: number },
+  options?: RecoveryOptions,
 ): { restored: string[]; failed: string[] } | Promise<{ restored: string[]; failed: string[] }> {
   if (typeof store.claimOrphanedRuns === "function") {
     return recoverInterruptedRunsDurable(executor, store, checkpointer, options);
@@ -45,7 +47,7 @@ async function recoverInterruptedRunsDurable(
   executor: RunExecutor,
   store: RunStoreContract,
   checkpointer: BaseCheckpointSaver | undefined,
-  options?: { instanceId?: string; leaseDurationMs?: number },
+  options?: RecoveryOptions,
 ): Promise<{ restored: string[]; failed: string[] }> {
   const restored: string[] = [];
   const failed: string[] = [];
@@ -55,7 +57,7 @@ async function recoverInterruptedRunsDurable(
   const claimed = await store.claimOrphanedRuns!({
     ownerId,
     leaseDurationMs,
-    statuses: ["waiting_for_human", "queued", "running"],
+    statuses: options?.expiredRunningOnly ? ["running"] : ["waiting_for_human", "queued", "running"],
   });
 
   for (const item of claimed) {
@@ -87,10 +89,14 @@ async function recoverInterruptedRunsDurable(
         failed.push(item.id);
       }
     } else if (item.status === "running") {
-      executor.recordRecoveredFailure(item.id, "Run interrupted by server restart and execution lease expired.");
+      executor.recordRecoveredFailure(item.id, options?.expiredRunningOnly
+        ? "Run stopped renewing its execution lease and can be resumed from its last checkpoint."
+        : "Run interrupted by server restart and execution lease expired.");
       failed.push(item.id);
     }
   }
+
+  if (options?.expiredRunningOnly) return { restored, failed };
 
   // A process can die after the terminal run state is durable but before the
   // optional memory write finishes. The idempotency key makes this retry safe.

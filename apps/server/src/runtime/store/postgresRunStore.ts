@@ -179,7 +179,7 @@ export class PostgresRunStore implements RunStoreContract {
     this.writeChain = this.writeChain.then(async () => {
       if (this.persistenceError) return;
       await organizationStorage.run(scope, () => scope
-        ? withOrganization(this.pool, scope.organizationId, scope.principalKind, operation)
+        ? withOrganization(this.pool, scope.organizationId, scope.principalKind, operation, { retryConnection: true })
         : operation());
     }).catch((error) => {
       if (error instanceof RunLeaseLostError) {

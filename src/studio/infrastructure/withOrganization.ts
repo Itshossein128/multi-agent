@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { PgPool } from "../../memory/infrastructure";
 
 export type PrincipalKind = "user" | "service";
@@ -41,6 +42,22 @@ export function scopedDbClient(pool: unknown): OrganizationDbClient | undefined 
   return scope.client;
 }
 
+async function connectWithRetry(pool: PgPool, retry: boolean) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await pool.connect();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      const transient = message === "timeout exceeded when trying to connect" ||
+        ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "57P03", "53300"].includes(code ?? "");
+      if (!retry || !transient || attempt >= 2) throw error;
+      // Reacquire only. No transaction or durable write has started yet.
+      await delay(100 * (attempt + 1));
+    }
+  }
+}
+
 /**
  * Run organization-scoped work with SET LOCAL app.tenant_id / app.principal_kind.
  * Uses a dedicated transaction so GUCs restore on commit/rollback.
@@ -52,7 +69,7 @@ export async function withOrganization<T>(
   organizationId: string,
   principalKind: PrincipalKind,
   fn: (client: OrganizationDbClient) => Promise<T>,
-  options?: { source?: string },
+  options?: { source?: string; retryConnection?: boolean },
 ): Promise<T> {
   if (!organizationId?.trim()) throw new Error("organizationId is required for withOrganization");
   if (principalKind !== "user" && principalKind !== "service") {
@@ -85,7 +102,7 @@ export async function withOrganization<T>(
     }
   }
 
-  const client = await pool.connect();
+  const client = await connectWithRetry(pool, options?.retryConnection === true);
   const scope: OrganizationScope = { organizationId: normalizedOrgId, principalKind, source, client, pool };
   try {
     await client.query("BEGIN");

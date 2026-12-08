@@ -162,7 +162,7 @@ export class PostgresConversationStore implements ConversationStoreContract {
       if (this.persistenceError) return;
       await organizationStorage.run(scope, () =>
         scope
-          ? withOrganization(this.pool, scope.organizationId, scope.principalKind, operation)
+          ? withOrganization(this.pool, scope.organizationId, scope.principalKind, operation, { retryConnection: true })
           : operation(),
       );
     }).catch((error) => {

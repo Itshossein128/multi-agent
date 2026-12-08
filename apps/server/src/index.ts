@@ -112,7 +112,10 @@ async function main() {
     ? workerStatementTimeout
     : undefined;
   const recoveryPool = studio.pool && connectionString
-    ? createPostgresPool(connectionString, { isWorker: true, statementTimeoutMs })
+    ? createPostgresPool(connectionString, { isWorker: true, statementTimeoutMs, connectionTimeoutMillis: 5_000 })
+    : undefined;
+  const conversationPool = studio.pool && connectionString
+    ? createPostgresPool(connectionString, { isWorker: true, statementTimeoutMs, connectionTimeoutMillis: 5_000, max: 4 })
     : undefined;
   const runStore = studio.mode === "postgres" && studio.pool
     // Request authorization can occupy every application connection while awaiting
@@ -139,7 +142,7 @@ async function main() {
   setConversationRuntimeConfig(conversationRuntimeConfig);
 
   const conversationStore = studio.mode === "postgres" && studio.pool
-    ? new PostgresConversationStore(recoveryPool ?? studio.pool, { instanceId, recoveryPool })
+    ? new PostgresConversationStore(conversationPool ?? studio.pool, { instanceId, recoveryPool: conversationPool })
     : new InMemoryConversationStore({
       maxMessageChars: conversationRuntimeConfig.maxMessageChars,
       retentionDays: conversationRuntimeConfig.retentionDays,
@@ -265,6 +268,8 @@ async function main() {
   }
   // Startup can race a still-valid lease from the previous process. Re-run once
   // after the lease window so orphans left by that race are claimed.
+  let expiredRunSweep: NodeJS.Timeout | undefined;
+  let sweepInProgress = false;
   if (runStore instanceof PostgresRunStore) {
     const retryMs = runStore.leaseDurationMs + 1_000;
     const timer = setTimeout(() => {
@@ -281,6 +286,22 @@ async function main() {
       });
     }, retryMs);
     timer.unref?.();
+    expiredRunSweep = setInterval(() => {
+      if (sweepInProgress) return;
+      sweepInProgress = true;
+      void recoverInterruptedRuns(executor, runStore, checkpointer, { instanceId, expiredRunningOnly: true })
+        .then(async ({ failed }) => {
+          if (failed.length) {
+            await runStore.flush();
+            log.warn("run.expired_execution_recovered", { count: failed.length });
+          }
+        })
+        .catch(error => log.error("run.expired_execution_recovery_failed", {
+          error: error instanceof Error ? error.message : String(error),
+        }))
+        .finally(() => { sweepInProgress = false; });
+    }, retryMs * 2);
+    expiredRunSweep.unref?.();
   }
 
   let outboxProcessor: TriggerOutboxProcessor | undefined;
@@ -345,6 +366,7 @@ async function main() {
     process.exit(1);
   });
   const shutdown = () => {
+    if (expiredRunSweep) clearInterval(expiredRunSweep);
     outboxProcessor?.stop();
     heartbeatScheduler?.stop();
     routineScheduler?.stop();
@@ -359,7 +381,7 @@ async function main() {
       const persistenceFlush = "flush" in runStore ? runStore.flush() : Promise.resolve();
       void Promise.resolve(organizationPurgeWorker?.stopRecovery()).then(async () => {
         await Promise.all([conversationFlush, persistenceFlush]);
-        await Promise.all([memory.close(), studio.close(), observability.shutdown(), recoveryPool?.end()]);
+        await Promise.all([memory.close(), studio.close(), observability.shutdown(), recoveryPool?.end(), conversationPool?.end()]);
       }).then(
         () => process.exit(0),
         () => { console.error("Shutdown failed."); process.exit(1); },

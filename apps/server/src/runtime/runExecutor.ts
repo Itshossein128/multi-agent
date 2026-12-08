@@ -465,11 +465,12 @@ export class RunExecutor {
     if (!entry || ["completed", "failed", "cancelled"].includes(entry.run.status)) {
       return false;
     }
+    this.store.cancel(runId);
     const now = nowIso();
     const result = classifyRunFailure(new Error(message));
     this.store.update(runId, { status: "failed", completedAt: now, error: message, result });
     if (entry.memoryAccess) this.store.markEpisodicMemoryPending?.(runId);
-    this.store.append(runId, { id: `recovery-${runId}`, runId, type: "run.failed", timestamp: now, sequence: 0, payload: { error: "interrupted by restart" } });
+    this.store.append(runId, { id: `recovery-${runId}`, runId, type: "run.failed", timestamp: now, sequence: 0, payload: { error: message } });
     void this.processTerminalEpisodicMemory(runId, { succeeded: false, error: message });
     return true;
   }

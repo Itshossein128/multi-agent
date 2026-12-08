@@ -5,6 +5,20 @@ import { readOrganizationGucs, withOrganization } from "../src/studio/infrastruc
 
 const databaseUrl = process.env.MEMORY_TEST_DATABASE_URL;
 
+test("retries a transient connection timeout without replaying an admitted write", async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() };
+  const connect = jest.fn()
+    .mockRejectedValueOnce(new Error("timeout exceeded when trying to connect"))
+    .mockResolvedValueOnce(client);
+  const pool = { connect, query: jest.fn() };
+  const operation = jest.fn().mockRejectedValue(new Error("timeout exceeded when trying to connect"));
+  await expect(withOrganization(pool, "org", "service", operation, { retryConnection: true })).rejects.toThrow("timeout exceeded");
+  expect(connect).toHaveBeenCalledTimes(2);
+  expect(operation).toHaveBeenCalledTimes(1);
+  expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+  expect(client.release).toHaveBeenCalledTimes(1);
+});
+
 (databaseUrl ? describe : describe.skip)("withOrganization", () => {
   let admin: Pool;
   let pool: Pool;
