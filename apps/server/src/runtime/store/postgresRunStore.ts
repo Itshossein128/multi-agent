@@ -510,8 +510,10 @@ export class PostgresRunStore implements RunStoreContract {
 
   async waitForPersistence(runId: string): Promise<{ success: boolean; duplicate?: boolean }> {
     const promise = this.runPromises.get(runId);
-    if (!promise) return { success: true };
+    // Creation is acknowledged once, but later events and status updates
+    // are still queued when a caller waits again (for example after retry).
     await this.flush();
+    if (!promise) return { success: true };
     const result = await promise;
     if (!result.duplicate) this.runPromises.delete(runId);
     return result;

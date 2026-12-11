@@ -8,6 +8,7 @@ import {
   migrateToolRecord,
   nowIso,
   removeToolNodes,
+  referencesTool,
   uid,
   validateTool,
   type McpDiscoverResponse,
@@ -84,7 +85,7 @@ export class StudioToolService {
     if (original.isSystem) throw new ApiError(403, "Cannot delete system tool");
     requireCredentialMutationPermission(principal, original);
     const [workflows, agents] = await Promise.all([this.store.listWorkflows(principal), this.store.listAgents(principal)]);
-    const referencingWorkflows = workflows.filter((workflow) => workflow.nodes.some((node) => node.type === "tool" && (node.config as { toolId?: string | null }).toolId === id));
+    const referencingWorkflows = workflows.filter((workflow) => workflow.nodes.some((node) => referencesTool(node, id)));
     const referencingAgents = agents.filter((agent) => agent.tools.includes(id));
     if ((referencingWorkflows.length || referencingAgents.length) && !removeReferences) throw new ApiError(409, "Remove this tool’s nodes in the Graph Editor and agent assignments before deleting the tool.");
     if (!removeReferences) return this.store.deleteTool(id, principal);

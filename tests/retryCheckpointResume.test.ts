@@ -468,6 +468,12 @@ describe("checkpoint-resuming workflow retry", () => {
       expect(stage2Calls).toBe(2);
       expect(stage2SeenSnapshot).toBe("PG_STAGE1_DATA");
       expect(runStore.get(run2)?.run.metadata?.resumedAtNodes).toEqual([nodeIds.stage2]);
+      await runStore.waitForPersistence(run2);
+      const events = await pool.query(
+        "SELECT event FROM studio_run_events WHERE run_id = $1 AND event->>'type' = 'run.completed'",
+        [run2],
+      );
+      expect(events.rowCount).toBe(1);
     } finally {
       await runStore.waitForPersistence(run1).catch(() => undefined);
       if (run2) await runStore.waitForPersistence(run2).catch(() => undefined);

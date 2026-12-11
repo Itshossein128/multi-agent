@@ -26,6 +26,8 @@ import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { RunInputFields } from "./RunInputFields";
+import { checkRunInput, readFields } from "@/lib/workflow/inputFields";
 import { runService } from "@/services/runService";
 import {
   parseWorkflowRunInput,
@@ -65,10 +67,25 @@ function ToolButton({
   );
 }
 
-export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController, "mode" | "enterLive" | "exitLive"> } = {}) {
+type ToolbarProps = { session?: Pick<LiveCanvasController, "mode" | "enterLive" | "exitLive"> };
+
+export function EditorToolbar({ session }: ToolbarProps = {}) {
+  const definition = useWorkflowStore(s => s.definition);
+  const config = React.useMemo(() => resolveInputNodeFormatConfig(definition), [definition]);
+  // New workflows must not inherit another workflow's run input or error.
+  return <WorkflowToolbar
+    key={JSON.stringify([definition.id, config.acceptedFormats, config.defaultFormat])}
+    session={session}
+    inputFormatConfig={config}
+  />;
+}
+
+function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
+  inputFormatConfig: ReturnType<typeof resolveInputNodeFormatConfig>;
+}) {
   const live = session?.mode === "live";
   const [runInput, setRunInput] = React.useState("");
-  const [inputMode, setInputMode] = React.useState<WorkflowRunInputMode>("text");
+  const [inputMode, setInputMode] = React.useState<WorkflowRunInputMode>(inputFormatConfig.defaultFormat);
   const [inputError, setInputError] = React.useState<string | null>(null);
   const [expandedEditor, setExpandedEditor] = React.useState(false);
   const [isStarting, setIsStarting] = React.useState(false);
@@ -95,21 +112,12 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
   const autoArrangeNodes = useWorkflowStore((s) => s.autoArrangeNodes);
   const nodeCount = useWorkflowStore((s) => s.definition.nodes.length);
 
-  const inputFormatConfig = React.useMemo(
-    () => resolveInputNodeFormatConfig(definition),
-    [definition],
-  );
   const effectiveInputMode: WorkflowRunInputMode =
     inputFormatConfig.acceptedFormats === "text"
       ? "text"
       : inputFormatConfig.acceptedFormats === "json"
         ? "json"
         : inputMode;
-
-  React.useEffect(() => {
-    setInputMode(inputFormatConfig.defaultFormat);
-    setInputError(null);
-  }, [definition.id, inputFormatConfig.acceptedFormats, inputFormatConfig.defaultFormat]);
 
   React.useEffect(() => {
     if (!expandedEditor) return;
@@ -134,6 +142,9 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
       ? validateJsonObjectSample(runInput)
       : null;
 
+  const inputSchema = definition.nodes.find(node => node.type === "input")?.contract?.inputSchema;
+  const fields = inputSchema && inputFormatConfig.acceptedFormats !== "text" ? readFields(inputSchema) : null;
+  const canPrefill = effectiveInputMode === "json" || fields?.some(field => field.name === inputFormatConfig.inputKey);
   const inputPlaceholder =
     effectiveInputMode === "json"
       ? inputFormatConfig.jsonSample
@@ -233,6 +244,21 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
           <CircleCheck className="h-3.5 w-3.5" aria-hidden="true" />
           Validate
         </Button>
+        {inputSchema && !!fields?.length && (
+          <RunInputFields
+            key={JSON.stringify([definition.id, inputSchema, effectiveInputMode, runInput])}
+            schema={inputSchema}
+            initial={runInput.trim() && !jsonValidationError && canPrefill
+              ? parseWorkflowRunInput(runInput, effectiveInputMode, { inputKey: inputFormatConfig.inputKey })
+              : {}}
+            onApply={value => {
+              setInputMode("json");
+              setRunInput(value);
+              setInputError(null);
+              setExpandedEditor(false);
+            }}
+          />
+        )}
         <div ref={popoverRef} className="relative flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
           {inputFormatConfig.acceptedFormats === "both" ? (
             <div
@@ -481,8 +507,8 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
         </div>
         <Button
           size="sm"
-          title={hasErrors ? "Resolve validation errors before running" : live ? "Start a new run and replace Live observation" : "Run workflow"}
-          disabled={loadState !== "ready" || hasErrors || isStarting}
+          title={hasErrors ? "Resolve validation errors before running" : live ? "Start a new run and replace Live observation" : isDirty ? "Save changes and run" : "Run workflow"}
+          disabled={loadState !== "ready" || !nodeCount || hasErrors || isStarting || isSaving}
           onClick={async () => {
             if (live) {
               const confirmed = window.confirm(
@@ -495,6 +521,7 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
               input = parseWorkflowRunInput(runInput, effectiveInputMode, {
                 inputKey: inputFormatConfig.inputKey,
               });
+              if (inputSchema) checkRunInput(inputSchema, input);
               setInputError(null);
             } catch (error) {
               setInputError((error as Error).message);
@@ -504,6 +531,12 @@ export function EditorToolbar({ session }: { session?: Pick<LiveCanvasController
             setExpandedEditor(false);
             setIsStarting(true);
             try {
+              // The execution API resolves the saved graph and registry by ID.
+              if (isDirty) await saveWorkflow();
+              const current = useWorkflowStore.getState();
+              if (current.isDirty || current.definition !== definition || current.loadState !== "ready" || current.saveState === "error") {
+                throw new Error(current.saveError || "The workflow changed while saving. Review your edits and run again.");
+              }
               const { runId } = await runService.startRun(definition, agents, input, undefined, tools);
               try { sessionStorage.setItem(`run-definition:${runId}`, JSON.stringify(definition)); } catch { /* Server snapshot remains available when browser storage is full. */ }
               await session?.enterLive(runId, definition);

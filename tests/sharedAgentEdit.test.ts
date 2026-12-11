@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { Hono } from "hono";
-import { nowIso, type AgentRecord, type ToolRecord } from "@multi-agent/types";
+import { createEmptyDefinition, createNode, nowIso, type AgentRecord, type ToolRecord } from "@multi-agent/types";
 import { InMemoryStudioStore } from "../src/studio/infrastructure/in-memory-studio-store";
 import { PostgresStudioStore } from "../src/studio/infrastructure/postgres-studio-store";
 import { runStudioMigrations } from "../src/studio/infrastructure/migrate";
@@ -55,6 +55,23 @@ function sampleTool(id: string, tenantId: string, ownerId?: string): ToolRecord 
 
 describe("shared agent and tool edit ownership (T084 / F4)", () => {
   describe("in-memory studio store", () => {
+    it("removes a deleted tool from saved agent steps even without a standalone tool node", async () => {
+      const store = new InMemoryStudioStore();
+      const principal = { userId: "member", tenantId: "org-1", organizationId: "org-1" };
+      const tool = sampleTool("old-tool", principal.tenantId, principal.userId);
+      const agent = { ...sampleAgent("agent", principal.tenantId, principal.userId), tools: [tool.id, "other"] };
+      await store.saveTool(tool, principal);
+      await store.saveAgent(agent, principal);
+      const workflow = createEmptyDefinition();
+      workflow.nodes = [createNode("agent", { x: 0, y: 0 }, { agentId: agent.id, activeTools: [tool.id] })];
+      await store.saveWorkflow(workflow, principal);
+
+      const service = new StudioToolService(store);
+      await service.delete(tool.id, true, principal);
+      expect((await store.getWorkflow(workflow.id, principal))?.nodes[0].config).toMatchObject({ activeTools: [] });
+      expect((await store.getAgent(agent.id, principal))?.tools).toEqual(["other"]);
+    });
+
     it("preserves null/undefined ownerId when member edits shared agent, and allows other member to edit", async () => {
       const store = new InMemoryStudioStore();
       const orgId = "org-1";

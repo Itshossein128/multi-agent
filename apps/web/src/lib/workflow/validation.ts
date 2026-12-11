@@ -13,6 +13,8 @@ import {
   ApprovalNodeConfig,
   ConditionNodeConfig,
   MemoryNodeConfig,
+  InputNodeConfig,
+  OutputNodeConfig,
   ToolNodeConfig,
   ToolRecord,
   WorkflowDefinition,
@@ -209,6 +211,14 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
             issues.push(error(`Agent "${agent.name}" is disabled`, { nodeId: node.id }, "AGENT_DISABLED"));
           }
           for (const message of validateAgent(agent)) issues.push(error(message, { nodeId: node.id }));
+          for (const id of agent.tools) {
+            const assigned = tools.find(tool => tool.id === id);
+            if (!assigned) {
+              issues.push(error(`Remove missing tool "${id}" from "${agent.name}".`, { nodeId: node.id }, "UNKNOWN_AGENT_TOOL"));
+            } else if (!assigned.enabled) {
+              issues.push(error(`Enable "${assigned.name}" or remove it from "${agent.name}".`, { nodeId: node.id }, "DISABLED_AGENT_TOOL"));
+            }
+          }
           if (!agent.name.trim()) {
             issues.push(error(`Agent "${agent.id}" has no name`, { nodeId: node.id }));
           }
@@ -238,7 +248,7 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
         if (!config.toolId || !tool) {
           issues.push(error("Tool node is not linked to a tool", { nodeId: node.id }));
         } else if (tool.enabled === false) {
-          issues.push(warning(`Tool "${tool.name}" is disabled`, { nodeId: node.id }));
+          issues.push(error(`Tool "${tool.name}" is disabled`, { nodeId: node.id }, "DISABLED_TOOL"));
         }
         break;
       }
@@ -324,8 +334,15 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
         break;
       }
       case "input":
-      case "output":
+      case "output": {
+        const input = node.type === "input";
+        const key = input ? (node.config as InputNodeConfig).inputKey : (node.config as OutputNodeConfig).outputKey;
+        if (typeof key !== "string" || !key.trim() || key.length > 200) {
+          issues.push(error(`Enter a non-empty ${node.type} key of up to 200 characters.`, { nodeId: node.id },
+            input ? "INVALID_INPUT_KEY" : "INVALID_OUTPUT_KEY"));
+        }
         break;
+      }
     }
   }
 
@@ -343,19 +360,19 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
     } else if (inputNodes.length > 1) {
       issues.push(error("Workflow must have exactly one Input node"));
     }
-    if (outputNodes.length === 0) {
-      issues.push(warning("Workflow has no Output node"));
+    if (outputNodes.length !== 1) {
+      issues.push(error("Workflow must have exactly one Output node", { nodeId: outputNodes[1]?.id }, "INVALID_OUTPUT_COUNT"));
     }
   }
 
   for (const input of inputNodes) {
     if (def.edges.some((e) => e.target === input.id)) {
-      issues.push(warning("Input node should not have incoming edges", { nodeId: input.id }));
+      issues.push(error("Input node cannot have incoming edges", { nodeId: input.id }, "INVALID_CONNECTION"));
     }
   }
   for (const output of outputNodes) {
     if (def.edges.some((e) => e.source === output.id)) {
-      issues.push(warning("Output node should not have outgoing edges", { nodeId: output.id }));
+      issues.push(error("Output node cannot have outgoing edges", { nodeId: output.id }, "INVALID_CONNECTION"));
     }
   }
 

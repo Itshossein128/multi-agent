@@ -5,6 +5,7 @@
  * Each form owns exactly one node type's config editing.
  */
 
+import { SchemaEditor } from "./SchemaEditor";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Braces, ChevronDown, ChevronRight, FileText, Layers, Plug, Sparkles, Trash2, Wrench } from "lucide-react";
@@ -1030,7 +1031,7 @@ export function ContractForm({ node }: { node: WorkflowNode }) {
         <div className="space-y-3 border-t border-zinc-800/70 p-3">
           {node.type === "input" && (
             <p className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-400">
-              Optional JSON Schema applied to the resolved run input object — whether entered as JSON
+              Add fields below, then choose Fill fields in the toolbar when JSON input is allowed. The schema checks the run input — whether entered as JSON
               or wrapped from plain text as{" "}
               <code className="font-mono text-zinc-200">
                 {`{"${((node.config as InputNodeConfig).inputKey || "input").trim() || "input"}": "..."}`}
@@ -1038,8 +1039,8 @@ export function ContractForm({ node }: { node: WorkflowNode }) {
               . Leave empty to accept any text or JSON shape.
             </p>
           )}
-          <JsonField
-            label="Input Schema (JSON)"
+          <SchemaEditor key={node.id + "-Input"}
+            label="Input schema"
             value={(contract.inputSchema ?? {}) as Record<string, unknown>}
             onChange={(inputSchema) =>
               updateNodeContract(node.id, {
@@ -1049,8 +1050,8 @@ export function ContractForm({ node }: { node: WorkflowNode }) {
               })
             }
           />
-          <JsonField
-            label="Output Schema (JSON)"
+          <SchemaEditor key={node.id + "-Output"}
+            label="Output schema"
             value={(contract.outputSchema ?? {}) as Record<string, unknown>}
             onChange={(outputSchema) =>
               updateNodeContract(node.id, {

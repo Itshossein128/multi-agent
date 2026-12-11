@@ -26,6 +26,7 @@ import {
   type WorkflowArchetypeConfig,
   type WorkflowRecursionGuardConfig,
 } from "@multi-agent/types";
+import { RegistryWrites } from "./registryWrites";
 import { WorkflowHistory } from "./workflowHistory";
 import { cloneDefinition, resolveNodePosition } from "./workflowDefinition";
 import { edgeSemanticsFromSourceHandle } from "@/lib/workflow/canvasRoutingHandles";
@@ -127,6 +128,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
   /** Mirror history availability into store state for reactive toolbar state. */
   const syncHistoryFlags = () => set({ canUndo: history.canUndo, canRedo: history.canRedo });
   let loadSequence = 0;
+  const writes = new RegistryWrites();
   /** Apply a definition mutation, recompute validation, prune selection. */
   const withDefinition = (
     mutator: (draft: WorkflowDefinition) => void,
@@ -186,6 +188,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
       const sequence = ++loadSequence;
       set({ loadState: "loading", loadError: null });
       try {
+        await writes.leave();
         const [storedDefinition, agents, tools] = await Promise.all([
           workflowService.getWorkflow(workflowId),
           workflowService.listAgents(),
@@ -220,12 +223,23 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     },
 
     saveWorkflow: async () => {
-      const { definition } = get();
+      if (get().saveState === "saving") return;
+      const { definition, agents, tools } = get();
+      const sequence = loadSequence;
       set({ saveState: "saving", saveError: null });
       try {
+        await writes.flush();
+        if (sequence !== loadSequence) return;
         const saved = await workflowService.saveWorkflow(definition);
+        if (sequence !== loadSequence) return;
+        const current = get();
+        if (definition !== current.definition || agents !== current.agents || tools !== current.tools) {
+          set({ saveState: "idle", isDirty: true });
+          return;
+        }
         set({ saveState: "saved", lastSavedAt: saved.updatedAt, isDirty: false });
       } catch (err) {
+        if (sequence !== loadSequence) return;
         set({
           saveState: "error",
           saveError: err instanceof Error ? err.message : "Failed to save workflow",
@@ -561,7 +575,6 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         set({ saveError: error instanceof Error ? error.message : "Credentials are not allowed in agent data." });
         return;
       }
-      pushHistoryCoalesced(`agent:${agentId}`);
       set((state) => ({
         agents: state.agents.map((a) =>
           a.id === agentId ? { ...a, ...patch, updatedAt: nowIso() } : a
@@ -575,8 +588,11 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         const { id: _id, createdAt: _createdAt, ...recordPatch } = agent;
         void _id;
         void _createdAt;
-        void workflowService.updateAgent(agentId, recordPatch).catch(() => {
-          set({ saveError: "Failed to persist agent changes" });
+        const sequence = loadSequence;
+        void writes.enqueue(`agent:${agentId}`, () => workflowService.updateAgent(agentId, recordPatch)).catch((error) => {
+          if (sequence === loadSequence && get().saveState !== "saving") {
+            set({ saveState: "error", saveError: error instanceof Error ? error.message : "Failed to persist agent changes" });
+          }
         });
       }
     },
@@ -663,8 +679,10 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     },
 
     deleteAgent: async (agentId) => {
+      await writes.settle(`agent:${agentId}`);
       try { await workflowService.deleteAgent(agentId, { removeReferences: true }); }
       catch (error) { set({ saveError: error instanceof Error ? error.message : "Could not delete agent." }); return; }
+      writes.discard(`agent:${agentId}`);
       pushHistory();
       withDefinition((draft) => {
         Object.assign(draft, removeAgentNodes(draft, agentId));
@@ -681,7 +699,6 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         set({ saveError: error instanceof Error ? error.message : "Credentials are not allowed in tool data." });
         return;
       }
-      pushHistoryCoalesced(`tool:${toolId}`);
       set((state) => ({
         tools: state.tools.map((t) =>
           t.id === toolId ? { ...t, ...patch, updatedAt: nowIso() } : t
@@ -695,15 +712,24 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         const { id: _id, createdAt: _createdAt, ...recordPatch } = tool;
         void _id;
         void _createdAt;
-        void workflowService.updateTool(toolId, recordPatch).catch(() => {
-          set({ saveError: "Failed to persist tool changes" });
+        const sequence = loadSequence;
+        void writes.enqueue(`tool:${toolId}`, () => workflowService.updateTool(toolId, recordPatch)).catch((error) => {
+          if (sequence === loadSequence && get().saveState !== "saving") {
+            set({ saveState: "error", saveError: error instanceof Error ? error.message : "Failed to persist tool changes" });
+          }
         });
       }
     },
 
     deleteTool: async (toolId) => {
-      try { await workflowService.deleteTool(toolId, { removeReferences: true }); }
+      await writes.settle(`tool:${toolId}`);
+      try {
+        // The server removes assignments transactionally. Finish pending agent edits first.
+        await writes.flush("agent:");
+        await workflowService.deleteTool(toolId, { removeReferences: true });
+      }
       catch (error) { set({ saveError: error instanceof Error ? error.message : "Could not delete tool." }); return; }
+      writes.discard(`tool:${toolId}`);
       pushHistory();
       withDefinition((draft) => {
         Object.assign(draft, removeToolNodes(draft, toolId));
@@ -711,7 +737,10 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
       set((state) => {
         const tools = state.tools.filter((t) => t.id !== toolId);
         history.clear();
-        return { tools, issues: validateWorkflow(state.definition, state.agents, tools), canUndo: false, canRedo: false };
+        const agents = state.agents.map(agent => agent.tools.includes(toolId)
+          ? { ...agent, tools: agent.tools.filter(id => id !== toolId) }
+          : agent);
+        return { tools, agents, issues: validateWorkflow(state.definition, agents, tools), canUndo: false, canRedo: false };
       });
     },
 

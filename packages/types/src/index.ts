@@ -1245,10 +1245,23 @@ export function nodeConfig<T extends WorkflowNodeConfig>(node: WorkflowNode): T 
   return node.config as T;
 }
 
-/** Remove only this tool's node instances and their incident edges. */
+/** A workflow can use a tool directly or as part of an agent step. */
+export function referencesTool(node: WorkflowNode, toolId: string): boolean {
+  if (node.type === "tool") return (node.config as ToolNodeConfig).toolId === toolId;
+  if (node.type !== "agent") return false;
+  const active = (node.config as AgentNodeConfig).activeTools;
+  return Array.isArray(active) && active.includes(toolId);
+}
+
 export function removeToolNodes(workflow: WorkflowDefinition, toolId: string): WorkflowDefinition {
-  const removed = new Set(workflow.nodes.filter((node) => node.type === "tool" && (node.config as ToolNodeConfig).toolId === toolId).map((node) => node.id));
-  return { ...workflow, nodes: workflow.nodes.filter((node) => !removed.has(node.id)), edges: workflow.edges.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)) };
+  const removed = new Set(workflow.nodes.filter(node => node.type === "tool" && referencesTool(node, toolId)).map(node => node.id));
+  const nodes = workflow.nodes.filter(node => !removed.has(node.id)).map(node => {
+    if (!referencesTool(node, toolId)) return node;
+    const config = node.config as AgentNodeConfig;
+    // Keep an explicit empty list: undefined would enable all base-agent tools.
+    return { ...node, config: { ...config, activeTools: config.activeTools?.filter(id => id !== toolId) } };
+  });
+  return { ...workflow, nodes, edges: workflow.edges.filter(edge => !removed.has(edge.source) && !removed.has(edge.target)) };
 }
 
 export function getUpstreamNodeIds(definition: WorkflowDefinition, nodeId: string): Set<string> {
