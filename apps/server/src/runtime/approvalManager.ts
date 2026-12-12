@@ -10,6 +10,7 @@ import type { ConversationCoordinator } from "./conversation/conversationCoordin
 
 export interface ApprovalManagerDependencies {
   store: RunStoreContract;
+  workflowMemory?: CompileOptions["workflowMemory"];
   checkpointers: Map<string, BaseCheckpointSaver>;
   pausedContext: Map<string, PausedContext>;
   branchControllers: Map<string, Map<string, AbortController>>;
@@ -230,6 +231,7 @@ export class ApprovalManager {
     this.deps.pausedContext.delete(runId);
     try {
       const compileOptionsBase = {
+        workflowMemory: this.deps.workflowMemory,
         runId,
         runtime: this.deps.agentRuntime,
         toolRuntime: this.deps.toolRuntime,

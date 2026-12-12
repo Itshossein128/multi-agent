@@ -207,3 +207,25 @@ test("normal AgentRuntime and ContextAssembler receive only the canonical confli
   expect(seen[0].context?.memoryContext).not.toContain("The project package manager is npm.");
   expect(seen[0].context?.memoryContext).not.toContain("The project package manager is yarn.");
 });
+
+test("minimum relevance applies to the reported score after reliability penalties", async () => {
+  const { retriever } = await setup([
+    memory("old", "The project package manager is npm.", { metadata: { __reliability_verification_status: "stale" } }),
+  ]);
+  const query = { text: "project package manager", namespaces: [namespace] };
+  const initial = await retriever.retrieve(query, access);
+  expect(initial.results[0].reliabilityFactor).toBeLessThan(1);
+  const filtered = await retriever.retrieve({ ...query, minScore: initial.results[0].score + 0.001 }, access);
+  expect(filtered.results).toEqual([]);
+  expect(filtered.diagnostics.candidates[0].reason).toBe("below_min_score");
+});
+
+test("later query terms receive lexical slots even when the first term fills the pool", async () => {
+  const { retriever, store } = await setup([], { candidateLimit: 2 });
+  const first = [memory("one", "project notes"), memory("two", "project history")];
+  const specific = memory("specific", "postgresql project database");
+  jest.spyOn(store, "search").mockImplementation(async query =>
+    query.text === "project" ? first : query.text === "postgresql" ? [specific] : []);
+  const result = await retriever.retrieve({ text: "project postgresql", namespaces: [namespace] }, access);
+  expect(result.results.map(item => item.memory.id)).toContain("specific");
+});

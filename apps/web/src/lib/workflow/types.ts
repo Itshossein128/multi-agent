@@ -17,6 +17,7 @@ export {
   type ToolImpact,
   type ToolRecord,
   type ApprovalNodeConfig,
+  validMemoryKey,
   type MemoryNodeConfig,
   type ConditionBranch,
   type ConditionNodeConfig,

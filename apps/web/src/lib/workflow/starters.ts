@@ -5,6 +5,7 @@ import {
 
 export const starters = {
   intake: { name: "Structured intake", path: "Request → Output", roles: [] },
+  remember: { name: "Remember the last request", path: "Request → Save and recall previous request → Output", roles: [] },
   approval: { name: "Review a request", path: "Request → Human approval → Output", roles: [] },
   assistant: { name: "Ask an agent", path: "Prompt → Agent → Output", roles: ["Assistant"] },
   editorial: { name: "Draft and review", path: "Brief → Writer → Reviewer → Human approval → Output", roles: ["Writer", "Reviewer"] },
@@ -23,7 +24,7 @@ export function starterWorkflow(name: string, selection: StarterSelection): Work
   const nodes: WorkflowNode[] = [];
   const position = () => ({ x: 80 + nodes.length * 320, y: 120 });
   const input = createNode("input", position(), { inputKey: "request", description: "What do you need?" });
-  if (id === "intake" || id === "approval") {
+  if (id === "intake" || id === "remember" || id === "approval") {
     input.contract = {
       version: NODE_CONTRACT_VERSION,
       inputSchema: {
@@ -34,6 +35,9 @@ export function starterWorkflow(name: string, selection: StarterSelection): Work
     };
   }
   nodes.push(input);
+  if (id === "remember") nodes.push(createNode("memory", position(), {
+    memoryType: "long_term", mode: "read_write", key: "last_request",
+  }));
   if (id === "assistant") nodes.push(createNode("agent", position(), { agentId: agents[0] }));
   if (id === "editorial") {
     const writer = createNode("agent", position(), {

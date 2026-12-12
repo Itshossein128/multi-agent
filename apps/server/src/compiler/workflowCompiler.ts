@@ -1,3 +1,4 @@
+import { memoryOutput, type WorkflowMemoryStore } from "../runtime/workflowMemory";
 import { boundJsonValue } from "../../../../src/runtime/boundedValue";
 import { redact } from "../adapters/langGraphEventAdapter";
 import { Annotation, END, START, StateGraph, MemorySaver, Overwrite, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
@@ -16,6 +17,7 @@ import {
   resolveBranchRoute,
   resolveWorkflowArchetype,
   validateAgainstSchema,
+  type MemoryNodeConfig,
   type AgentRecord,
   type AgentSessionState,
   type ApprovalNodeConfig,
@@ -64,6 +66,7 @@ export interface RuntimeState {
   input: Record<string, unknown>;
   output: Record<string, unknown>;
   memory: Record<string, unknown>;
+  sharedMemory?: Record<string, unknown>;
   shortTermHistories?: ShortTermHistories;
   handoffs?: Record<string, AgentHandoff>;
   /** Run-scoped structured knowledge; distinct from `memory` (workflow state). */
@@ -114,6 +117,10 @@ const State = Annotation.Root({
   shortTermHistories: Annotation<ShortTermHistories>({ reducer: mergeHistories, default: () => ({}) }),
   input: Annotation<Record<string, unknown>>({ reducer: (_, next) => next, default: () => ({}) }),
   output: Annotation<Record<string, unknown>>({ reducer: (_, next) => next, default: () => ({}) }),
+  sharedMemory: Annotation<Record<string, unknown>>({
+    reducer: (current, next) => ({ ...current, ...next }),
+    default: () => ({}),
+  }),
   memory: Annotation<Record<string, unknown>>({
     reducer: (current, next) => ({ ...current, ...next }),
     default: () => ({}),
@@ -171,6 +178,7 @@ export interface AgentExecutionEvent {
 }
 
 export interface CompileOptions {
+  workflowMemory?: WorkflowMemoryStore;
   signal?: AbortSignal;
   runtime?: Pick<AgentRuntime, "execute">;
   memoryAccess?: MemoryAccessContext;
@@ -293,6 +301,12 @@ export function compileWorkflow(
     graph.addNode(node.id, async (state: RuntimeState) => {
       const emit = (type: string, payload: unknown = {}) => options.onAgentEvent?.({ type, timestamp: nowIso(), runId, nodeId: node.id, payload });
       const retry = resolveRetryPolicy(node, agentById, toolsById, guardrails);
+      const validateNodeOutput = (nodeValue: unknown) => {
+        if (contract?.outputSchema) {
+          enforceSchema(contract.outputSchema, nodeValue, { code: "NODE_OUTPUT_INVALID", phase: "node output", nodeId: node.id });
+        }
+        enforcePayloadBound(nodeValue, contract?.maxPayloadBytes, { nodeId: node.id, phase: "node output" });
+      };
       const nodeInput = valueForNode(node, state, definition);
       const executionState = { ...state, lastValue: nodeInput };
       const branchKey = state.branch;
@@ -471,19 +485,40 @@ export function compileWorkflow(
                   : nodeInput === undefined ? state.input : { content: nodeInput },
             };
           } else if (node.type === "memory") {
-            const config = node.config as { mode: string; key: string; writeSource?: "last_value" | "node_results" | "handoffs" | "run_report" };
-            if (config.mode === "read") result = { lastValue: state.memory[config.key] };
-            else {
-              const value = config.writeSource === "node_results"
-                ? { nodeResults: state.nodeResults ?? {}, handoffs: state.handoffs ?? {} }
-                : config.writeSource === "handoffs"
-                  ? { handoffs: state.handoffs ?? {} }
-                  : config.writeSource === "run_report"
-                    ? { input: state.input, nodeResults: state.nodeResults ?? {}, handoffs: state.handoffs ?? {}, memory: state.memory }
-                    : nodeInput ?? state.input;
-              result = { memory: { [config.key]: value }, lastValue: value };
+            const { mode, key, memoryType, writeSource } = node.config as MemoryNodeConfig;
+            const value = mode === "read" ? undefined
+              : writeSource === "node_results" ? { nodeResults: state.nodeResults ?? {}, handoffs: state.handoffs ?? {} }
+              : writeSource === "handoffs" ? { handoffs: state.handoffs ?? {} }
+              : writeSource === "run_report" ? {
+                input: state.input, nodeResults: state.nodeResults ?? {}, handoffs: state.handoffs ?? {},
+                memory: state.memory, sharedMemory: state.sharedMemory ?? {},
+              } : nodeInput ?? state.input;
+            if (memoryType === "long_term") {
+              const principal = options.credentialPrincipal;
+              if (!options.workflowMemory || !principal?.principalId || !principal.tenantId) {
+                throw new Error("Long-term memory requires a saved workflow, authenticated owner and PostgreSQL.");
+              }
+              result = { lastValue: await options.workflowMemory.execute({
+                tenantId: principal.tenantId, principalId: principal.principalId, workflowId: definition.id,
+                key, mode, value,
+                validate: output => {
+                  options.signal?.throwIfAborted();
+                  branchSignal?.throwIfAborted();
+                  validateNodeOutput(output);
+                },
+              }) };
+            } else {
+              const channel = memoryType === "shared" ? "sharedMemory" : "memory";
+              const entries = state[channel] ?? {};
+              const previous = Object.prototype.hasOwnProperty.call(entries, key) ? entries[key] : undefined;
+              result = {
+                ...(mode !== "read" ? { [channel]: { [key]: value } } : {}),
+                lastValue: memoryOutput(mode, previous, value),
+              };
             }
-            emit(config.mode === "read" ? "memory.read" : "memory.write", { key: config.key, mode: config.mode });
+            const details = { key, mode, memoryType };
+            if (mode !== "write") emit("memory.read", details);
+            if (mode !== "read") emit("memory.write", details);
           } else if (node.type === "condition" && (node.config as ConditionNodeConfig).workPackages) {
             const packages = (node.config as ConditionNodeConfig).workPackages!;
             result = advanceWorkPackages(state, packages, node.id);
@@ -1496,10 +1531,7 @@ export function compileWorkflow(
           // it enters workflow state, events, or persistence. Tool and agent
           // nodes validated their outputs with their own stable codes above.
           if (node.type !== "agent" && node.type !== "tool") {
-            if (contract?.outputSchema) {
-              enforceSchema(contract.outputSchema, nodeValue, { code: "NODE_OUTPUT_INVALID", phase: "node output", nodeId: node.id });
-            }
-            enforcePayloadBound(nodeValue, contract?.maxPayloadBytes, { nodeId: node.id, phase: "node output" });
+            validateNodeOutput(nodeValue);
           }
           const nodeDelivery = node.type === "output"
             ? extractDeliveryOutcome(nodeValue) ?? deliveryFromOutputSource(node, state, definition)
@@ -1524,6 +1556,7 @@ export function compileWorkflow(
             // The original input, package receipts, and run-wide execution budget are retained.
             return {
               ...result,
+              sharedMemory: new Overwrite({}),
               memory: new Overwrite({}),
               loopIterations: new Overwrite({}),
               reapprovedLoopRoutes: new Overwrite({}),
@@ -2000,6 +2033,7 @@ async function runAgentThroughRuntime(
     // a memory read, condition, or another agent's output.
     runtimeState: {
       workflowInput: state.input,
+      ...(Object.keys(state.sharedMemory ?? {}).length ? { sharedMemory: state.sharedMemory } : {}),
       nodeResults: state.nodeResults ?? {},
     },
     handoffs: state.handoffs,

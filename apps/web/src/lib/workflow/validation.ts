@@ -18,6 +18,7 @@ import {
   ToolNodeConfig,
   ToolRecord,
   WorkflowDefinition,
+  validMemoryKey,
   agentHasConfiguredModel,
   validateRawNodeContract,
 } from "./types";
@@ -266,8 +267,10 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
       }
       case "memory": {
         const config = node.config as MemoryNodeConfig;
-        if (!config.key.trim()) {
+        if (typeof config.key !== "string" || !config.key.trim()) {
           issues.push(error("Memory node has no memory key", { nodeId: node.id }));
+        } else if (!validMemoryKey(config.key)) {
+          issues.push(error("Use a non-reserved memory key up to 256 characters without surrounding spaces.", { nodeId: node.id }));
         }
         break;
       }

@@ -810,6 +810,13 @@ export function MemoryForm({ node }: { node: WorkflowNode }) {
           <option value="shared">Shared (cross-agent)</option>
         </select>
       </Field>
+      <p className="text-xs text-zinc-400">
+        {config.memoryType === "long_term"
+          ? "Saved in PostgreSQL per organization, workflow and run owner until replaced or the workflow is deleted. Avoid sensitive data. Limit 64 KiB."
+          : config.memoryType === "shared"
+            ? "Available to agents under sharedMemory in this run. Separate from short-term keys."
+            : "Stored in workflow state for this run only."}
+      </p>
       <Field label="Access Mode">
         <select
           value={config.mode}
@@ -822,6 +829,13 @@ export function MemoryForm({ node }: { node: WorkflowNode }) {
           <option value="read_write">Read / Write</option>
         </select>
       </Field>
+      {config.mode !== "write" && (
+        <p className="text-xs text-zinc-400">
+          {config.mode === "read_write"
+            ? "Returns previous and current values. The previous value is null on the first write."
+            : "Returns the saved value or a found flag set to false for a missing key."}
+        </p>
+      )}
       {config.mode !== "read" && (
         <Field label="Write Source">
           <select
@@ -845,6 +859,7 @@ export function MemoryForm({ node }: { node: WorkflowNode }) {
           type="text"
           value={config.key}
           onChange={(event) => updateNodeConfig(node.id, { key: event.target.value })}
+          maxLength={256}
           placeholder="e.g. project_context"
           className={cn(inputClass, "font-mono text-[11px]")}
         />

@@ -133,7 +133,7 @@ export class AgentRuntime {
     let injectedMemoryIds: string[] = [];
     let memoryLatencyMs = 0;
     let retrievalDiagnostics: import("@multi-agent/types").MemoryRetrievalDiagnostics | undefined;
-    if (longTerm.enabled) {
+    if (longTerm.enabled && memory?.mode !== "write") {
       const memoryStart = Date.now();
       const read = await longTerm.read();
       memoryLatencyMs = Date.now() - memoryStart;
@@ -276,7 +276,7 @@ export class AgentRuntime {
     }
     input.signal?.throwIfAborted();
     if (!completion || failed) return;
-    if (longTerm.enabled) {
+    if (longTerm.enabled && memory?.mode !== "read") {
       const events = await longTerm.afterSuccess(durableMemoryOutput ?? output);
       for (const event of events) yield event;
       longTerm.assertResult(events);

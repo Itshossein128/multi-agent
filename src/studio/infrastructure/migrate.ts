@@ -131,6 +131,7 @@ export async function runStudioMigrations(pool: PgPool, options: { directory?: s
     "027_deletion_fence.sql",
     "028_organization_lifecycle.sql",
     "029_agent_conversations.sql",
+    "030_workflow_memory.sql",
   ];
   const migrations = await Promise.all(names.map(async (name) => {
     const sql = await readFile(resolve(directory, name), "utf8");

@@ -404,6 +404,11 @@ export interface ApprovalNodeConfig {
   allowedDecisions?: HumanApprovalDecision[];
 }
 
+export function validMemoryKey(key: unknown): key is string {
+  return typeof key === "string" && key.length > 0 && key.length <= 256 && key.trim() === key &&
+    !/[\u0000-\u001f]/.test(key) && !["__proto__", "prototype", "constructor", "sharedMemory", "workflowInput", "nodeResults"].includes(key);
+}
+
 export interface MemoryNodeConfig {
   memoryType: "short_term" | "long_term" | "shared";
   mode: "read" | "write" | "read_write";

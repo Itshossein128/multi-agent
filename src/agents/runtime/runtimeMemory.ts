@@ -89,7 +89,9 @@ export class RuntimeMemory {
         namespaceCount: namespaces.length,
       }, result);
       // Defense in depth: never format a result outside the requested, granted namespaces.
-      const selected = { ...result, results: result.results.filter(r => r.memory.tenantId === access.tenantId && namespaces.some(ns => sameNamespace(ns, r.memory.namespace))).slice(0, limit) };
+      const selected = { ...result, results: result.results.filter(r =>
+        r.memory.tenantId === access.tenantId && (!config.kinds || config.kinds.includes(r.memory.kind)) &&
+        namespaces.some(ns => sameNamespace(ns, r.memory.namespace))).slice(0, limit) };
       // Optional selection is already implemented by the default formatter. Keep format-only
       // injected implementations compatible while the coordinator extends the shared contract.
       const formatter = this.deps!.formatter as MemoryContextFormatter & {

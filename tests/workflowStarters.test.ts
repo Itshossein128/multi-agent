@@ -17,7 +17,7 @@ async function waitForStatus(store: RunStore, id: string, status: string) {
   throw new Error(`Expected ${status}, received ${store.get(id)?.run.status}`);
 }
 
-test.each(["intake", "approval", "assistant", "editorial"] as const)("%s is saved once and accepted by the compiler", async id => {
+test.each(["intake", "remember", "approval", "assistant", "editorial"] as const)("%s is saved once and accepted by the compiler", async id => {
   const { service } = createTestStudioService();
   const agent = await service.createAgent({ name: "Writer", model: "gpt-4o" });
   const created = await service.createWorkflow("Starter", "linear-pipeline", { id, agents: [agent.id, agent.id] });

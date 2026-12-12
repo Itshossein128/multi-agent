@@ -13,6 +13,7 @@ import { createStudioComposition } from "./studio/composition";
 import { ToolExecutorFactory, ToolRuntime } from "../../../src/tools";
 import { AgentRuntime } from "../../../src/agents/runtime";
 import { createCredentialComposition } from "./composition";
+import { WorkflowMemoryStore } from "./runtime/workflowMemory";
 import { RunExecutor } from "./runtime/runExecutor";
 import { InMemoryRunStore, PostgresRunStore } from "./runtime/runStore";
 import { recoverInterruptedRuns } from "./runtime/recovery";
@@ -192,6 +193,7 @@ async function main() {
     studio.store,
     studioScope,
     conversationCoordinator,
+    studio.pool ? new WorkflowMemoryStore(recoveryPool ?? studio.pool) : undefined,
   );
   conversationRunner = new ConversationRunner({
     coordinator: conversationCoordinator,

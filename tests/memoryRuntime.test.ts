@@ -324,3 +324,38 @@ test.each(["agent", "workflow"])("%s start records trusted ownership privately i
   expect(store.get(runId)!.run.status).toBe("completed");
   await f.deps.jobs.drain();
 });
+
+test.each(["read", "write"] as const)("agent mode %s applies to long-term operations", async mode => {
+  const f = fixture();
+  f.agent.memory!.mode = mode;
+  f.agent.memory!.longTerm!.required = true;
+  const events = await collect(f.runtime.execute(f.input));
+  expect(f.recall).toHaveBeenCalledTimes(mode === "read" ? 1 : 0);
+  expect(f.extract).toHaveBeenCalledTimes(mode === "write" ? 1 : 0);
+  expect(f.remember).toHaveBeenCalledTimes(mode === "write" ? 1 : 0);
+  expect(events.filter(e => e.type.startsWith("memory.")).map(e => e.type)).toEqual([`memory.${mode}`]);
+});
+
+test("unsolicited memory kinds never reach model context or storage", async () => {
+  const f = fixture();
+  f.agent.memory!.longTerm!.kinds = ["procedural"];
+  await collect(f.runtime.execute(f.input));
+  expect(f.recall).toHaveBeenCalled();
+  expect(f.seen[0].context?.memoryContext ?? "").not.toContain("secret memory");
+  expect(f.remember).not.toHaveBeenCalled();
+});
+
+test("read-only runs cannot enqueue terminal learning with unrelated agent grants", async () => {
+  const f = fixture();
+  f.agent.memory!.mode = "read";
+  const store = new RunStore();
+  const executor = new RunExecutor(store, f.runtime);
+  const runId = executor.start({
+    workflow: workflow(f.agent.id), agents: [f.agent, { ...fixture().agent, id: "unused" }], input: {},
+  }, access);
+  for (let i = 0; i < 100 && !["completed", "failed"].includes(store.get(runId)!.run.status); i++) await tick();
+  expect(store.get(runId)?.run.status).toBe("completed");
+  expect(store.get(runId)?.memoryAccess?.writableNamespaces).toEqual([]);
+  expect(f.seen[0].memoryAccess?.writableNamespaces).toEqual([]);
+  expect(access.writableNamespaces).toHaveLength(2);
+});

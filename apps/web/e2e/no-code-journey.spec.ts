@@ -67,6 +67,24 @@ test.describe("No-code workflows", () => {
     expect((await run()).output).toMatchObject({ request: "بررسی درخواست خرید", urgent: false });
   });
 
+  test("remember starter recalls the previous request in a second run", async ({ page }) => {
+    const org = await openStudio(page);
+    const id = await start(page, "remember");
+    const run = async (runId: string) => (await page.request.get(`/api/o/${org}/execution/runs/${runId}`)).json();
+    await expect.poll(async () => (await run(id)).status).toBe("completed");
+    const first = (await run(id)).output;
+    expect(first).toMatchObject({ previous: null, current: { request: "بررسی درخواست خرید", urgent: false } });
+    await page.reload();
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "New Run" }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("runId")).not.toBe(id);
+    await expect(page).toHaveURL(/runId=run-/);
+    const second = new URL(page.url()).searchParams.get("runId")!;
+    expect(second).not.toBe(id);
+    await expect.poll(async () => (await run(second)).status).toBe("completed");
+    expect((await run(second)).output.previous).toEqual(first.current);
+  });
+
   for (const decision of ["Approve", "Reject", "Cancel"]) test(`reviewer can ${decision} after reloading the pending run`, async ({ page }) => {
     const org = await openStudio(page);
     const id = await start(page, "approval");

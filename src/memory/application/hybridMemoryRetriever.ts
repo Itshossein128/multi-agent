@@ -138,15 +138,25 @@ export class HybridMemoryRetriever implements MemoryRetriever {
     if (ablation !== "semantic_only") {
       // Bounded lexical search across original query words and top expanded alias/concept terms
       const terms = expandedQuery.searchTerms.slice(0, 10);
-    const pools = await Promise.all(terms.map(async text => {
-      const pool = await this.store.search({ ...base, text, limit: candidateLimit });
-      const src = expandedQuery.queryWords.has(text) ? "lexical"
-        : expandedQuery.aliases.has(text) ? "alias"
-        : expandedQuery.concepts.has(text) ? "concept" : "expanded_lexical";
-      for (const m of pool) recordSource(m.id, src);
-      return pool;
-    }));
-      lexical = pools.flatMap(pool => pool.slice(0, candidateLimit));
+      const pools = await Promise.all(terms.map(async text => {
+        const pool = await this.store.search({ ...base, text, limit: candidateLimit });
+        const src = expandedQuery.queryWords.has(text) ? "lexical"
+          : expandedQuery.aliases.has(text) ? "alias"
+          : expandedQuery.concepts.has(text) ? "concept" : "expanded_lexical";
+        for (const m of pool) recordSource(m.id, src);
+        return pool;
+      }));
+      // A common first term or repeated matches must not consume every lexical slot.
+      const byId = new Map<string, Memory>();
+      const depth = Math.max(0, ...pools.map(pool => pool.length));
+      for (let rank = 0; rank < depth && byId.size < candidateLimit; rank++) {
+        for (const pool of pools) {
+          const item = pool[rank];
+          if (item && !byId.has(item.id)) byId.set(item.id, item);
+          if (byId.size === candidateLimit) break;
+        }
+      }
+      lexical = [...byId.values()];
       // A bounded recent pool also supports relevance carried by subject/title metadata.
       recent = await this.store.search(base);
       for (const m of recent) recordSource(m.id, "structured");
@@ -224,6 +234,7 @@ export class HybridMemoryRetriever implements MemoryRetriever {
       // Phase 7 reliability-aware ranking: a multiplier in [0,1] that zeroes out
       // invalidated memories and down-ranks stale/disputed/contradicted ones.
       const reliabilityFactor = this.reliabilityScoring ? computeReliabilityFactor(memory, this.freshnessPolicy) : 1;
+      const finalScore = score * reliabilityFactor;
       const reliability = extractReliability(memory);
       const freshness = this.freshnessPolicy.evaluate(memory);
       if (reliability.verificationStatus === "invalidated") diagnostics.filteredCounts!.invalidated++;
@@ -245,8 +256,8 @@ export class HybridMemoryRetriever implements MemoryRetriever {
 
       diagnostics.candidates.push({
         memoryId: memory.id,
-        score: score * reliabilityFactor,
-        reason: !relevant ? "irrelevant" : isLowConfidence ? "low_confidence" : reliabilityFactor === 0 ? "invalidated" : score < (query.minScore ?? 0) ? "below_min_score" : "eligible",
+        score: finalScore,
+        reason: !relevant ? "irrelevant" : isLowConfidence ? "low_confidence" : reliabilityFactor === 0 ? "invalidated" : finalScore < (query.minScore ?? 0) ? "below_min_score" : "eligible",
         dropReason,
         kind: memory.kind,
         reliabilityFactor,
@@ -264,10 +275,10 @@ export class HybridMemoryRetriever implements MemoryRetriever {
         sources: rawSources,
       } as typeof diagnostics.candidates[number] & { verificationStatus: string; freshnessStatus: string });
 
-      if (relevant && !isLowConfidence && score >= (query.minScore ?? 0) && reliabilityFactor > 0) {
+      if (relevant && !isLowConfidence && finalScore >= (query.minScore ?? 0) && reliabilityFactor > 0) {
         scored.push({
           memory: publicMemory(memory),
-          score: score * reliabilityFactor,
+          score: finalScore,
           scores,
           tokenCount: 0,
           reliabilityFactor,

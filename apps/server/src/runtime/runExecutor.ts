@@ -110,6 +110,7 @@ export class RunExecutor {
     private readonly studioStore?: StudioStore,
     private readonly boardScope: OrganizationScopeRunner = asyncLocalOrganizationScopeRunner,
     private readonly conversationCoordinator?: ConversationCoordinator,
+    private readonly workflowMemory?: CompileOptions["workflowMemory"],
   ) {
     this.instanceId = (this.store as any).instanceId ?? randomUUID();
     // Wire up the extracted managers with shared state.
@@ -118,6 +119,7 @@ export class RunExecutor {
       (runId, input, access) => this.scheduleDurableEpisodicExtraction(runId, input, access));
     this.approvalManager = new ApprovalManager({
       store: this.store,
+      workflowMemory: this.workflowMemory,
       checkpointers: this.checkpointers,
       pausedContext: this.pausedContext,
       branchControllers: this.branchControllers,
@@ -352,6 +354,20 @@ export class RunExecutor {
     const ownerId = principal?.userId;
     const tenantId = principal?.tenantId;
     assertMemoryAccessMatchesRun({ tenantId }, memoryAccess);
+    // A read-only workflow must not gain write access via terminal learning jobs.
+    // Ignore unrelated registry entries when deciding which agents participate.
+    if (memoryAccess) {
+      const participants = new Set(request.workflow.nodes.flatMap(node => {
+        if (node.type !== "agent" && node.type !== "dynamic_fanout") return [];
+        const config = node.config as { agentId?: string; targetAgentId?: string };
+        return [config.agentId ?? config.targetAgentId];
+      }));
+      const active = request.agents.filter(agent => participants.has(agent.id) &&
+        agent.memory?.enabled && agent.memory.longTerm?.enabled);
+      if (active.length && active.every(agent => agent.memory?.mode === "read")) {
+        memoryAccess = { ...memoryAccess, writableNamespaces: [], episodicNamespace: undefined };
+      }
+    }
     if (memoryAccess && request.workflow.episodicMemoryScope === "organization") {
       const namespace = { scope: "organization" as const, id: memoryAccess.tenantId };
       if (canUseNamespace(namespace, memoryAccess) && canUseNamespace(namespace, memoryAccess, true)) {
@@ -980,6 +996,7 @@ export class RunExecutor {
     if (!this.branchControllers.has(runId)) this.branchControllers.set(runId, new Map());
     try {
       const compileOptionsBase = {
+        workflowMemory: this.workflowMemory,
         runId,
         runtime: this.agentRuntime,
         toolRuntime: this.toolRuntime,

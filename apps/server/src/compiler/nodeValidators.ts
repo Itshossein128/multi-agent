@@ -1,5 +1,5 @@
 import type { AgentNodeConfig, AgentRecord, ConditionNodeConfig, DynamicFanoutNodeConfig, ToolNodeConfig, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
-import { agentHasConfiguredModel, validateNodeResultSources, validateAgent, validateAgentNodeStepConfig, validateDynamicFanoutNodeConfig, validateTool } from "@multi-agent/types";
+import { validMemoryKey, agentHasConfiguredModel, validateNodeResultSources, validateAgent, validateAgentNodeStepConfig, validateDynamicFanoutNodeConfig, validateTool } from "@multi-agent/types";
 import { isManagedMcpWrite } from "../../../../src/tools/mcpManagedPolicy";
 import type { WorkflowIssue, WorkflowValidationLimits } from "./validation";
 
@@ -81,6 +81,7 @@ function validateToolNode(node: WorkflowNode, ctx: ValidationContext) {
 function validateMemoryNode(node: WorkflowNode, ctx: ValidationContext) {
   const config = node.config as { key?: string; mode?: string; memoryType?: string; writeSource?: string };
   if (typeof config.key !== "string" || !config.key.trim()) ctx.add("error", "MISSING_MEMORY_KEY", "Memory node has no memory key", node.id);
+  else if (!validMemoryKey(config.key)) ctx.add("error", "INVALID_MEMORY_KEY", "Use a non-reserved memory key up to 256 characters without surrounding spaces.", node.id);
   if (!['read', 'write', 'read_write'].includes(config.mode ?? "")) ctx.add("error", "INVALID_MEMORY_MODE", "Memory node has an invalid mode.", node.id);
   if (!['short_term', 'long_term', 'shared'].includes(config.memoryType ?? "")) ctx.add("error", "INVALID_MEMORY_TYPE", "Memory node has an invalid type.", node.id);
   if (config.writeSource !== undefined && !['last_value', 'node_results', 'handoffs', 'run_report'].includes(config.writeSource)) ctx.add("error", "INVALID_MEMORY_WRITE_SOURCE", "Memory node has an invalid write source.", node.id);

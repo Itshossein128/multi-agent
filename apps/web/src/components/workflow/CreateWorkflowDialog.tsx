@@ -179,7 +179,9 @@ function OpenWorkflowDialog({ onClose, onSubmit, isSubmitting = false, agents = 
                   </select>
                 </label>
               ))}
-              {template && <p className="text-xs text-zinc-400">{!template.roles.length ? "No model or API key needed."
+              {template && <p className="text-xs text-zinc-400">{starter === "remember"
+                ? "Stores your latest request for this workflow in PostgreSQL. Run twice to compare. Avoid sensitive data."
+                : !template.roles.length ? "No model or API key needed."
                 : agents.some(a => a.enabled !== false) ? "Roles use your existing agents. You can edit each step after creation."
                 : "Create or enable an agent in Agents first, or choose Structured intake to try the editor."}</p>}
             </fieldset>

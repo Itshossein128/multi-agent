@@ -31,7 +31,9 @@ export function AgentMemoryPanel({
     maxEntries: 10,
   };
   const own: MemoryNamespace = { scope: "agent", id: agentId };
-  const longTerm = value.longTerm ?? { enabled: false };
+  const longTerm: LongTermMemoryConfig = value.longTerm ?? { enabled: false, kinds: ["semantic"] };
+  // Older saved agents without an explicit filter recall all three kinds.
+  const kinds: MemoryKind[] = longTerm.kinds ?? ["semantic", "episodic", "procedural"];
   const readable = longTerm.readableNamespaces ?? [own];
   const writable = longTerm.writableNamespace ?? own;
 
@@ -104,7 +106,7 @@ export function AgentMemoryPanel({
               <option value="node">Node within run</option>
             </select>
           </Field>
-          <Field label="Read/write mode">
+          <Field label="Read/write mode for both memory types">
             <select
               className={fieldClass}
               value={value.mode}
@@ -176,9 +178,8 @@ export function AgentMemoryPanel({
               >
                 <input
                   type="checkbox"
-                  checked={(longTerm.kinds ?? ["semantic"]).includes(kind)}
+                  checked={kinds.includes(kind)}
                   onChange={(event) => {
-                    const kinds = longTerm.kinds ?? ["semantic"];
                     updateLongTerm({
                       kinds: event.target.checked
                         ? [...kinds, kind]
