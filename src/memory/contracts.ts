@@ -28,6 +28,9 @@ export interface MemoryStoreQuery {
   tenantId: string; namespaces: MemoryNamespace[]; kinds?: MemoryKind[];
   filters?: Record<string, unknown>; status?: Memory["status"]; includeExpired?: boolean;
   text?: string; embedding?: number[]; embeddingMetadata?: MemoryEmbeddingMetadata;
+  /** Internal recall filters, applied before ordering and pagination. */
+  recallTerms?: string[];
+  minSimilarity?: number;
   contentHash?: string; idempotencyKey?: string; subject?: string;
   limit: number; offset?: number;
 }

@@ -229,3 +229,29 @@ test("later query terms receive lexical slots even when the first term fills the
   const result = await retriever.retrieve({ text: "project postgresql", namespaces: [namespace] }, access);
   expect(result.results.map(item => item.memory.id)).toContain("specific");
 });
+
+test.each([
+  ["پیگیری کالا", "پيگيري كالا"],
+  ["constructor", "constructor"],
+  ["dependency", "dependencies"],
+  ["connection timeout", "connectionTimeout"],
+])("recalls older field matches for %s beyond the recent window", async (text, label) => {
+  const { retriever } = await setup([
+    memory("old", "notes", { structuredData: { label }, updatedAt: new Date(now - 86400000).toISOString() }),
+    memory("recent", "unrelated item"),
+  ], { candidateLimit: 1 });
+  const result = await retriever.retrieve({ text, namespaces: [namespace] }, access);
+  expect(result.results.map(r => r.memory.id)).toEqual(["old"]);
+  expect(result.diagnostics.candidateCount).toBe(1);
+});
+
+test("distant vectors are excluded before entering the candidate pool", async () => {
+  const provider: EmbeddingProvider = { metadata, embed: async () => [1, 0] };
+  const { retriever } = await setup([
+    memory("close", "notes", { embedding: [0.8, 0.6], embeddingMetadata: metadata }),
+    memory("far", "miscellaneous", { embedding: [0, 1], embeddingMetadata: metadata }),
+    memory("literal", "nebula", { embedding: [0, 1], embeddingMetadata: metadata }),
+  ], { embeddingProvider: provider, semanticRelevanceThreshold: 0.8 });
+  const result = await retriever.retrieve({ text: "nebula", namespaces: [namespace] }, access);
+  expect(result.diagnostics.candidates.map(c => c.memoryId).sort()).toEqual(["close", "literal"]);
+});

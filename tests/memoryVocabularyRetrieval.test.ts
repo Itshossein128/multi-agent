@@ -221,7 +221,15 @@ describe("Phase 7: Vocabulary-Aware Retrieval and Query Expansion", () => {
       }, access);
 
       expect(result.results).toHaveLength(0);
-      expect(result.diagnostics.candidates[0].reason).toBe("irrelevant");
+      expect(result.diagnostics.candidateCount).toBe(0);
+      expect(result.diagnostics.candidates).toEqual([]);
+    });
+
+    test("substring matches must still pass whole token scoring", async () => {
+      const { retriever } = await setupRetriever([createMemory("partial", "We adopted a catalog.")]);
+      const result = await retriever.retrieve({ text: "cat", namespaces: [namespace] }, access);
+      expect(result.results).toEqual([]);
+      expect(result.diagnostics.candidates).toEqual([expect.objectContaining({ memoryId: "partial", reason: "irrelevant" })]);
     });
 
     test("novel unrelated task produces completely empty retrieval", async () => {
@@ -237,7 +245,7 @@ describe("Phase 7: Vocabulary-Aware Retrieval and Query Expansion", () => {
       }, access);
 
       expect(result.results).toHaveLength(0);
-      expect(result.diagnostics.candidates.every(c => c.reason === "irrelevant")).toBe(true);
+      expect(result.diagnostics.candidates).toEqual([]);
     });
   });
 

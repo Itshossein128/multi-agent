@@ -142,6 +142,30 @@ const databaseUrl = process.env.MEMORY_TEST_DATABASE_URL;
     }
   });
 
+  test("structured Persian recall precedes pagination and vector distance excludes unrelated rows", async () => {
+    const tenantId = randomUUID();
+    const ns: MemoryNamespace = { scope: "project", id: "p" };
+    const store = new PostgresMemoryStore(pool, { vectorEnabled: true });
+    const provider = createDeterministicEmbeddingProvider();
+    const embedding = [1, 0, 0, 0, 0, 0, 0, 0];
+    const fields = { embeddingMetadata: provider.metadata, embedding };
+    await store.insert(memory("older", "notes", tenantId, ns, {
+      ...fields, metadata: { label: "پيگيري كالا", code: "ref_77" }, updatedAt: "2020-01-01T00:00:00.000Z",
+      createdAt: "2020-01-01T00:00:00.000Z",
+    }));
+    await store.insert(memory("newer", "refX77", tenantId, ns, {
+      ...fields, embedding: [0, 1, 0, 0, 0, 0, 0, 0],
+    }));
+    const scope = { tenantId, namespaces: [ns], limit: 1 };
+    const result = await new HybridMemoryRetriever(store, { candidateLimit: 1 }).retrieve(
+      { text: "پیگیری کالا", namespaces: [ns] },
+      { principalId: "owner", tenantId, readableNamespaces: [ns], writableNamespaces: [] },
+    );
+    expect(result.results.map(r => r.memory.id)).toEqual(["older"]);
+    expect((await store.search({ ...scope, recallTerms: ["ref_77"] })).map(r => r.id)).toEqual(["older"]);
+    expect((await store.search({ ...scope, ...fields, minSimilarity: 0.65, limit: 10 })).map(r => r.id)).toEqual(["older"]);
+  });
+
   test("semantic retrieval finds meaning without strong lexical overlap", async () => {
     const tenant = randomUUID();
     const ns: MemoryNamespace = { scope: "project", id: "myproject" };

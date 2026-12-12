@@ -133,7 +133,7 @@ export class HybridMemoryRetriever implements MemoryRetriever {
     };
 
     let lexical: Memory[] = [];
-    let recent: Memory[] = [];
+    let fieldMatches: Memory[] = [];
 
     if (ablation !== "semantic_only") {
       // Bounded lexical search across original query words and top expanded alias/concept terms
@@ -157,15 +157,24 @@ export class HybridMemoryRetriever implements MemoryRetriever {
         }
       }
       lexical = [...byId.values()];
-      // A bounded recent pool also supports relevance carried by subject/title metadata.
-      recent = await this.store.search(base);
-      for (const m of recent) recordSource(m.id, "structured");
+      // Search structured fields before pagination so unrelated recent records
+      // cannot crowd out older facts. Include stems omitted by the lexical fan-out.
+      const recallTerms = [...new Set([
+        ...terms, ...expandedQuery.queryWords, ...expandedQuery.aliases, ...expandedQuery.concepts,
+      ])].slice(0, 64).map(term =>
+        // Match both "dependency" and "dependencies" before exact token scoring.
+        term.endsWith("y") && term.length >= 4 ? term.slice(0, -1) : term,
+      );
+      if (recallTerms.length) fieldMatches = await this.store.search({ ...base, recallTerms });
     }
     let semantic: Memory[] = [];
     if (embedding) {
       const vectorSearchStart = Date.now();
       try {
-        semantic = await this.store.search({ ...base, embedding, embeddingMetadata: this.options.embeddingProvider!.metadata });
+        semantic = await this.store.search({
+          ...base, embedding, embeddingMetadata: this.options.embeddingProvider!.metadata,
+          minSimilarity: Math.max(0.01, this.options.semanticRelevanceThreshold ?? 0.65),
+        });
         for (const m of semantic) recordSource(m.id, "semantic");
       }
       catch { diagnostics.warnings.push("Semantic search unavailable; lexical retrieval used"); }
@@ -175,7 +184,7 @@ export class HybridMemoryRetriever implements MemoryRetriever {
     }
     const uniqueIds = new Set<string>();
     const scored: MemorySearchResult[] = [];
-    for (const memory of [...lexical.slice(0, candidateLimit), ...recent.slice(0, candidateLimit), ...semantic.slice(0, candidateLimit)]) {
+    for (const memory of [...lexical.slice(0, candidateLimit), ...fieldMatches.slice(0, candidateLimit), ...semantic.slice(0, candidateLimit)]) {
       // Repeat all checks before scoring or diagnostics, even with an over-permissive adapter.
       if (!canAccessMemory(memory, access)) { diagnostics.filteredCounts!.unauthorized++; diagnostics.securityViolations!++; continue; }
       if (!query.namespaces.some(n => sameNamespace(n, memory.namespace))) { diagnostics.filteredCounts!.unauthorized++; diagnostics.securityViolations!++; continue; }

@@ -37,10 +37,17 @@ export function normalizeGrammarToken(token: string): string {
  */
 export function tokenizeAndNormalize(text: string): string[] {
   if (!text || typeof text !== "string") return [];
-  const normalized = normalizeContent(text);
+  const normalized = normalizeContent(text).replace(/ي/g, "ی").replace(/ك/g, "ک");
   // Split into coarse chunks on whitespace and major delimiters
   const rawTokens = normalized.match(/[\p{L}\p{N}_-]+/gu) ?? [];
+  // Preserve the full identifier, then add its camelCase components before lowercasing.
   const result: string[] = [];
+  for (const identifier of text.match(/[A-Za-z0-9]+/g) ?? []) {
+    const parts = identifier.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").split(" ");
+    if (parts.length > 1) {
+      for (const part of parts) result.push(normalizeGrammarToken(part));
+    }
+  }
 
   for (const token of rawTokens) {
     const clean = token.toLowerCase().replace(/^[-_]+|[-_]+$/g, "");
@@ -274,7 +281,7 @@ export class DefaultMemoryQueryExpander implements MemoryQueryExpander {
 
     // 1. Technical aliases expansion for each query token
     for (const word of queryWords) {
-      const directAliases = TECHNICAL_ALIASES[word];
+      const directAliases = Object.prototype.hasOwnProperty.call(TECHNICAL_ALIASES, word) ? TECHNICAL_ALIASES[word] : undefined;
       if (directAliases) {
         for (const alias of directAliases) {
           for (const token of tokenizeAndNormalize(alias)) {

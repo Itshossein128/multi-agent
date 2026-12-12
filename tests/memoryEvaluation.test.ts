@@ -82,10 +82,10 @@ describe("Selection diagnostics", () => {
   test("candidate diagnostics include retriever-computed scores only", async () => {
     const store = new InMemoryMemoryStore();
     const service = new DefaultMemoryService(store);
-    await service.remember({ namespace: ns, kind: "semantic", content: "Project uses pnpm", subject: "pkg", source: { type: "user" } }, access);
+    const pkg = await service.remember({ namespace: ns, kind: "semantic", content: "Project uses pnpm", subject: "pkg", source: { type: "user" } }, access);
     await service.remember({ namespace: ns, kind: "semantic", content: "Bananas are yellow", subject: "fruit", source: { type: "user" }, importance: 1 }, access);
     const result = await service.recall({ text: "pnpm", namespaces: [ns] }, access);
-    expect(result.diagnostics.candidates.length).toBeGreaterThanOrEqual(2);
+    expect(result.diagnostics.candidates.map(c => c.memoryId)).toEqual([pkg.memory.id]);
     for (const candidate of result.diagnostics.candidates) {
       expect(candidate.scores).toHaveProperty("semantic");
       expect(candidate.scores).toHaveProperty("lexical");

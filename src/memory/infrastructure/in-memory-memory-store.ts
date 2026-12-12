@@ -2,6 +2,13 @@ import type { Memory, MemoryNamespace, MemoryStore, MemoryStoreQuery } from "../
 import { bounds, contains, cosine, MemoryDuplicateError, MemoryVersionConflictError, validateEmbedding, validateMemory, validateScope } from "./storage-utils";
 import { MemoryValidationError } from "../contracts";
 
+function matchesRecallTerms(m: Memory, terms: string[]): boolean {
+  const searchable = [m.content, m.subject, m.title, m.trigger, m.situation, m.action, m.result,
+    m.lesson, m.procedure, JSON.stringify(m.structuredData), JSON.stringify(m.metadata)]
+    .join(" ").normalize("NFKC").toLowerCase().replace(/ي/g, "ی").replace(/ك/g, "ک");
+  return terms.some(term => searchable.includes(term));
+}
+
 /** Test adapter: all public operations share a mutex, including writes outside transactions. */
 export class InMemoryMemoryStore implements MemoryStore {
   private records = new Map<string, Memory>();
@@ -62,7 +69,9 @@ export class InMemoryMemoryStore implements MemoryStore {
         && (query.contentHash === undefined || m.contentHash === query.contentHash) && (query.idempotencyKey === undefined || m.idempotencyKey === query.idempotencyKey) && (query.subject === undefined || m.subject === query.subject)
         && (!query.kinds || query.kinds.includes(m.kind)) && m.status === (query.status ?? "active")
         && (query.includeExpired || !m.expiresAt || Date.parse(m.expiresAt) > time) && (!query.filters || contains(m.metadata ?? {}, query.filters))
-        && (!query.embedding ? !query.text || m.content.toLowerCase().includes(query.text.toLowerCase()) : !!m.embedding && m.embeddingMetadata?.provider === query.embeddingMetadata?.provider && m.embeddingMetadata?.model === query.embeddingMetadata?.model && m.embeddingMetadata?.version === query.embeddingMetadata?.version && m.embeddingMetadata?.dimensions === query.embeddingMetadata?.dimensions));
+        && (!query.recallTerms || matchesRecallTerms(m, query.recallTerms))
+        && (!query.embedding ? !query.text || m.content.toLowerCase().includes(query.text.toLowerCase()) : !!m.embedding && m.embeddingMetadata?.provider === query.embeddingMetadata?.provider && m.embeddingMetadata?.model === query.embeddingMetadata?.model && m.embeddingMetadata?.version === query.embeddingMetadata?.version && m.embeddingMetadata?.dimensions === query.embeddingMetadata?.dimensions
+          && (query.minSimilarity === undefined || cosine(query.embedding, m.embedding) >= query.minSimilarity)));
       rows.sort((a, b) => (query.embedding ? cosine(query.embedding, b.embedding!) - cosine(query.embedding, a.embedding!) : 0) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.id.localeCompare(b.id));
       return structuredClone(rows.slice(offset, offset + limit));
     });

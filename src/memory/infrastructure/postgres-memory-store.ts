@@ -127,12 +127,22 @@ export class PostgresMemoryStore implements MemoryStore {
     if (query.contentHash !== undefined) clauses.push(`content_hash = ${bind(query.contentHash)}`);
     if (query.idempotencyKey !== undefined) clauses.push(`idempotency_key = ${bind(query.idempotencyKey)}`);
     if (query.subject !== undefined) clauses.push(`subject = ${bind(query.subject)}`);
+    if (query.recallTerms) {
+      // Escape LIKE metacharacters, including underscores in identifiers.
+      const patterns = query.recallTerms.map(term => "%" + term.replace(/[\\%_]/g, "\\$&") + "%");
+      clauses.push(`translate(lower(normalize(concat_ws(' ', content, subject, title, trigger, situation,
+        action, result, lesson, procedure, structured_data::text, metadata::text), NFKC)), 'يك', 'یک')
+        LIKE ANY(${bind(patterns)}::text[])`);
+    }
     let order = "updated_at DESC, id ASC", prefix = "";
     if (query.embedding) {
       if (!this.options.vectorEnabled) throw new MemoryValidationError("Vector search requires the optional pgvector migration and vectorEnabled");
       const meta = query.embeddingMetadata!;
       clauses.push("embedding_vector IS NOT NULL", `embedding_provider = ${bind(meta.provider)}`, `embedding_model = ${bind(meta.model)}`, `embedding_dimensions = ${bind(meta.dimensions)}`, `embedding_version = ${bind(meta.version)}`);
-      order = `embedding_vector <=> ${bind(JSON.stringify(query.embedding))}::vector, ${order}`;
+      const distance = `embedding_vector <=> ${bind(JSON.stringify(query.embedding))}::vector`;
+      // pgvector stores float32. Leave boundary ties for the exact application check.
+      if (query.minSimilarity !== undefined) clauses.push(`${distance} <= ${bind(1 - query.minSimilarity + 1e-6)}`);
+      order = `${distance}, ${order}`;
       // Materialization forces an exact scan over the filtered set, even if an ANN index exists.
       prefix = `WITH candidates AS MATERIALIZED (SELECT * FROM studio_memories WHERE ${clauses.join(" AND ")}) `;
     } else if (query.text) clauses.push(`strpos(lower(content), lower(${bind(query.text)})) > 0`);
