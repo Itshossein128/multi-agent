@@ -1,4 +1,4 @@
-import type { Memory, MemoryKind, MemoryNamespace, MemoryRetrievalResult } from "@multi-agent/types";
+import type { Memory, MemoryKind, MemoryNamespace, MemoryRetrievalResult, RememberMemoryInput } from "@multi-agent/types";
 
 const API_URL = process.env.NEXT_PUBLIC_EXECUTION_API_URL ?? "http://localhost:4000";
 
@@ -37,7 +37,24 @@ async function request<T>(auth: MemoryAuthContext, path: string, init?: RequestI
   return body as T;
 }
 
+function scopeQuery(namespace?: MemoryNamespace) {
+  if (!namespace || namespace.scope === "organization" || namespace.scope === "user") return "";
+  return "?" + new URLSearchParams({ scope: namespace.scope, namespaceId: namespace.id });
+}
+
+export type MemoryFields = Pick<RememberMemoryInput, "content" | "subject" | "situation" | "action" | "result" | "lesson" | "success" | "title" | "procedure" | "trigger">;
+
 export const memoryService = {
+  createMemory(auth: MemoryAuthContext, namespace: MemoryNamespace, kind: MemoryKind, fields: MemoryFields) {
+    return request<{ memory: Memory; action: "inserted" | "duplicate" }>(auth, "/memories" + scopeQuery(namespace), {
+      method: "POST", body: JSON.stringify({ ...fields, kind, namespace, source: { type: "user" } }),
+    });
+  },
+  updateMemory(auth: MemoryAuthContext, memory: Memory, fields: MemoryFields) {
+    return request<Memory>(auth, "/memories/" + encodeURIComponent(memory.id) + scopeQuery(memory.namespace), {
+      method: "PATCH", body: JSON.stringify({ ...fields, expectedVersion: memory.version }),
+    });
+  },
   listMemories(auth: MemoryAuthContext, namespace: MemoryNamespace, options?: { kind?: MemoryKind; limit?: number; offset?: number }) {
     const params = new URLSearchParams({ scope: namespace.scope, namespaceId: namespace.id });
     if (options?.kind) params.set("kind", options.kind);
@@ -46,8 +63,8 @@ export const memoryService = {
     return request<Memory[]>(auth, `/memories?${params}`);
   },
   searchMemories(auth: MemoryAuthContext, namespace: MemoryNamespace, text: string, kinds?: MemoryKind[]) {
-    return request<MemoryRetrievalResult>(auth, "/memories/search", { method: "POST", body: JSON.stringify({ text, namespaces: [namespace], kinds }) });
+    return request<MemoryRetrievalResult>(auth, "/memories/search" + scopeQuery(namespace), { method: "POST", body: JSON.stringify({ text, namespaces: [namespace], kinds }) });
   },
   getMemory(auth: MemoryAuthContext, id: string) { return request<Memory>(auth, `/memories/${encodeURIComponent(id)}`); },
-  deleteMemory(auth: MemoryAuthContext, id: string) { return request<void>(auth, `/memories/${encodeURIComponent(id)}`, { method: "DELETE" }); },
+  deleteMemory(auth: MemoryAuthContext, id: string, namespace?: MemoryNamespace) { return request<void>(auth, `/memories/${encodeURIComponent(id)}` + scopeQuery(namespace), { method: "DELETE" }); },
 };

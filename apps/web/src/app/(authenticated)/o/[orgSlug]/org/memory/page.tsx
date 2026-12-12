@@ -2,7 +2,9 @@
 
 import { useOrg, useOrgPath } from "@/components/organization/OrgProvider";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
+import { MemoryEditor } from "./MemoryEditor";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Brain, ChevronDown, ChevronRight, Search, Sparkles, Trash2 } from "lucide-react";
 import type {
   AgentRecord,
@@ -33,6 +35,7 @@ interface DisplayedMemoryEntry {
 export default function MemoryExplorer() {
   const orgUrl = useOrgPath();
   const { org } = useOrg();
+  const { data: session } = useSession();
   const orgMemoryScopeEnabled =
     process.env.NEXT_PUBLIC_ORG_MEMORY_SCOPE !== "false" &&
     process.env.NEXT_PUBLIC_ORG_MEMORY_SCOPE !== "0";
@@ -53,9 +56,14 @@ export default function MemoryExplorer() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [agents, setAgents] = useState<AgentRecord[]>([]);
   const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  const [editor, setEditor] = useState<Memory | "new" | null>(null);
+  const [notice, setNotice] = useState("");
+  const requestId = useRef(0);
 
   // Hydrate scope/scopeId from URL query parameters (?scope=agent&scopeId=...) safely on mount.
   useEffect(() => {
@@ -76,6 +84,10 @@ export default function MemoryExplorer() {
   // Load org agents and workflows so engineers can pick entities by name instead of typing UUIDs.
   useEffect(() => {
     let active = true;
+    void fetch(`/api/o/${encodeURIComponent(org.slug)}/projects`)
+      .then(response => response.ok ? response.json() : [])
+      .then(rows => { if (active && Array.isArray(rows)) setProjects(rows); })
+      .catch(() => { if (active) setProjects([]); });
     void Promise.all([
       workflowService.listAgents().catch(() => [] as AgentRecord[]),
       workflowService.listWorkflows().catch(() => [] as WorkflowDefinition[]),
@@ -91,71 +103,55 @@ export default function MemoryExplorer() {
 
   const authContext: MemoryAuthContext = useMemo(() => ({ orgSlug: org.slug }), [org.slug]);
 
-  const activeNamespaceId = scope === "organization" ? org.id : namespaceId.trim();
+  const targets = scope === "agent" ? agents : scope === "workflow" ? workflows : projects;
+  const activeNamespaceId = scope === "organization" ? org.id
+    : scope === "user" ? session?.user?.id ?? ""
+    : targets.some(item => item.id === namespaceId) ? namespaceId : "";
+  const targetName = scope === "organization" ? org.name : scope === "user" ? session?.user?.email ?? "My account"
+    : targets.find(item => item.id === activeNamespaceId)?.name ?? "";
   const namespace: MemoryNamespace | null = useMemo(
     () => (activeNamespaceId ? { scope, id: activeNamespaceId } : null),
     [activeNamespaceId, scope],
   );
 
-  // Auto-load memories when a valid namespace is active (organization, or selected agent/workflow).
-  useEffect(() => {
-    if (!initialized || !namespace) return;
-    let active = true;
+  const canWrite = org.role === "owner" || org.role === "admin";
+  const run = useCallback(async (action: () => Promise<DisplayedMemoryEntry[]>) => {
+    if (!namespace) {
+      setError("Select or enter a namespace target first.");
+      return;
+    }
+    const current = ++requestId.current;
     setBusy(true);
     setError("");
-    memoryService
-      .listMemories(authContext, namespace, { kind: kind || undefined, limit: 50 })
-      .then((items) => {
-        if (active) setEntries(items.map((memory) => ({ memory })));
-      })
-      .catch((cause) => {
-        if (active) {
-          setError(cause instanceof Error ? cause.message : String(cause));
-          setEntries([]);
-        }
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [initialized, authContext, namespace, kind]);
+    setNotice("");
+    setExpandedId(null);
+    try {
+      const result = await action();
+      if (current === requestId.current) setEntries(result);
+    } catch (cause) {
+      if (current !== requestId.current) return;
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setEntries([]);
+    } finally {
+      if (current === requestId.current) setBusy(false);
+    }
+  }, [namespace]);
 
-  const canDelete =
-    scope === "organization"
-      ? org.role === "owner" || org.role === "admin"
-      : true;
+  const list = useCallback(() => run(async () => {
+    const items = await memoryService.listMemories(authContext, namespace!, { kind: kind || undefined, limit: 50 });
+    return items.map(memory => ({ memory }));
+  }), [authContext, kind, namespace, run]);
 
-  const run = useCallback(
-    async (action: () => Promise<DisplayedMemoryEntry[]>) => {
-      if (!namespace) {
-        setError("Select or enter a namespace target first.");
-        return;
-      }
-      setBusy(true);
-      setError("");
-      setExpandedId(null);
-      try {
-        setEntries(await action());
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-        setEntries([]);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [namespace],
-  );
-
-  const list = () =>
-    run(async () => {
-      const items = await memoryService.listMemories(authContext, namespace!, {
-        kind: kind || undefined,
-        limit: 50,
-      });
-      return items.map((memory) => ({ memory }));
-    });
+  useEffect(() => {
+    setEntries([]);
+    setEditor(null);
+    setPendingDeleteId(null);
+    setError("");
+    setNotice("");
+    setBusy(false);
+    if (initialized && namespace) void list();
+    return () => { requestId.current++; };
+  }, [initialized, namespace, list]);
 
   const search = () =>
     run(async () => {
@@ -178,16 +174,19 @@ export default function MemoryExplorer() {
     const id = pendingDeleteId;
     if (!id) return;
     setPendingDeleteId(null);
-    if (scope === "organization" && !canDelete) {
-      setError("Deleting organization memory requires an owner or admin role.");
+    if (!canWrite || !namespace) {
+      setError("Deleting memory requires an owner or admin role.");
       return;
     }
+    const currentRequest = ++requestId.current;
     try {
-      await memoryService.deleteMemory(authContext, id);
+      await memoryService.deleteMemory(authContext, id, namespace);
+      if (currentRequest !== requestId.current) return;
+      setNotice("Memory deleted.");
       setEntries((current) => current.filter((entry) => entry.memory.id !== id));
       if (expandedId === id) setExpandedId(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (currentRequest === requestId.current) setError(cause instanceof Error ? cause.message : String(cause));
     }
   };
 
@@ -211,6 +210,8 @@ export default function MemoryExplorer() {
       setNamespaceId(agents[0]?.id ?? "");
     } else if (newScope === "workflow") {
       setNamespaceId(workflows[0]?.id ?? "");
+    } else if (newScope === "project") {
+      setNamespaceId(projects[0]?.id ?? "");
     } else {
       setNamespaceId("");
     }
@@ -285,57 +286,15 @@ export default function MemoryExplorer() {
             </select>
           </Field>
 
-          <Field
-            label={
-              scope === "agent"
-                ? "Agent"
-                : scope === "workflow"
-                  ? "Workflow"
-                  : scope === "organization"
-                    ? "Organization"
-                    : "Namespace ID"
-            }
-          >
-            {scope === "agent" && agents.length > 0 ? (
-              <select
-                aria-label="Select agent"
-                className={`studio-select ${fieldClass}`}
-                value={namespaceId}
-                onChange={(event) => setNamespaceId(event.target.value)}
-              >
-                <option value="">Select an agent…</option>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name}
-                  </option>
-                ))}
-              </select>
-            ) : scope === "workflow" && workflows.length > 0 ? (
-              <select
-                aria-label="Select workflow"
-                className={`studio-select ${fieldClass}`}
-                value={namespaceId}
-                onChange={(event) => setNamespaceId(event.target.value)}
-              >
-                <option value="">Select a workflow…</option>
-                {workflows.map((wf) => (
-                  <option key={wf.id} value={wf.id}>
-                    {wf.name}
-                  </option>
-                ))}
-              </select>
+          <Field label={scope === "user" ? "Account" : scope[0].toUpperCase() + scope.slice(1)}>
+            {scope === "organization" || scope === "user" ? (
+              <input className={fieldClass} value={targetName} readOnly />
             ) : (
-              <input
-                className={fieldClass}
-                value={scope === "organization" ? `${org.name} (${org.id})` : namespaceId}
-                disabled={scope === "organization"}
-                onChange={(event) => setNamespaceId(event.target.value)}
-                placeholder={
-                  scope === "organization"
-                    ? org.id
-                    : `Enter ${scope} ID…`
-                }
-              />
+              <select aria-label={`Select ${scope}`} className={`studio-select ${fieldClass}`}
+                value={activeNamespaceId} onChange={event => setNamespaceId(event.target.value)}>
+                <option value="">{targets.length ? `Select ${scope}…` : `No available ${scope}s`}</option>
+                {targets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
             )}
           </Field>
 
@@ -373,7 +332,8 @@ export default function MemoryExplorer() {
               />
             </Field>
           </div>
-          <Button disabled={busy} onClick={() => void list()}>
+          {canWrite && <Button disabled={!namespace || busy} onClick={() => setEditor("new")}>Add memory</Button>}
+          <Button disabled={busy || !namespace} onClick={() => void list()}>
             List recent
           </Button>
           <Button variant="outline" disabled={busy} onClick={() => void search()} className="gap-1.5">
@@ -381,6 +341,7 @@ export default function MemoryExplorer() {
             Search
           </Button>
         </div>
+        {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
       </Section>
 
@@ -448,7 +409,8 @@ export default function MemoryExplorer() {
                       </div>
                     </div>
                   </button>
-                  {canDelete ? (
+                  {canWrite && <Button size="sm" variant="outline" onClick={() => setEditor(memory)}>Edit</Button>}
+                  {canWrite ? (
                     <Button
                       variant="destructive"
                       size="sm"
@@ -629,6 +591,21 @@ export default function MemoryExplorer() {
         </ul>
       </Section>
 
+      {canWrite && editor && namespace && (
+        <MemoryEditor orgSlug={org.slug} namespace={namespace}
+          targetName={targetName}
+          memory={editor === "new" ? undefined : editor}
+          initialKind={kind || "semantic"}
+          onClose={() => setEditor(null)}
+          onSaved={(item, duplicate) => {
+            setEditor(null);
+            setSearchText("");
+            if (kind && kind !== item.kind) setKind(item.kind);
+            else void list();
+            setNotice(duplicate ? "This memory already exists." : "Memory saved.");
+          }}
+        />
+      )}
       <ConfirmDialog
         open={Boolean(pendingDeleteId)}
         title="Delete memory"

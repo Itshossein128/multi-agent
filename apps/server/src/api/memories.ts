@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import type { MemoryRetrievalQuery, RememberMemoryInput } from "@multi-agent/types";
 import { MemoryAccessDeniedError, MemoryConflictError, MemoryValidationError, type MemoryAccessContext, type MemoryService, type UpdateMemoryInput } from "../../../../src/memory/contracts";
 import { MemoryFeedbackLedger, type MemoryFeedbackRecord, type MemoryFeedbackSummary, type MemoryUsefulnessLabel } from "../../../../src/memory/contracts";
+import type { StudioStore } from "../../../../src/studio/contracts";
 import type { MemoryAccessResolver } from "../memory/access";
 import { MemoryApiService } from "./memories/memoryApiService";
 import type { PrincipalVariables } from "./shared/http";
@@ -13,7 +14,7 @@ import type { PrincipalVariables } from "./shared/http";
  */
 const feedbackLedger = new MemoryFeedbackLedger();
 
-export function createMemoriesRouter(service: MemoryService | undefined, resolveAccess: MemoryAccessResolver) {
+export function createMemoriesRouter(service: MemoryService | undefined, resolveAccess: MemoryAccessResolver, studio?: Pick<StudioStore, "getAgent" | "getWorkflow" | "getProject">) {
   const app = new Hono<{ Variables: PrincipalVariables & { memoryAccess: MemoryAccessContext } }>();
   const api = service ? new MemoryApiService(service) : undefined;
   app.use("*", bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ error: "Memory request is too large." }, 413) }));
@@ -23,7 +24,33 @@ export function createMemoriesRouter(service: MemoryService | undefined, resolve
     const access = await resolveAccess(c.req.raw, c.get("principal"));
     if (!access) return c.json({ error: "Memory authentication required." }, 401);
     if (!api) return c.json({ error: "Long-term memory persistence is not configured." }, 503);
-    c.set("memoryAccess", access);
+    // Browser scope hints are selectors only. Verify each against the same
+    // tenant and owner as Studio, then restrict the entire request to that scope.
+    // Bearer grants always remain exactly as provisioned.
+    const principal = c.get("principal");
+    const scope = c.req.query("scope");
+    const id = c.req.query("namespaceId");
+    if (studio && principal && !c.req.header("Authorization") && id &&
+        (scope === "agent" || scope === "workflow" || scope === "project")) {
+      const permissions = principal.permissions ?? [];
+      if (principal.tenantId !== access.tenantId || principal.userId !== access.principalId ||
+          !permissions.includes("resources.read") || !permissions.includes("memory.org.read")) {
+        throw new MemoryAccessDeniedError();
+      }
+      const owner = { ...principal, allowOwnershipBypass: false };
+      const target = scope === "agent" ? await studio.getAgent(id, owner)
+        : scope === "workflow" ? await studio.getWorkflow(id, owner) : await studio.getProject(id, owner);
+      if (!target || target.id !== id) throw new MemoryAccessDeniedError();
+      const namespace = { scope, id } as const;
+      const write = permissions.includes("resources.write") &&
+        permissions.includes(c.req.method === "DELETE" ? "memory.org.forget" : "memory.org.write");
+      c.set("memoryAccess", {
+        ...access, readableNamespaces: [namespace], writableNamespaces: write ? [namespace] : [],
+        ...(scope === "agent" ? { agentId: id } : scope === "workflow" ? { workflowId: id } : {}),
+      });
+    } else {
+      c.set("memoryAccess", access);
+    }
     await next();
   });
   app.onError((error, c) => {

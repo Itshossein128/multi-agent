@@ -317,3 +317,47 @@ describe("memory-enabled run route authority (real executor/store; controlled ru
     } finally { f.finish(); }
   });
 });
+
+describe("Studio browser memory scopes", () => {
+  function browser(writable = true) {
+    const { service } = fixture();
+    const app = new Hono<{ Variables: PrincipalVariables }>();
+    app.use("*", async (c, next) => {
+      c.set("principal", { userId: "alice", tenantId: "tenant-a", permissions: writable
+        ? ["resources.read", "resources.write", "memory.org.read", "memory.org.write", "memory.org.forget"]
+        : ["resources.read", "memory.org.read"] });
+      await next();
+    });
+    const getAgent = jest.fn(async (id: string) => id === ns.id ? { ...createAgentRecord(), id } : null);
+    app.route("/memories", createMemoriesRouter(service, resolve, {
+      getAgent, getWorkflow: async () => null, getProject: async () => null,
+    }));
+    return { getAgent, call: (path: string, method = "GET", data?: unknown, token?: string) =>
+      app.fetch(request("/memories" + path, method, data, token)) };
+  }
+
+  const query = "?scope=agent&namespaceId=agent-a";
+  test("binds browser writes and edits to a verified entity and rejects stale versions", async () => {
+    const { call, getAgent } = browser();
+    const created = await call(query, "POST", input());
+    expect(created.status).toBe(201);
+    expect(getAgent).toHaveBeenCalledWith(ns.id, expect.objectContaining({ userId: "alice", tenantId: "tenant-a", allowOwnershipBypass: false }));
+    const { memory } = await created.json();
+    const path = "/" + memory.id + query;
+    const patch = { content: "Remember the deployment uses MariaDB", expectedVersion: memory.version };
+    expect((await call(path, "PATCH", patch)).status).toBe(200);
+    expect((await call(path, "PATCH", patch)).status).toBe(409);
+    expect((await call(path, "DELETE")).status).toBe(204);
+    expect(await (await call(query)).json()).toEqual([]);
+  });
+
+  test("scope hints cannot grant access to unknown entities or expand bearer permissions", async () => {
+    const { call } = browser();
+    for (const scope of ["workflow", "agent", "project"]) {
+      expect((await call("?scope=" + scope + "&namespaceId=missing")).status).toBe(403);
+    }
+    expect((await call(query, "POST", input(undefined, foreign))).status).toBe(403);
+    expect((await call(query, "POST", input(), principals[3].token)).status).toBe(403);
+    expect((await browser(false).call(query, "POST", input())).status).toBe(403);
+  });
+});

@@ -338,7 +338,7 @@ async function main() {
   }
 
   app.route("/dashboard", createDashboardRouter(runStore, studio.store, executor, undefined, budgetStore));
-  app.route("/memories", createMemoriesRouter(memory.service, resolveMemoryAccess));
+  app.route("/memories", createMemoriesRouter(memory.service, resolveMemoryAccess, studio.store));
   app.route("/runs", createRunsRouter(executor, resolveMemoryAccess, studio.store, resolveRequestPrincipal, conversationApi).app);
   app.route("/tools", createToolsRouter(undefined, studio.store));
 

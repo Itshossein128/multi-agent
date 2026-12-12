@@ -8,7 +8,7 @@ import type {
   MemoryKind,
   MemoryNamespace,
 } from "@multi-agent/types";
-import { useOrgPath } from "@/components/organization/OrgProvider";
+import { useOrgPath, useOptionalOrg } from "@/components/organization/OrgProvider";
 import { Field, fieldClass, Section } from "./AgentFields";
 
 export function AgentMemoryPanel({
@@ -23,6 +23,9 @@ export function AgentMemoryPanel({
   onChange: (value: AgentMemoryConfig) => void;
 }) {
   const orgUrl = useOrgPath();
+  const currentOrg = useOptionalOrg()?.org;
+  const org = ["false", "0"].includes(process.env.NEXT_PUBLIC_ORG_MEMORY_SCOPE ?? "") ? undefined : currentOrg;
+  const canPublish = org?.role === "admin" || org?.role === "owner";
   const value: AgentMemoryConfig = memory ?? {
     enabled: false,
     type: "run",
@@ -208,12 +211,13 @@ export function AgentMemoryPanel({
               }}
             >
               <option value={`agent:${agentId}`}>This agent (private)</option>
+              {org && canPublish && <option value={`organization:${org.id}`}>{org.name} (organization)</option>}
               {workflows.map((workflow) => (
                 <option key={workflow.id} value={`workflow:${workflow.id}`}>
                   {workflow.name} (workflow)
                 </option>
               ))}
-              {writable.scope !== "agent" &&
+              {writable.scope !== "agent" && !(canPublish && writable.scope === "organization" && writable.id === org?.id) &&
               !workflows.some(
                 (workflow) => writable.scope === "workflow" && workflow.id === writable.id,
               ) ? (
@@ -228,6 +232,7 @@ export function AgentMemoryPanel({
             <legend className="mb-1.5 text-xs font-medium text-zinc-300">Readable scopes</legend>
             {[
               { ...own, label: "This agent (private)" },
+              ...(org ? [{ scope: "organization" as const, id: org.id, label: org.name + " (organization)" }] : []),
               ...workflows.map((workflow) => ({
                 scope: "workflow" as const,
                 id: workflow.id,
@@ -261,6 +266,7 @@ export function AgentMemoryPanel({
               .filter(
                 (item) =>
                   !(item.scope === "agent" && item.id === agentId) &&
+                  !(item.scope === "organization" && item.id === org?.id) &&
                   !workflows.some(
                     (workflow) => item.scope === "workflow" && workflow.id === item.id,
                   ),
@@ -309,7 +315,7 @@ export function AgentMemoryPanel({
                 max={1}
                 step={0.05}
                 className={fieldClass}
-                value={longTerm.retrieval?.minScore ?? 0.2}
+                value={longTerm.retrieval?.minScore ?? 0}
                 onChange={(event) => setRetrieval({ minScore: Number(event.target.value) })}
               />
             </Field>
