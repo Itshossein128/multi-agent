@@ -19,6 +19,20 @@ export interface ApprovalPanelProps {
   canDecide?: boolean;
 }
 
+function ReviewPreview({ value }: { value: unknown }) {
+  const fields = value && typeof value === "object" && !Array.isArray(value)
+    ? Object.entries(value) : [["Content", value] as const];
+  return <section aria-label="Review preview" className="max-h-56 space-y-2 overflow-auto rounded bg-zinc-900 p-3">
+    <p className="text-xs text-zinc-400">Preview · Sensitive or lengthy values may be hidden or shortened.</p>
+    <dl className="space-y-2">{fields.map(([name, item]) => <div key={name}>
+      <dt className="break-all text-xs text-zinc-400">{name}</dt>
+      <dd dir="auto" className="whitespace-pre-wrap break-words text-sm text-zinc-100">
+        {typeof item === "object" ? JSON.stringify(item, null, 2) : String(item)}
+      </dd>
+    </div>)}</dl>
+  </section>;
+}
+
 export function ApprovalPanel({ runId, approvals, onResolved, onDecision, canDecide = true }: ApprovalPanelProps) {
   const pending = approvals.filter(approval => approval.runId === runId && approval.status === "requested" && !isClarificationApproval(approval));
   if (!pending.length) return null;
@@ -86,7 +100,7 @@ function approvalContext(approval: ApprovalRequest): HumanApprovalInterruptConte
   return <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 text-sm">
     <p className="text-zinc-100">{approval.message || "Approval requested."}</p>
     <p className="text-xs text-zinc-500">Node: {approval.nodeId} · Requested: {formatDateTime(approval.requestedAt)}</p>
-    {approval.context !== undefined && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-900 p-2 text-xs text-zinc-400">{JSON.stringify(approval.context, null, 2)}</pre>}
+    {approval.context?.kind === "input_review" ? <ReviewPreview value={approval.context.preview} /> : approval.context !== undefined && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-900 p-2 text-xs text-zinc-400">{JSON.stringify(approval.context, null, 2)}</pre>}
     <textarea rows={2} aria-label="Decision notes" placeholder="Optional response / notes" className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 focus:outline-2 focus:outline-indigo-400" value={response} onChange={(event) => setResponse(event.target.value)} />
     <div className="flex gap-2">
       {allowedDecisions.includes("approved") && <Button disabled={busy !== null} onClick={() => void decide("approved")}>{busy === "approved" ? "Approving…" : "Approve"}</Button>}

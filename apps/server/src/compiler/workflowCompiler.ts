@@ -1,3 +1,5 @@
+import { boundJsonValue } from "../../../../src/runtime/boundedValue";
+import { redact } from "../adapters/langGraphEventAdapter";
 import { Annotation, END, START, StateGraph, MemorySaver, Overwrite, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
 import {
   nowIso,
@@ -419,6 +421,8 @@ export function compileWorkflow(
               // interrupt() throws a graph-control exception on the first pass. It is
               // intentionally allowed through without becoming a node failure.
               const requiresHumanDecision = normalizedDefinition.archetypeConfig?.humanApprovalGateRequired;
+              const review = config.reviewInput === true && config.approvalType === "manual" && !requiresHumanDecision;
+              const reviewPreview = review ? boundJsonValue(redact(nodeInput), 12_000) : undefined;
               const resume = interrupt({
                 gateId,
                 nodeId: node.id,
@@ -428,8 +432,8 @@ export function compileWorkflow(
                 requiredRoles: config.requiredRoles,
                 onTimeout: requiresHumanDecision ? "fail_closed" : config.onTimeout ?? "fail_closed",
                 allowedDecisions: config.allowedDecisions ?? ["approved", "rejected", "needs_clarification"],
-                context: interruptContext,
-                consolidatedGapReport,
+                context: review ? { kind: "input_review", preview: reviewPreview } : interruptContext,
+                ...(review ? {} : { consolidatedGapReport }),
               }) as { decision?: string; response?: string; decisionNotes?: string; reviewerId?: string; reviewerRole?: string } | string | undefined;
 
               const decision = typeof resume === "string" ? resume : resume?.decision;
@@ -453,7 +457,7 @@ export function compileWorkflow(
                   response,
                   gateId,
                   nodeId: node.id,
-                  consolidatedGapReport,
+                  ...(review ? (decision === "approved" ? { reviewedInput: nodeInput } : {}) : { consolidatedGapReport }),
                 },
               };
             }

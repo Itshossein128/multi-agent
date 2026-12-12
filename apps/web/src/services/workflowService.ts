@@ -1,7 +1,8 @@
 /** Studio persistence client. Entities live on the execution server; activeWorkflowId stays local. */
 import { assertNoCredentials, createAgentRecord, createEmptyDefinition, createToolRecord, deserializeWorkflowDefinition, isWorkflowArchetypeValid, migrateAgentRecord, migrateToolRecord, migrateWorkflowToolNodes, nowIso, removeAgentNodes, removeToolNodes, serializeWorkflowDefinition, uid, type AgentDiagnostics, type AgentRecord, type McpDiscoverResponse, type McpImportToolsRequest, type McpImportToolsResponse, type McpServerSummary, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowDefinition } from "@multi-agent/types";
+import { starterWorkflow, type StarterSelection } from "@/lib/workflow/starters";
 import { publicAgent } from "../lib/publicAgent";
-import { executionApiBase } from "@/lib/orgRoute";
+import { executionApiBase, getCurrentOrgSlug } from "@/lib/orgRoute";
 import { ApiRequestError, requestJson } from "./requestJson";
 const ACTIVE_WORKFLOW_KEY = "agent-studio.active-workflow.v1";
 const WORKSPACE_KEY = "agent-studio.workspace.v3";
@@ -74,6 +75,10 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
   const fetchImpl = dependencies.fetch ?? globalThis.fetch;
   const storage = () => dependencies.storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
   let importPromise: Promise<void> | null = null;
+  const activeKey = () => {
+    const slug = getCurrentOrgSlug();
+    return slug ? `${ACTIVE_WORKFLOW_KEY}:${slug}` : ACTIVE_WORKFLOW_KEY;
+  };
 
   function request<T>(path: string, init?: RequestInit): Promise<T> {
     const apiUrl = dependencies.apiUrl ?? executionApiBase();
@@ -88,7 +93,7 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
         const legacy = readLegacyWorkspace(currentStorage);
         if (legacy && (legacy.workflows.length || legacy.agents.length || legacy.tools.length)) {
           await request("/workspace/import", { method: "POST", body: JSON.stringify({ workflows: legacy.workflows, agents: legacy.agents, tools: legacy.tools }) });
-          if (legacy.activeWorkflowId) currentStorage.setItem(ACTIVE_WORKFLOW_KEY, legacy.activeWorkflowId);
+          if (legacy.activeWorkflowId) currentStorage.setItem(activeKey(), legacy.activeWorkflowId);
         }
         currentStorage.setItem(IMPORT_FLAG_KEY, "1");
         currentStorage.removeItem(WORKSPACE_KEY);
@@ -100,11 +105,11 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
     await importPromise;
   }
 
-  const getActiveWorkflowId = () => storage()?.getItem(ACTIVE_WORKFLOW_KEY) ?? null;
-  const setActiveWorkflowId = (id: string | null) => {
+  const getActiveWorkflowId = (key = activeKey()) => storage()?.getItem(key) ?? null;
+  const setActiveWorkflowId = (id: string | null, key = activeKey()) => {
     const currentStorage = storage();
     if (!currentStorage) return;
-    if (id) currentStorage.setItem(ACTIVE_WORKFLOW_KEY, id); else currentStorage.removeItem(ACTIVE_WORKFLOW_KEY);
+    if (id) currentStorage.setItem(key, id); else currentStorage.removeItem(key);
   };
 
   return {
@@ -132,14 +137,16 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       return workflows.map(deserializeWorkflowDefinition);
     },
     async getWorkflow(workflowId?: string): Promise<WorkflowDefinition | null> {
+      const key = activeKey();
       await ensureImported();
+      if (key !== activeKey()) throw new Error("Organization changed. Reopen the workflow.");
       const loadFirst = async () => {
         const workflows = await request<unknown[]>("/workflows");
         const first = workflows[0] ? deserializeWorkflowDefinition(workflows[0]) : null;
-        setActiveWorkflowId(first?.id ?? null);
+        setActiveWorkflowId(first?.id ?? null, key);
         return first;
       };
-      const id = workflowId ?? getActiveWorkflowId();
+      const id = workflowId ?? getActiveWorkflowId(key);
       if (!id) {
         return loadFirst();
       }
@@ -148,7 +155,7 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       } catch (error) {
         if (isNotFound(error)) {
           if (!workflowId) {
-            setActiveWorkflowId(null);
+            setActiveWorkflowId(null, key);
             return loadFirst();
           }
           return null;
@@ -157,16 +164,20 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       }
     },
     async saveWorkflow(definition: WorkflowDefinition): Promise<WorkflowDefinition> {
+      const key = activeKey();
       await ensureImported();
+      if (key !== activeKey()) throw new Error("Organization changed. Reopen the workflow.");
       assertNoCredentials(definition);
       assertArchetypeConsistent(definition);
       const stamped = { ...definition, updatedAt: nowIso() };
       const saved = deserializeWorkflowDefinition(await request<unknown>(`/workflows/${encodeURIComponent(stamped.id)}`, { method: "PUT", body: JSON.stringify(serializeWorkflowDefinition(stamped)) }));
-      setActiveWorkflowId(saved.id);
+      setActiveWorkflowId(saved.id, key);
       return saved;
     },
-    async createWorkflow(name = "Untitled Workflow", archetype?: WorkflowArchetypeCategory): Promise<WorkflowDefinition> {
+    async createWorkflow(name = "Untitled Workflow", archetype?: WorkflowArchetypeCategory, starter?: StarterSelection): Promise<WorkflowDefinition> {
+      const key = activeKey();
       await ensureImported();
+      if (key !== activeKey()) throw new Error("Organization changed. Reopen the workflow.");
       const trimmed = name.trim();
       if (trimmed.length < 1 || trimmed.length > 200) {
         throw new Error("Workflow name must be 1-200 characters.");
@@ -174,17 +185,22 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       if (archetype !== undefined && !isWorkflowArchetypeValid(archetype)) {
         throw new Error("Workflow archetype must match archetypeConfig.category");
       }
+      if (starter && archetype !== "linear-pipeline") throw new Error("Starters require a linear pipeline.");
+      const body = starter ? { workflow: starterWorkflow(trimmed, starter) } : archetype ? { name: trimmed, archetype } : { name: trimmed };
+      assertNoCredentials(body);
       const created = await request<WorkflowDefinition>("/workflows", {
         method: "POST",
-        body: JSON.stringify(archetype ? { name: trimmed, archetype } : { name: trimmed }),
+        body: JSON.stringify(body),
       });
-      setActiveWorkflowId(created.id);
+      setActiveWorkflowId(created.id, key);
       return created;
     },
     async deleteWorkflow(id: string): Promise<void> {
+      const key = activeKey();
       await ensureImported();
+      if (key !== activeKey()) throw new Error("Organization changed. Reopen the workflow.");
       await request(`/workflows/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (getActiveWorkflowId() === id) setActiveWorkflowId(null);
+      if (getActiveWorkflowId(key) === id) setActiveWorkflowId(null, key);
     },
     async createAgent(input?: CreateAgentInput): Promise<AgentRecord> {
       await ensureImported();
@@ -257,7 +273,9 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       });
     },
     async importWorkspace(workspace: { workflows?: WorkflowDefinition[]; agents?: AgentRecord[]; tools?: ToolRecord[] }): Promise<void> {
+      const key = activeKey();
       await ensureImported();
+      if (key !== activeKey()) throw new Error("Organization changed. Reopen the workflow.");
       assertNoCredentials(workspace);
       await request("/workspace/import", {
         method: "POST",
@@ -268,7 +286,7 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
         }),
       });
       const firstWorkflowId = workspace.workflows?.[0]?.id;
-      if (firstWorkflowId) setActiveWorkflowId(firstWorkflowId);
+      if (firstWorkflowId) setActiveWorkflowId(firstWorkflowId, key);
     },
   };
 }

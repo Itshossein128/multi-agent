@@ -769,6 +769,13 @@ export function ApprovalForm({ node }: { node: WorkflowNode }) {
           <option value="timeout">Timeout — auto-approve after</option>
         </select>
       </Field>
+      {config.approvalType === "manual" && (
+        <label className="flex items-start gap-2 text-xs text-zinc-300">
+          <input type="checkbox" className={checkboxClass} checked={config.reviewInput === true}
+            onChange={event => updateNodeConfig(node.id, { reviewInput: event.target.checked })} />
+          Show a preview to the reviewer and include the input in the result if approved.
+        </label>
+      )}
       {config.approvalType === "timeout" && (
         <Field label="Timeout (seconds)">
           <input

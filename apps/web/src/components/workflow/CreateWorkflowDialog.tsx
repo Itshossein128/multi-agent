@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ARCHETYPE_DESCRIPTORS, type WorkflowArchetypeCategory } from "@multi-agent/types";
+import { starters, type StarterId, type StarterSelection } from "@/lib/workflow/starters";
+import { ARCHETYPE_DESCRIPTORS, type AgentRecord, type WorkflowArchetypeCategory } from "@multi-agent/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface CreateWorkflowDialogSubmitPayload {
   name: string;
+  starter?: StarterSelection;
   archetype: WorkflowArchetypeCategory;
 }
 
@@ -15,6 +17,8 @@ export interface CreateWorkflowDialogProps {
   onClose: () => void;
   onSubmit: (payload: CreateWorkflowDialogSubmitPayload) => Promise<void>;
   isSubmitting?: boolean;
+  agents?: AgentRecord[];
+  submitError?: string;
 }
 
 const ARCHETYPE_ORDER: WorkflowArchetypeCategory[] = [
@@ -38,28 +42,31 @@ export function validateWorkflowName(name: string): string | null {
   return null;
 }
 
-export function CreateWorkflowDialog({ isOpen, onClose, onSubmit, isSubmitting = false }: CreateWorkflowDialogProps) {
+export function CreateWorkflowDialog(props: CreateWorkflowDialogProps) {
+  return props.isOpen ? <OpenWorkflowDialog {...props} /> : null;
+}
+
+function OpenWorkflowDialog({ onClose, onSubmit, isSubmitting = false, agents = [], submitError }: CreateWorkflowDialogProps) {
+  const [starter, setStarter] = useState<StarterId | "">("");
+  const [selectedAgents, setSelectedAgents] = useState<string[]>([]);
+
   const titleId = useId();
   const descriptionId = useId();
   const errorId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("Untitled Workflow");
   const [archetype, setArchetype] = useState<WorkflowArchetypeCategory>("linear-pipeline");
+  const template = archetype === "linear-pipeline" && starter ? starters[starter] : null;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setName("Untitled Workflow");
-    setArchetype("linear-pipeline");
-    setError(null);
     const frame = window.requestAnimationFrame(() => {
       dialogRef.current?.querySelector<HTMLElement>("input")?.focus();
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [isOpen]);
+  }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -82,18 +89,23 @@ export function CreateWorkflowDialog({ isOpen, onClose, onSubmit, isSubmitting =
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [onClose]);
 
-  if (!isOpen) return null;
+
 
   async function submit() {
+    if (isSubmitting) return;
     const nameError = validateWorkflowName(name);
     if (nameError) {
       setError(nameError);
       return;
     }
     setError(null);
-    await onSubmit({ name: name.trim(), archetype });
+    if (template?.roles.some((_, i) => !agents.some(a => a.id === selectedAgents[i] && a.enabled !== false))) {
+      setError("Choose an enabled agent for each role.");
+      return;
+    }
+    await onSubmit({ name: name.trim(), archetype, ...(template && starter ? { starter: { id: starter, agents: selectedAgents } } : {}) });
   }
 
   return (
@@ -104,7 +116,7 @@ export function CreateWorkflowDialog({ isOpen, onClose, onSubmit, isSubmitting =
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-lg rounded-xl border border-zinc-800 bg-zinc-950 p-5 text-zinc-100 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 p-5 text-zinc-100 shadow-2xl"
       >
         <h2 id={titleId} className="text-base font-semibold text-zinc-100">New workflow</h2>
         <p id={descriptionId} className="mt-1 text-xs text-zinc-400">
@@ -133,6 +145,45 @@ export function CreateWorkflowDialog({ isOpen, onClose, onSubmit, isSubmitting =
           {error && (
             <p id={errorId} role="alert" className="text-xs text-red-300">{error}</p>
           )}
+          {archetype === "linear-pipeline" && (
+            <fieldset disabled={isSubmitting} className="space-y-2 rounded-lg border border-zinc-800 p-3">
+              <label className="block text-xs text-zinc-300">Start with
+                <select className="mt-1 w-full rounded-md bg-zinc-900 p-2 text-sm" value={starter}
+                  onChange={event => {
+                    const next = event.target.value as StarterId | "";
+                    if (name === "Untitled Workflow" || (starter && name === starters[starter].name)) {
+                      setName(next ? starters[next].name : "Untitled Workflow");
+                    }
+                    setStarter(next);
+                    setSelectedAgents([]);
+                    setError(null);
+                  }}>
+                  <option value="">Blank canvas</option>
+                  {Object.entries(starters).map(([id, item]) => <option key={id} value={id}>{item.name}</option>)}
+                </select>
+              </label>
+              {template && <p className="text-xs text-indigo-300">{template.path}</p>}
+              {template?.roles.map((role, i) => (
+                <label key={role} className="block text-xs text-zinc-300">{role}
+                  <select className="mt-1 w-full rounded-md bg-zinc-900 p-2 text-sm" value={selectedAgents[i] ?? ""}
+                    onChange={event => {
+                      const next = [...selectedAgents];
+                      next[i] = event.target.value;
+                      setSelectedAgents(next);
+                      setError(null);
+                    }}>
+                    <option value="">Choose an agent</option>
+                    {agents.map(agent => <option key={agent.id} value={agent.id} disabled={agent.enabled === false}>
+                      {agent.name}{agent.enabled === false ? " (disabled)" : ""}
+                    </option>)}
+                  </select>
+                </label>
+              ))}
+              {template && <p className="text-xs text-zinc-400">{!template.roles.length ? "No model or API key needed."
+                : agents.some(a => a.enabled !== false) ? "Roles use your existing agents. You can edit each step after creation."
+                : "Create or enable an agent in Agents first, or choose Structured intake to try the editor."}</p>}
+            </fieldset>
+          )}
           <fieldset className="space-y-2" disabled={isSubmitting}>
             <legend className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Archetype</legend>
             {ARCHETYPE_ORDER.map((id) => {
@@ -153,7 +204,7 @@ export function CreateWorkflowDialog({ isOpen, onClose, onSubmit, isSubmitting =
                     checked={selected}
                     aria-label={descriptor.label}
                     className="mt-1"
-                    onChange={() => setArchetype(id)}
+                    onChange={() => { setArchetype(id); setError(null); }}
                   />
                   <span>
                     <span className="block text-sm font-semibold normal-case tracking-normal">{descriptor.label}</span>
@@ -164,6 +215,7 @@ export function CreateWorkflowDialog({ isOpen, onClose, onSubmit, isSubmitting =
               );
             })}
           </fieldset>
+          {submitError && <p role="alert" className="text-xs text-red-300">{submitError}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
             <Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Creating…" : "Create"}</Button>

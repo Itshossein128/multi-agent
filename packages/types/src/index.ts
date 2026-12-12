@@ -394,6 +394,8 @@ export interface ApprovalNodeConfig {
   message: string;
   approvalType: "manual" | "timeout" | "required";
   timeoutSeconds: number;
+  /** Include a bounded, redacted preview of the preceding result for manual review. */
+  reviewInput?: boolean;
   /** Request a new decision if execution returns to this approval node. */
   requireFreshApproval?: boolean;
   gateId?: string;
@@ -971,6 +973,7 @@ export function createNode(
         message: typeof appOpts.message === "string" ? appOpts.message : "Approve to continue?",
         approvalType: appOpts.approvalType ?? "manual",
         timeoutSeconds: typeof appOpts.timeoutSeconds === "number" ? appOpts.timeoutSeconds : 300,
+        ...(appOpts.reviewInput === true ? { reviewInput: true } : {}),
         ...(appOpts.requireFreshApproval === true ? { requireFreshApproval: true } : {}),
         ...(appOpts.gateId ? { gateId: appOpts.gateId } : {}),
         ...(appOpts.requiredRoles ? { requiredRoles: [...appOpts.requiredRoles] } : {}),

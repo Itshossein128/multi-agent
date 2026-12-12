@@ -81,6 +81,7 @@ export function WorkflowSwitcher() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const definition = useWorkflowStore((state) => state.definition);
+  const agents = useWorkflowStore(state => state.agents);
   const dirty = useWorkflowStore((state) => state.isDirty);
   const saveState = useWorkflowStore((state) => state.saveState);
   const [error, setError] = useState("");
@@ -180,6 +181,7 @@ export function WorkflowSwitcher() {
             disabled={busy}
             onClick={() => {
               if (!canLeave()) return;
+              setError("");
               setCreateOpen(true);
             }}
             className="h-8 gap-1.5 px-2.5 text-xs"
@@ -189,13 +191,15 @@ export function WorkflowSwitcher() {
           </Button>
           <CreateWorkflowDialog
             isOpen={createOpen}
+            agents={agents}
+            submitError={error}
             isSubmitting={busy}
             onClose={() => { if (!busy) setCreateOpen(false); }}
             onSubmit={async (payload: CreateWorkflowDialogSubmitPayload) => {
               setBusy(true);
               setError("");
               try {
-                const created = await workflowService.createWorkflow(payload.name, payload.archetype as WorkflowArchetypeCategory);
+                const created = await workflowService.createWorkflow(payload.name, payload.archetype, payload.starter);
                 setCreateOpen(false);
                 router.push(orgUrl(`/org?workflowId=${encodeURIComponent(created.id)}`));
                 setBusy(false);
