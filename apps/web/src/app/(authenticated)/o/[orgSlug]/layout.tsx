@@ -73,10 +73,8 @@ export default async function OrganizationLayout({
   } catch {
     notFound();
   }
-  if (!ctx) {
-    // Authenticated but no access — send to home (org switch / onboarding), not a soft-404.
-    redirect("/");
-  }
+  // Keep unknown and inaccessible organizations indistinguishable, as in the API.
+  if (!ctx) notFound();
 
   // Persist last-used organization for redirects (non-authoritative).
   try {

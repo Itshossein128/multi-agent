@@ -75,6 +75,7 @@ test("one account switches organizations, preserves URL scope, and clears old da
       }
       const document = await foreign.goto(`/o/${slug}/projects`);
       expect(document?.status()).toBe(404);
+      await expect(foreign.getByText(projectA, { exact: true })).toHaveCount(0);
       await expect(foreign.getByText(/not found|could not be found/i).first()).toBeVisible();
     }
     expect((await page.request.get(`/api/o/${b}/projects/${aId}`)).status()).toBe(404);
