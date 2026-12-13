@@ -29,6 +29,9 @@ import { RoutineScheduler } from "./triggers/routineScheduler";
 import { InMemoryOrganizationStore, PostgresOrganizationStore } from "./organization/organizationStore";
 import { RunOrganizationAccess } from "./runtime/runOrganizationAccess";
 import { RunAccessCheckpoint, checkpointedApiCredentials } from "./runtime/runAccessCheckpoint";
+import { studioRunActor } from "./runtime/studioToolRunContext";
+import { createStudioToolComposition } from "./studio/studioToolComposition";
+import { TaskService } from "./api/studio/taskService";
 import { createPgOrganizationScopeRunner } from "../../../src/studio/infrastructure/organizationJobScope";
 import { PostgresOrganizationUnitOfWork } from "./organization/organizationUnitOfWork";
 import { InMemoryBudgetStore, PostgresBudgetStore } from "./budgets/budgetStore";
@@ -164,7 +167,15 @@ async function main() {
     conversationPolicyDepsFromRunStore(runStore, studio.store, studioScope),
   );
 
-  const toolRuntime = new ToolRuntime(undefined, undefined, new ToolExecutorFactory(credentials.gateway, studio.store, studioScope));
+  const studioTools = createStudioToolComposition({
+    store: studio.store,
+    tasks: () => new TaskService(studio.store!, executor),
+    resolveActor: studioRunActor(studio.store, runStore, (runId, tenantId) => runAccessCheckpoint.assert({ runId, tenantId })),
+    durable: studio.mode === "postgres",
+    scope: studio.pool ? createPgOrganizationScopeRunner(studio.pool, { independent: true }) : undefined,
+  });
+  const toolRuntime = new ToolRuntime(undefined, undefined, new ToolExecutorFactory(credentials.gateway, studio.store, studioScope),
+    undefined, undefined, undefined, studioTools);
   const agentRuntime = new BudgetedAgentRuntime(new AgentRuntime(
     undefined,
     memory.runtime,

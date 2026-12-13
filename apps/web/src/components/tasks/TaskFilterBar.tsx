@@ -208,8 +208,8 @@ export function TaskFilterBar({
         >
           <option value="all">All agents</option>
           {agents.map((agent) => (
-            <option key={agent.id} value={agent.name}>
-              {agent.name}
+            <option key={agent.id} value={agent.id}>
+              {agents.filter((candidate) => candidate.name === agent.name).length > 1 ? `${agent.name} (${agent.id})` : agent.name}
             </option>
           ))}
           <option value="unassigned">Unassigned</option>

@@ -221,7 +221,7 @@ describe("LocalProcessWorkerRuntime", () => {
     const runtime = new LocalProcessWorkerRuntime(policy);
     const externalDir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-test-ext-"));
     const symlink = path.join(workspaceRoot, "escape");
-    fs.symlinkSync(externalDir, symlink, "dir");
+    fs.symlinkSync(externalDir, symlink, process.platform === "win32" ? "junction" : "dir");
 
     try {
       const spec = createSpec("node", ["-e", "console.log('hello')"], symlink);

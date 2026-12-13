@@ -14,6 +14,7 @@ export function organizationRoutePermission(method: string, path: string): Organ
     if (/\/goals\/[^/]+\/delegate$/.test(path) && method === 'POST') return 'goals.delegate';
     return 'agent_org.manage';
   }
+  if (/^\/agents\/[^/]+\/studio-tool-policy$/.test(path)) return 'agent_org.manage';
   if (/^\/agents\/[^/]+\/diagnostics$/.test(path)) return 'credentials.manage';
   if ((!read && /^\/webhooks\/triggers(?:\/|$)/.test(path)) || /^\/credentials(?:\/|$)/.test(path) || /\/rotate-secret$/.test(path)) return 'credentials.manage';
   if (/^\/agents\/[^/]+\/heartbeat$/.test(path) && !read) return 'agent_org.manage';

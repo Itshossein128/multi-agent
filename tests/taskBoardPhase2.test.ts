@@ -415,11 +415,11 @@ describe("Phase 2 Task Board — Comprehensive Production Specification", () => 
       const task = await json(taskRes);
 
       const invalidMove = await app.fetch(
-        req(`/tasks/${task.id}`, "PATCH", { status: "completed" }, alice)
+        req(`/tasks/${task.id}`, "PATCH", { status: "completed", expectedRevision: task.revision }, alice)
       );
       expect(invalidMove.status).toBe(409);
       const err = await json(invalidMove);
-      expect(err.error).toMatch(/invalid transition/i);
+      expect(err).toMatchObject({ code: "INVALID_TRANSITION", details: { currentStatus: "backlog", currentRevision: task.revision } });
     });
 
     it("gates transitions to running when upstream dependencies are incomplete", async () => {
@@ -440,11 +440,11 @@ describe("Phase 2 Task Board — Comprehensive Production Specification", () => 
 
       // Attempt to move mainTask to running while depTask is in backlog
       const moveRunningRes = await app.fetch(
-        req(`/tasks/${mainTask.id}`, "PATCH", { status: "running" }, alice)
+        req(`/tasks/${mainTask.id}`, "PATCH", { status: "running", expectedRevision: mainTask.revision }, alice)
       );
       expect(moveRunningRes.status).toBe(409);
       const errRunning = await json(moveRunningRes);
-      expect(errRunning.error).toMatch(/blocked by \d+ unfinished dependent task/i);
+      expect(errRunning).toMatchObject({ code: "DEPENDENCY_BLOCKED", details: { currentStatus: "ready", currentRevision: mainTask.revision } });
 
       // Attempt to start mainTask while depTask is in backlog
       const startRes = await app.fetch(
@@ -673,8 +673,9 @@ describe("Phase 2 Task Board — Comprehensive Production Specification", () => 
       const { runId } = await json<{ runId: string }>(startRes);
 
       // Simulate an incorrect Done marking while the run is still linked.
+      const current = await studioStore.getTask(task.id, alice);
       await studioStore.saveTask({
-        ...task,
+        ...current!,
         runId,
         status: "completed",
         completedAt: new Date().toISOString(),

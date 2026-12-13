@@ -2,6 +2,7 @@ import { assertNoCredentials, deserializeWorkflowDefinition, migrateAgentRecord,
 import type { StudioStore } from "../../../../../src/studio/contracts";
 import type { RequestPrincipal } from "../../auth/principal";
 import { ApiError } from "../shared/http";
+import { isReservedStudioCallName, studioOperation } from "../../../../../src/tools/studioToolCatalog";
 import { requireCredentialMutationPermission } from "../../auth/credentialResourcePermissions";
 
 export interface WorkspaceImport { workflows?: WorkflowDefinition[]; agents?: AgentRecord[]; tools?: ToolRecord[] }
@@ -16,7 +17,12 @@ export class WorkspaceService {
     const agents = (body.agents ?? []).map(migrateAgentRecord), tools = (body.tools ?? []).map(migrateToolRecord);
     // Validate the complete batch before invoking the transactional writer.
     for (const agent of agents) requireCredentialMutationPermission(principal, agent, await this.store.getAgent(agent.id, principal));
-    for (const tool of tools) requireCredentialMutationPermission(principal, tool, await this.store.getTool(tool.id, principal));
+    for (const tool of tools) {
+      if (studioOperation(tool.id) || isReservedStudioCallName(tool.name)) {
+        throw new ApiError(400, "Cannot import a reserved Studio tool identifier or call name");
+      }
+      requireCredentialMutationPermission(principal, tool, await this.store.getTool(tool.id, principal));
+    }
     await this.store.importWorkspace({ workflows, agents, tools }, principal);
   }
   async export(principal: RequestPrincipal) {

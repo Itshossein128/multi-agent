@@ -5,6 +5,9 @@ import type { ToolExecutorFactory } from "./toolExecutorFactory";
 import { boundJsonValue, boundedBytesFromEnvironment } from "../runtime/boundedValue";
 import type { CredentialGateway } from "../security/credentialGateway";
 import { mcpManagedPolicy } from "./mcpManagedPolicy";
+import type { StudioCallContext, StudioToolRuntimeAdapter } from "./studioToolContracts";
+import { STUDIO_TASK_LEGACY, studioFailure } from "./studioToolContracts";
+import { isProtectedStudioTool } from "./studioToolCatalog";
 
 import { ToolPolicyError } from "./errors";
 export { ToolPolicyError } from "./errors";
@@ -23,17 +26,47 @@ class InMemoryToolIdempotencyStore implements ToolIdempotencyStore {
   }
 }
 
+export type AgentToolRuntime = Pick<ToolRuntime, "execute"> & Partial<Pick<ToolRuntime, "discoverStudioTools" | "handlesStudioTool" | "releaseStudioStep">>;
+
 /** Server-side tool boundary: impact policy and timeout apply before category dispatch. */
 export class ToolRuntime {
-  constructor(private readonly timeoutMs = configuredTimeout(), private readonly allowSideEffects = process.env.TOOL_ALLOW_SIDE_EFFECTS === "true", private readonly executors: Pick<ToolExecutorFactory, "create"> = toolExecutorFactory, private readonly maxOutputBytes = boundedBytesFromEnvironment(process.env.TOOL_MAX_OUTPUT_BYTES, 256 * 1024), private readonly credentialGateway?: CredentialGateway, private readonly idempotency: ToolIdempotencyStore = new InMemoryToolIdempotencyStore()) {}
-  async execute(tool: ToolRecord, input: Record<string, unknown>, parentSignal?: AbortSignal, context?: {
-    runId?: string;
-    credentialPrincipal?: { tenantId: string; principalId: string };
-    agentId?: string;
-    authorizedToolIds?: readonly string[];
-    idempotencyKey?: string;
-    approvalGranted?: boolean;
-  }) {
+  constructor(
+    private readonly timeoutMs = configuredTimeout(),
+    private readonly allowSideEffects = process.env.TOOL_ALLOW_SIDE_EFFECTS === "true",
+    private readonly executors: Pick<ToolExecutorFactory, "create"> = toolExecutorFactory,
+    private readonly maxOutputBytes = boundedBytesFromEnvironment(process.env.TOOL_MAX_OUTPUT_BYTES, 256 * 1024),
+    private readonly credentialGateway?: CredentialGateway,
+    private readonly idempotency: ToolIdempotencyStore = new InMemoryToolIdempotencyStore(),
+    private readonly studio?: StudioToolRuntimeAdapter,
+  ) {}
+  handlesStudioTool(tool: ToolRecord): boolean {
+    return this.studio?.handles(tool) ?? isProtectedStudioTool(tool);
+  }
+
+  async discoverStudioTools(tools: ToolRecord[], context: StudioCallContext): Promise<ToolRecord[]> {
+    return this.studio ? this.studio.discover(tools, context) : tools.filter((tool) => !isProtectedStudioTool(tool));
+  }
+
+  releaseStudioStep(context: StudioCallContext): void {
+    this.studio?.releaseStep?.(context);
+  }
+
+  async execute(tool: ToolRecord, input: Record<string, unknown>, parentSignal?: AbortSignal, context?: StudioCallContext): Promise<Record<string, unknown>> {
+    if (this.studio?.handles(tool)) {
+      const timeout = AbortSignal.timeout(this.timeoutMs);
+      return this.studio.invoke(tool, input, context ?? {}, parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout);
+    }
+    if (isProtectedStudioTool(tool)) {
+      if (tool.name === STUDIO_TASK_LEGACY) {
+        const action = input.action ?? (input.params as Record<string, unknown> | undefined)?.action;
+        return { success: false, action: typeof action === "string" ? action : "query_tasks",
+          error: { code: "UNAUTHORIZED_ACTION", message: "The operation is not permitted." }, timestamp: new Date().toISOString() };
+      }
+      return studioFailure("PERMISSION_DENIED", "The operation is not permitted.");
+    }
+    if (this.studio && context && !await this.studio.authorizeRegularTool(tool, context)) {
+      return studioFailure("PERMISSION_DENIED", "The operation is not permitted.");
+    }
     if (!tool.enabled) throw new ToolPolicyError(`Tool "${tool.name}" is disabled.`);
     const policy = tool.executionPolicy ?? { requiresApproval: tool.impact !== "read-only", idempotency: tool.impact === "read-only" ? "optional" : "required", retryable: tool.impact === "read-only" } as const;
     if (tool.impact !== "read-only" && (!this.allowSideEffects && !context?.approvalGranted)) throw new ToolPolicyError(`Tool "${tool.name}" requires server approval because it is ${tool.impact}.`);

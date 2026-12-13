@@ -16,7 +16,7 @@ import {
 import type { StudioStore, StudioTask } from "../../../../../src/studio/contracts";
 import type { RequestPrincipal } from "../../auth/principal";
 import type { RunExecutor } from "../../runtime/runExecutor";
-import { ApiError } from "../shared/http";
+import { ApiError, CodedApiError } from "../shared/http";
 import { requireResource } from "./resource";
 import {
   ensureTenantProjectWorkspaceDefaults,
@@ -50,7 +50,7 @@ const METADATA_MAX = 32_768;
 const TASK_PRIORITIES = new Set(["high", "medium", "low"]);
 const TASK_STATUSES = new Set([
   "backlog", "ready", "queued", "running", "blocked", "waiting_for_human", "completed", "failed", "cancelled",
-  "todo", "planning", "in_progress", "waiting_tool", "review", "done",
+  "todo", "planning", "in_progress", "waiting_tool", "review", "done", "paused", "in_review",
 ]);
 
 const LEGACY_BLOCKED_OUTPUT = /(?:clarification\s+required|intake\s+remains\s+in\s+clarification|\bblocked\b)/i;
@@ -152,38 +152,74 @@ export function hasDependencyCycle(
   return false;
 }
 
+interface TaskBoardWrite {
+  expectedRevision?: string;
+  requireRevision?: boolean;
+  boardOnly?: boolean;
+  reason?: string;
+}
+
 export class TaskService {
   constructor(
     private readonly store: StudioStore,
     private readonly executor?: RunExecutor,
   ) {}
 
-  async list(principal: RequestPrincipal): Promise<StudioTask[]> {
-    const tasks = await this.store.listTasks(principal);
+  withStore(store: StudioStore): TaskService {
+    return new TaskService(store, this.executor);
+  }
+
+  async list(principal: RequestPrincipal, visible: (task: StudioTask) => boolean = () => true): Promise<StudioTask[]> {
+    const tasks = (await this.store.listTasks(principal)).filter(visible);
     let changed = false;
     for (const task of tasks) {
       if (this.syncTaskWithRun(task)) {
-        await this.store.saveTask(await this.withAssociations(task, principal), principal);
+        await this.saveReconciled(task, principal);
         changed = true;
       }
     }
-    return changed ? this.store.listTasks(principal) : tasks;
+    return changed ? (await this.store.listTasks(principal)).filter(visible) : tasks;
   }
 
   async get(id: string, principal: RequestPrincipal): Promise<StudioTask> {
     const task = requireResource(await this.store.getTask(id, principal), "Task");
     if (this.syncTaskWithRun(task)) {
-      return this.store.saveTask(await this.withAssociations(task, principal), principal);
+      return this.saveReconciled(task, principal);
     }
     return task;
+  }
+
+  private async saveReconciled(task: StudioTask, principal: RequestPrincipal): Promise<StudioTask> {
+    try {
+      return await this.store.saveTask(await this.withAssociations(task, principal), principal, { expectedRevision: task.revision });
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "BOARD_CONFLICT") throw error;
+      const latest = requireResource(await this.store.getTask(task.id, principal), "Task");
+      if (!this.syncTaskWithRun(latest)) return latest;
+      try {
+        return await this.store.saveTask(await this.withAssociations(latest, principal), principal, { expectedRevision: latest.revision });
+      } catch (retryError) {
+        if (!(retryError instanceof Error) || retryError.message !== "BOARD_CONFLICT") throw retryError;
+        return requireResource(await this.store.getTask(task.id, principal), "Task");
+      }
+    }
   }
 
   async create(
     body: Partial<StudioTask> & { createProject?: { name?: string; description?: string } },
     principal: RequestPrincipal,
   ): Promise<StudioTask> {
-    const task = await this.prepareCreate(body, principal);
-    const saved = await this.store.transaction(tx => this.persistNew(task, principal, tx, { requireAssignmentTrigger: false }));
+    return this.store.transaction((tx) => this.withStore(tx).createInTransaction(body, principal));
+  }
+
+  async createInTransaction(
+    body: Partial<StudioTask> & { createProject?: { name?: string; description?: string } },
+    principal: RequestPrincipal,
+    options: { forbidInlineProject?: boolean } = {},
+  ): Promise<StudioTask> {
+    await this.store.lockTaskRows(Array.isArray(body.dependencies) ? body.dependencies.filter((id) => typeof id === "string") : [], principal);
+    const task = await this.prepareCreate(body, principal, options);
+    const saved = await this.persistNew(task, principal, this.store);
     await this.derivePlaceholderNames(saved, principal);
     return saved;
   }
@@ -280,7 +316,7 @@ export class TaskService {
   async persistNew(task: StudioTask, principal: RequestPrincipal, store: StudioStore,
     options: { requireAssignmentTrigger?: boolean } = {},
   ): Promise<StudioTask> {
-    const saved = await store.saveTask(task, principal);
+    const saved = await store.saveTask(task, principal, { insertOnly: true });
     await this.enqueueAssignmentTrigger(saved, principal, undefined, store, options.requireAssignmentTrigger ?? true);
     return saved;
   }
@@ -289,10 +325,22 @@ export class TaskService {
     await this.derivePlaceholderNames(task, principal);
   }
 
-  async save(id: string, body: StudioTask, principal: RequestPrincipal): Promise<StudioTask> {
+  async save(id: string, body: StudioTask, principal: RequestPrincipal, options?: TaskBoardWrite): Promise<StudioTask> {
     if (body.id !== id) throw new ApiError(400, "Task id mismatch");
-    const existing = await this.get(id, principal);
+    return this.patch(id, body, principal, options);
+  }
+
+  async patchInTransaction(id: string, body: Partial<StudioTask>, principal: RequestPrincipal, options: TaskBoardWrite = {}): Promise<StudioTask> {
+    const observed = requireResource(await this.store.getTask(id, principal), "Task");
+    const dependencyIds = Array.isArray(body.dependencies) ? body.dependencies.filter((dep) => typeof dep === "string") : observed.dependencies;
+    await this.store.lockTaskRows([id, ...dependencyIds], principal);
+    const existing = requireResource(await this.store.getTask(id, principal), "Task");
     const tenantTasks = await this.store.listTasks(principal);
+    if (options.expectedRevision !== undefined && existing.revision !== options.expectedRevision
+      || options.requireRevision && body.status !== undefined && body.status !== existing.status && !options.expectedRevision) {
+      throw this.boardError("BOARD_CONFLICT", "The task changed. Read the current task before retrying.", existing, tenantTasks);
+    }
+    if (options.boardOnly && body.status === existing.status) return existing;
 
     const title = boundedText(body.title ?? existing.title, TITLE_MAX, "Task title").trim();
     if (!title) throw new ApiError(400, "Task title is required");
@@ -326,8 +374,12 @@ export class TaskService {
     const metadata = body.metadata === undefined ? existing.metadata ?? {} : validateMetadata(body.metadata);
     const priority = body.priority === undefined ? existing.priority : validatePriority(body.priority);
     if (targetStatus !== existing.status) {
-      this.validateStatusTransition(existing.status, targetStatus);
-      this.checkDependencyGating({ id, title, dependencies }, targetStatus, tenantTasks);
+      if (!canTransitionStatus(existing.status, targetStatus)) {
+        throw this.boardError("INVALID_TRANSITION", "The requested board move is not allowed.", existing, tenantTasks);
+      }
+      if (this.dependencyBlocks(dependencies, targetStatus, tenantTasks)) {
+        throw this.boardError("DEPENDENCY_BLOCKED", "An unfinished dependency blocks this move.", existing, tenantTasks);
+      }
     }
 
     const associationSource: Partial<StudioTask> = {
@@ -358,8 +410,9 @@ export class TaskService {
       startedAt: existing.startedAt ?? null,
       completedAt: existing.completedAt ?? null,
       retryCount: existing.retryCount ?? 0,
+      paused: existing.paused,
       createdAt: existing.createdAt,
-      metadata,
+      metadata: options.reason ? { ...metadata, statusChangeReason: options.reason } : metadata,
       workspaceId,
       projectId,
       updatedAt: nowIso(),
@@ -367,23 +420,28 @@ export class TaskService {
       ownerId: existing.ownerId ?? principal.userId,
     };
 
-    const saved = await this.store.transaction(async (tx) => {
-      const savedTask = await tx.saveTask(updated, principal);
-      await this.enqueueAssignmentTrigger(savedTask, principal, existing.assignedAgent ?? existing.assignedAgents?.[0], tx);
-      return savedTask;
-    });
+    const saved = await this.store.saveTask(updated, principal, { expectedRevision: existing.revision });
+    await this.enqueueAssignmentTrigger(saved, principal, existing.assignedAgent ?? existing.assignedAgents?.[0], this.store, true);
     await this.derivePlaceholderNames(saved, principal);
     return saved;
   }
 
-  async patch(id: string, patch: Partial<StudioTask>, principal: RequestPrincipal): Promise<StudioTask> {
-    const existing = await this.get(id, principal);
-    const merged: StudioTask = {
-      ...existing,
-      ...patch,
-      id,
-    };
-    return this.save(id, merged, principal);
+  async patch(id: string, patch: Partial<StudioTask>, principal: RequestPrincipal, options?: TaskBoardWrite): Promise<StudioTask> {
+    return this.store.transaction((tx) => this.withStore(tx).patchInTransaction(id, patch, principal, options));
+  }
+
+  private dependencyBlocks(dependencies: string[], status: TaskStatus, tasks: StudioTask[]): boolean {
+    return isStatusDependencyGated(status) && dependencies.some((id) => !tasks.some((task) => task.id === id && isCompletedStatus(task.status)));
+  }
+
+  private boardError(code: string, message: string, task: StudioTask, tasks: StudioTask[]): CodedApiError {
+    const targets = [...new Set([...TASK_STATUSES].map((status) => toCanonicalStatus(status as TaskStatus)))];
+    return new CodedApiError(409, message, code, {
+      currentStatus: task.status,
+      currentRevision: task.revision,
+      allowedTransitions: targets.filter((status) => status !== toCanonicalStatus(task.status)
+        && canTransitionStatus(task.status, status) && !this.dependencyBlocks(task.dependencies, status, tasks)),
+    });
   }
 
   async delete(id: string, principal: RequestPrincipal): Promise<void> {
@@ -427,13 +485,20 @@ export class TaskService {
       validateMetadata(task.metadata);
     }
     return this.store.transaction(async (transactionStore) => {
+      const prior = await transactionStore.listTasks(principal);
+      await transactionStore.lockTaskRows(prior.map((task) => task.id), principal);
       const existing = await transactionStore.listTasks(principal);
+      const before = new Map(existing.map((task) => [task.id, task]));
       const keep = new Set(normalizedTasks.map((task) => task.id));
       for (const task of existing) {
         if (!keep.has(task.id)) await transactionStore.deleteTask(task.id, principal);
       }
       for (const task of normalizedTasks) {
-        const { workspaceId, projectId } = await this.resolveAssociations(task, principal, {
+        const old = before.get(task.id);
+        if (old && old.status !== task.status && (!task.revision || task.revision !== old.revision)) {
+          throw this.boardError("BOARD_CONFLICT", "The task changed. Read the current task before retrying.", old, existing);
+        }
+        const { workspaceId, projectId } = await this.withStore(transactionStore).resolveAssociations(task, principal, {
           allowMissingAsDefaults: false,
         });
         await transactionStore.saveTask(
@@ -631,9 +696,7 @@ export class TaskService {
         try {
           const fresh = await this.store.getTask(task.id, principal);
           if (fresh && fresh.runId === runId) {
-            if (this.syncTaskWithRun(fresh)) {
-              await this.store.saveTask(await this.withAssociations(fresh, principal), principal);
-            }
+            await this.saveReconciled(fresh, principal);
           }
         } catch {
           // ignore background sync failure
@@ -1035,9 +1098,7 @@ export class TaskService {
         try {
           const fresh = await this.store.getTask(task.id, principal);
           if (fresh && fresh.runId === followUpRunId) {
-            if (this.syncTaskWithRun(fresh)) {
-              await this.store.saveTask(await this.withAssociations(fresh, principal), principal);
-            }
+            await this.saveReconciled(fresh, principal);
           }
         } catch {
           // ignore
@@ -1116,9 +1177,14 @@ export class TaskService {
       .map((id) => tenantTasks.find((t) => t.id === id))
       .filter((dep): dep is StudioTask => dep !== undefined && !isCompletedStatus(dep.status));
     if (blockers.length > 0) {
-      throw new ApiError(
+      throw new CodedApiError(
         409,
         `Blocked by ${blockers.length} unfinished dependent task${blockers.length > 1 ? "s" : ""}`,
+        "DEPENDENCY_BLOCKED",
+        {
+          field: "dependencyTaskIds",
+          blockerTaskIds: blockers.map((dep) => dep.id),
+        },
       );
     }
   }
@@ -1137,13 +1203,6 @@ export class TaskService {
     const wf = await this.store.getWorkflow(workflowId, principal);
     if (!wf) {
       throw new ApiError(400, `Unknown workflow: ${workflowId}`);
-    }
-  }
-
-  private validateStatusTransition(from: TaskStatus, to: TaskStatus): void {
-    if (from === to) return;
-    if (!canTransitionStatus(from, to)) {
-      throw new ApiError(409, `Invalid transition: "${from}" → "${to}"`);
     }
   }
 
@@ -1244,7 +1303,9 @@ export class TaskService {
 
     const activeWorkspaces = await this.store.listWorkspacesByProject(projectId, principal, "active");
     if (activeWorkspaces.length === 0) {
-      // Implicit project workspace: coerce any client workspace id to null.
+      if (body.workspaceId && !await this.store.getWorkspace(body.workspaceId, principal)) {
+        throw new ApiError(404, "Workspace not found");
+      }
       return { workspaceId: null, projectId };
     }
 
@@ -1362,7 +1423,7 @@ export class TaskService {
       eventType: "task_assignment",
       targetType: "task",
       targetId: task.id,
-      idempotencyKey: `assign:${task.id}:${currentAgent}:${task.updatedAt ?? task.createdAt}`,
+      idempotencyKey: `assign:${task.id}:${currentAgent}:${task.revision ?? task.updatedAt ?? task.createdAt}`,
       maxRetries: 3,
       payload: {
         taskId: task.id,

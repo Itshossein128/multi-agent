@@ -4,6 +4,7 @@
  */
 
 import type { ToolRecord } from "@multi-agent/types";
+import { isReservedStudioCallName, normalizedToolCallName, studioOperation, studioToolId } from "../../tools/studioToolCatalog";
 
 export interface BoundToolSchema {
   toolId: string;
@@ -23,10 +24,7 @@ export interface BindableFunctionTool {
   };
 }
 
-function sanitizeCallName(name: string): string {
-  const cleaned = name.replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^[^a-zA-Z_]+/, "_");
-  return cleaned.slice(0, 64) || "tool";
-}
+const sanitizeCallName = normalizedToolCallName;
 
 /**
  * Build bindable schemas for enabled tools. Call names are unique within the set
@@ -42,8 +40,9 @@ export function buildBoundToolSchemas(tools: ToolRecord[]): BoundToolSchema[] {
   for (const tool of enabled) {
     let base = sanitizeCallName(typeof tool.name === "string" && tool.name.trim() ? tool.name : tool.id);
     let callName = base;
-    if (used.has(callName)) {
+    if (used.has(callName) || (!studioOperation(tool.id) && isReservedStudioCallName(base))) {
       const suffix = tool.id.replace(/[^a-zA-Z0-9]/g, "").slice(-8) || "x";
+      base = base.slice(0, 48);
       callName = sanitizeCallName(`${base}_${suffix}`);
       let n = 2;
       while (used.has(callName)) {
@@ -70,6 +69,7 @@ export function buildBoundToolSchemas(tools: ToolRecord[]): BoundToolSchema[] {
 /** Resolve a model tool-call name back to the ToolRecord (via bound call names). */
 export function resolveToolCallName(name: string, tools: ToolRecord[]): ToolRecord | undefined {
   if (!name || !Array.isArray(tools)) return undefined;
+  if (isReservedStudioCallName(name) && !name.includes(":")) return tools.find((tool) => tool.id === studioToolId(name) && tool.enabled);
   const bound = buildBoundToolSchemas(tools);
   const match = bound.find((entry) => entry.callName === name);
   if (!match) {

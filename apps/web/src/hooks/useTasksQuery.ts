@@ -24,6 +24,7 @@ export interface CreateTaskInput {
 
 export interface UpdateTaskInput {
   taskId: string;
+  expectedRevision?: string;
   title?: string;
   description?: string;
   priority?: TaskPriority;
@@ -46,7 +47,7 @@ export interface DependencyBlocker {
 
 export class TaskRequestError extends Error {
   public blockedBy: DependencyBlocker[];
-  constructor(message: string, blockedBy: DependencyBlocker[] = []) {
+  constructor(message: string, blockedBy: DependencyBlocker[] = [], readonly code?: string, readonly details?: { currentStatus?: TaskStatus; currentRevision?: string; allowedTransitions?: TaskStatus[] }) {
     super(message);
     this.name = "TaskRequestError";
     this.blockedBy = blockedBy;
@@ -61,15 +62,15 @@ async function fetchBoard(): Promise<TaskBoardData> {
   return res.json();
 }
 
-async function postTaskAction<T = unknown>(body: Record<string, unknown>): Promise<T> {
+async function postTaskAction<T = unknown>(body: Record<string, unknown>, requestId?: string): Promise<T> {
   const res = await fetch(scopedApiPath("/api/tasks"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(requestId ? { "Idempotency-Key": requestId } : {}) },
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new TaskRequestError(json.error ?? `Request failed: ${res.statusText}`, json.blockedBy);
+    throw new TaskRequestError(json.error ?? `Request failed: ${res.statusText}`, json.blockedBy, json.code, json.details);
   }
   return json as T;
 }
@@ -87,15 +88,18 @@ export function useTasksQuery() {
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: tasksKey });
 
+  const retryTransport = (count: number, error: Error) => count === 0 && error instanceof TypeError;
   const createMutation = useMutation({
-    mutationFn: (input: CreateTaskInput) => postTaskAction({ action: "create", ...input }),
+    mutationFn: ({ requestId, ...input }: CreateTaskInput & { requestId: string }) => postTaskAction({ action: "create", ...input }, requestId),
+    retry: retryTransport,
     onSuccess: invalidate,
   });
 
   // Optimistic move: update cache immediately, roll back on rejection
   const moveMutation = useMutation({
-    mutationFn: (vars: { taskId: string; toStatus: TaskStatus }) =>
-      postTaskAction({ action: "move", taskId: vars.taskId, toStatus: vars.toStatus }),
+    mutationFn: ({ requestId, ...vars }: { taskId: string; toStatus: TaskStatus; expectedRevision?: string; requestId: string }) =>
+      postTaskAction({ action: "move", ...vars }, requestId),
+    retry: retryTransport,
     onMutate: async ({ taskId, toStatus }) => {
       await queryClient.cancelQueries({ queryKey: tasksKey });
       const previous = queryClient.getQueryData<TaskBoardData>(tasksKey);
@@ -113,20 +117,24 @@ export function useTasksQuery() {
       );
       return { previous };
     },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(tasksKey, context.previous);
-      }
+    onError: (error, vars, context) => {
+      if (!context?.previous) return;
+      const details = error instanceof TaskRequestError ? error.details : undefined;
+      queryClient.setQueryData(tasksKey, !details?.currentStatus ? context.previous : {
+        ...context.previous,
+        tasks: context.previous.tasks.map((task) => task.id === vars.taskId
+          ? { ...task, status: details.currentStatus!, revision: details.currentRevision ?? task.revision }
+          : task),
+      });
     },
     onSettled: invalidate,
   });
 
   const updateMutation = useMutation({
-    mutationFn: (input: UpdateTaskInput) => {
-      const { taskId, ...patch } = input;
-      return postTaskAction({ action: "update", taskId, patch });
-    },
-    onSuccess: invalidate,
+    mutationFn: ({ taskId, requestId, ...patch }: UpdateTaskInput & { requestId: string }) =>
+      postTaskAction({ action: "update", taskId, patch }, requestId),
+    retry: retryTransport,
+    onSettled: invalidate,
   });
 
   const startMutation = useMutation({
@@ -160,9 +168,10 @@ export function useTasksQuery() {
     tasks: query.data?.tasks ?? [],
     agents: query.data?.agents ?? [],
     workflows: query.data?.workflows ?? [],
-    createTask: createMutation.mutateAsync,
-    moveTask: moveMutation.mutateAsync,
-    updateTask: updateMutation.mutateAsync,
+    createTask: (input: CreateTaskInput) => createMutation.mutateAsync({ ...input, requestId: crypto.randomUUID() }),
+    moveTask: (input: { taskId: string; toStatus: TaskStatus; expectedRevision?: string }) =>
+      moveMutation.mutateAsync({ ...input, requestId: crypto.randomUUID() }),
+    updateTask: (input: UpdateTaskInput) => updateMutation.mutateAsync({ ...input, requestId: crypto.randomUUID() }),
     startTask: startMutation.mutateAsync,
     retryTask: retryMutation.mutateAsync,
     setTaskPaused: pauseMutation.mutateAsync,

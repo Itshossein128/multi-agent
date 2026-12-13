@@ -358,13 +358,25 @@ export class ProjectService {
         await applyWorkspaceMembership(tx, defaultWorkspace, allRepos, principal);
 
         const projectTasks = await tx.listTasksByProject(projectId, principal);
-        for (const task of projectTasks) {
-          if (task.workspaceId === null || task.workspaceId === undefined) {
-            await tx.saveTask({
-              ...task,
-              workspaceId: defaultWorkspace.id,
-              updatedAt: nowIso(),
-            }, principal);
+        const implicitTasks = projectTasks.filter((task) => task.workspaceId === null || task.workspaceId === undefined);
+        if (implicitTasks.length > 0) {
+          await tx.lockTaskRows(implicitTasks.map((task) => task.id), principal);
+          for (const candidate of implicitTasks) {
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+              const latest = await tx.getTask(candidate.id, principal);
+              if (!latest || (latest.workspaceId !== null && latest.workspaceId !== undefined)) break;
+              try {
+                await tx.saveTask({
+                  ...latest,
+                  workspaceId: defaultWorkspace.id,
+                  updatedAt: nowIso(),
+                }, principal, latest.revision ? { expectedRevision: latest.revision } : undefined);
+                break;
+              } catch (err) {
+                if (err instanceof Error && err.message === "BOARD_CONFLICT" && attempt < 2) continue;
+                throw err;
+              }
+            }
           }
         }
 

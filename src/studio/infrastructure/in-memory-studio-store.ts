@@ -26,6 +26,10 @@ import type {
   StudioPrincipal,
   StudioProject,
   StudioStore,
+  StudioTaskWriteOptions,
+  StudioToolReceiptKey,
+  StudioToolReceipt,
+  StudioToolReference,
   StudioTask,
   StudioWorkspace,
   StudioWorkspaceImport,
@@ -33,6 +37,10 @@ import type {
   WorkspaceRepositoryState,
 } from "../contracts";
 import { prepareInMemoryCommit } from "./in-memory-transaction";
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { isReservedStudioCallName, studioOperation } from "../../tools/studioToolCatalog";
+import type { StudioToolPolicy } from "../../tools/studioToolContracts";
 
 function slugifyOrganizationName(name: string, fallbackId: string): string {
   const base = name
@@ -67,7 +75,15 @@ function workspaceRepoStateKey(
   return `${tenantId}|${projectId}|${workspaceId ?? ""}|${repoId}`;
 }
 
+function receiptMemoryKey(key: StudioToolReceiptKey): string {
+  return JSON.stringify([key.tenantId, key.subjectKind, key.subjectId, key.operation, key.requestId]);
+}
+
 export class InMemoryStudioStore implements StudioStore {
+  private builtInTools: readonly ToolRecord[] = [];
+  private studioToolPolicies = new Map<string, StudioToolPolicy>();
+  private studioToolReceipts = new Map<string, StudioToolReceipt>();
+  private studioTaskAliases = new Map<string, string>();
   private readonly organizationLocks = new Map<string, Promise<void>>();
   private workflows = new Map<string, WorkflowDefinition>();
   private agents = new Map<string, AgentRecord>();
@@ -105,6 +121,8 @@ export class InMemoryStudioStore implements StudioStore {
       routines: this.routines, routineHistory: this.routineHistory, webhookTriggers: this.webhookTriggers,
       webhookDeliveries: this.webhookDeliveries, heartbeats: this.heartbeats, busyAgents: this.busyAgents,
       deletedOrganizations: this.deletedOrganizations,
+      studioToolPolicies: this.studioToolPolicies, studioToolReceipts: this.studioToolReceipts,
+      studioTaskAliases: this.studioTaskAliases,
     };
   }
 
@@ -118,6 +136,71 @@ export class InMemoryStudioStore implements StudioStore {
     commitParticipant?.();
     commit();
     return result;
+  }
+
+  setStudioToolCatalog(tools: readonly ToolRecord[]): void {
+    this.builtInTools = tools;
+  }
+
+  async getStudioToolPolicy(tenantId: string, agentId: string): Promise<StudioToolPolicy | null> {
+    return structuredClone(this.studioToolPolicies.get(JSON.stringify([tenantId, agentId])) ?? null);
+  }
+
+  private assertActiveOrganization(tenantId: string): void {
+    if (this.deletedOrganizations.has(tenantId)) {
+      throw new Error(`Organization ${tenantId} does not exist or has been deleted`);
+    }
+    const org = this.organizations.get(tenantId);
+    if (org && org.status !== "active") {
+      throw new Error(`Organization ${tenantId} is not active (${org.status})`);
+    }
+  }
+
+  async putStudioToolPolicy(policy: StudioToolPolicy, expectedVersion: number): Promise<boolean> {
+    this.assertActiveOrganization(policy.tenantId);
+    const agent = this.agents.get(policy.agentId);
+    if (!agent || agent.tenantId !== policy.tenantId) {
+      throw new Error("Foreign key violation: agent does not exist in organization");
+    }
+    const key = JSON.stringify([policy.tenantId, policy.agentId]);
+    if ((this.studioToolPolicies.get(key)?.version ?? 0) !== expectedVersion) return false;
+    this.studioToolPolicies.set(key, structuredClone(policy));
+    return true;
+  }
+
+  async claimStudioToolReceipt(key: StudioToolReceiptKey, fingerprint: string): Promise<boolean> {
+    this.assertActiveOrganization(key.tenantId);
+    const id = receiptMemoryKey(key);
+    if (this.studioToolReceipts.has(id)) return false;
+    this.studioToolReceipts.set(id, { fingerprint, data: null, references: [] });
+    return true;
+  }
+
+  async getStudioToolReceipt(key: StudioToolReceiptKey): Promise<StudioToolReceipt | null> {
+    return structuredClone(this.studioToolReceipts.get(receiptMemoryKey(key)) ?? null);
+  }
+
+  async completeStudioToolReceipt(key: StudioToolReceiptKey, data: Record<string, unknown>, references: StudioToolReference[]): Promise<void> {
+    const id = receiptMemoryKey(key);
+    const pending = this.studioToolReceipts.get(id);
+    if (!pending || pending.data !== null) throw new Error("Missing mutation reservation");
+    this.studioToolReceipts.set(id, structuredClone({ ...pending, data, references }));
+  }
+
+  async getStudioTaskAlias(tenantId: string, alias: string): Promise<string | null> {
+    return this.studioTaskAliases.get(JSON.stringify([tenantId, alias])) ?? null;
+  }
+
+  async insertStudioTaskAlias(tenantId: string, alias: string, taskId: string): Promise<boolean> {
+    this.assertActiveOrganization(tenantId);
+    const key = JSON.stringify([tenantId, alias]);
+    if (this.studioTaskAliases.has(key)) return false;
+    this.studioTaskAliases.set(key, taskId);
+    return true;
+  }
+
+  async lockTaskRows(_ids: readonly string[], _principal: StudioPrincipal): Promise<void> {
+    // The staging transaction validates every changed row at commit.
   }
 
   async listWorkflows(principal?: StudioPrincipal) {
@@ -228,6 +311,11 @@ export class InMemoryStudioStore implements StudioStore {
     return structuredClone(agent);
   }
 
+  async insertAgent(agent: AgentRecord, principal: StudioPrincipal): Promise<AgentRecord> {
+    if (this.agents.has(agent.id)) throw new Error("REQUEST_CONFLICT");
+    return this.saveAgent(agent, principal);
+  }
+
   async deleteAgent(id: string, principal?: StudioPrincipal) {
     if (principal) {
       const existing = this.agents.get(id);
@@ -238,11 +326,13 @@ export class InMemoryStudioStore implements StudioStore {
         }
       }
     }
+    const tenantId = this.agents.get(id)?.tenantId;
+    if (tenantId) this.studioToolPolicies.delete(JSON.stringify([tenantId, id]));
     this.agents.delete(id);
   }
 
   async listTools(principal?: StudioPrincipal) {
-    return [...this.tools.values()]
+    const visible = [...this.tools.values()]
       .filter((tool) => {
         if (!principal) return true;
         if (tool.isSystem) return true;
@@ -250,10 +340,11 @@ export class InMemoryStudioStore implements StudioStore {
         return Boolean(tool.tenantId && tool.tenantId === principal.tenantId && (!tool.ownerId || tool.ownerId === principal.userId || allowBypass));
       })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return [...structuredClone(this.builtInTools), ...visible];
   }
 
   async getTool(id: string, principal?: StudioPrincipal) {
-    const tool = this.tools.get(id);
+    const tool = this.builtInTools.find((tool) => tool.id === id) ?? this.tools.get(id);
     if (!tool) return null;
     if (principal) {
       if (tool.isSystem) return structuredClone(tool);
@@ -265,6 +356,7 @@ export class InMemoryStudioStore implements StudioStore {
   }
 
   async saveTool(tool: ToolRecord, principal?: StudioPrincipal) {
+    if (studioOperation(tool.id) || isReservedStudioCallName(tool.name)) throw new Error("Reserved Studio tool");
     this.assertWriteIdentity(this.tools.get(tool.id), tool, principal, true);
     if (principal) {
       const existing = this.tools.get(tool.id);
@@ -322,9 +414,12 @@ export class InMemoryStudioStore implements StudioStore {
     return (await this.listTasks(principal)).filter((task) => task.projectId === projectId);
   }
 
-  async saveTask(task: StudioTask, principal?: StudioPrincipal, options?: { expectedUpdatedAt?: string }) {
+  async saveTask(task: StudioTask, principal?: StudioPrincipal, options?: StudioTaskWriteOptions) {
     const current = this.tasks.get(task.id);
-    if (options?.expectedUpdatedAt !== undefined && (!current || current.updatedAt !== options.expectedUpdatedAt)) {
+    if (options?.insertOnly && current) throw new Error("REQUEST_CONFLICT");
+    const expectedRevision = options?.expectedRevision ?? (options?.insertOnly ? undefined : task.revision);
+    if ((expectedRevision !== undefined && current?.revision !== expectedRevision)
+      || (options?.expectedUpdatedAt !== undefined && current?.updatedAt !== options.expectedUpdatedAt)) {
       throw new Error("BOARD_CONFLICT");
     }
     this.assertWriteIdentity(current, task, principal, false);
@@ -360,6 +455,8 @@ export class InMemoryStudioStore implements StudioStore {
       }
       record = { ...record, tenantId: principal.tenantId, ownerId: task.ownerId ?? principal.userId };
     }
+    record.revision = current?.revision;
+    if (!record.revision || !isDeepStrictEqual(current, record)) record.revision = randomUUID();
     this.tasks.set(task.id, structuredClone(record));
     return structuredClone(record);
   }
@@ -609,6 +706,9 @@ export class InMemoryStudioStore implements StudioStore {
   }
 
   async purgeOrganizationData(organizationId: string): Promise<void> {
+    for (const map of [this.studioToolPolicies, this.studioToolReceipts, this.studioTaskAliases]) {
+      for (const key of map.keys()) if (JSON.parse(key)[0] === organizationId) map.delete(key);
+    }
     for (const [id, wf] of Array.from(this.workflows.entries())) {
       if (wf.tenantId === organizationId) this.workflows.delete(id);
     }
@@ -667,9 +767,7 @@ export class InMemoryStudioStore implements StudioStore {
     for (const [key, mem] of Array.from(this.memberships.entries())) {
       if (mem.organizationId === organizationId) this.memberships.delete(key);
     }
-    for (const [id, entry] of Array.from(this.organizationAudit.entries())) {
-      if (entry.organizationId === organizationId) this.organizationAudit.delete(id);
-    }
+    // Preserve append-only organization audit, matching the durable adapter.
     for (const [userId, lastOrg] of Array.from(this.userLastOrganization.entries())) {
       if (lastOrg === organizationId) this.userLastOrganization.set(userId, null);
     }

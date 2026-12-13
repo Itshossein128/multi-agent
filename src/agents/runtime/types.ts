@@ -13,7 +13,7 @@ import type { TrustedCredentialPrincipal } from "./workerCredentials";
 import type { AssembledContext } from "./contextAssembler";
 import type { AgentHandoff } from "./handoff";
 import type { WorkingMemoryEntries } from "./workingMemory";
-import type { ToolRuntime } from "../../tools/toolRuntime";
+import type { AgentToolRuntime } from "../../tools/toolRuntime";
 
 export type AgentExecutionEventType =
   | "agent.started"
@@ -78,7 +78,7 @@ export interface AgentExecutionInput {
    * Trusted server composition only — ToolRuntime execute boundary.
    * Never treat client config as an authorization grant.
    */
-  toolRuntime?: Pick<ToolRuntime, "execute">;
+  toolRuntime?: AgentToolRuntime;
   /**
    * Trusted server composition only — tools already filtered to
    * effective step tools (agent.tools ∩ registry ∩ enabled ∩ activeTools).

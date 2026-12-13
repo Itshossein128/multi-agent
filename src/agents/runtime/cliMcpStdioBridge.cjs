@@ -151,7 +151,7 @@ async function handleRequest(message) {
       return;
     }
     try {
-      const response = await postJson("/tools/call", { name: toolName, arguments: toolArgs });
+      const response = await postJson("/tools/call", { name: toolName, arguments: toolArgs, invocationId: id });
       const content = Array.isArray(response.content)
         ? response.content
         : [{ type: "text", text: typeof response.text === "string" ? response.text : JSON.stringify(response) }];

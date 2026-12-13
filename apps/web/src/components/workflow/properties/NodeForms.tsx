@@ -29,7 +29,7 @@ import {
   getMcpServerAlias,
   modelSettingsSchema,
 } from "@/lib/workflow/types";
-import { getUpstreamNodeIds, type AgentModelSettings, type WorkflowDefaultInputFormat, type WorkflowInputFormat } from "@multi-agent/types";
+import { getUpstreamNodeIds, supportsActiveTools as supportsActiveToolSelection, type AgentModelSettings, type WorkflowDefaultInputFormat, type WorkflowInputFormat } from "@multi-agent/types";
 import { validateJsonObjectSample, type ExtendedInputNodeConfig } from "@/lib/workflowRunInput";
 import { nodeLabel } from "@/lib/workflow/validation";
 import { useOrgPath } from "@/components/organization/OrgProvider";
@@ -135,7 +135,7 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
 
   const agent = agents.find((a) => a.id === config.agentId);
   const supportsModelOverride = agent?.backend.type === "api" || agent?.backend.type === "local";
-  const supportsActiveTools = agent?.backend.type === "api";
+  const supportsActiveTools = Boolean(agent && supportsActiveToolSelection(agent.backend));
   const schemaFields = agent && supportsModelOverride ? modelSettingsSchema(agent.backend) : [];
   const baseSettings =
     agent && (agent.backend.type === "api" || agent.backend.type === "local")
@@ -597,11 +597,13 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
 export function ToolForm({ node }: { node: WorkflowNode }) {
   const config = node.config as ToolNodeConfig;
   const tools = useWorkflowStore((s) => s.tools);
+  const agents = useWorkflowStore((s) => s.agents);
   const updateNodeConfig = useWorkflowStore((s) => s.updateNodeConfig);
   const updateToolRecord = useWorkflowStore((s) => s.updateToolRecord);
   const [configSyncVersion, setConfigSyncVersion] = useState(0);
 
   const tool = tools.find((t) => t.id === config.toolId);
+  const protectedTool = tool?.id.startsWith("studio:") || tool?.name === "studio_task_tool";
 
   const patchTool = (patch: Partial<ToolRecord>) => {
     if (!tool) return;
@@ -661,9 +663,20 @@ export function ToolForm({ node }: { node: WorkflowNode }) {
           Tool configuration lives in the registry and is shared between nodes.
         </p>
       </Field>
+      {protectedTool && tool && (
+        <Field label="Executing agent">
+          <select className={selectClass} value={config.agentId ?? ""}
+            onChange={(event) => updateNodeConfig(node.id, { agentId: event.target.value || null })}>
+            <option value="">Select an assigned agent</option>
+            {agents.filter((agent) => agent.enabled !== false && agent.tools?.includes(tool.id)).map((agent) => (
+              <option key={agent.id} value={agent.id}>{agent.name}</option>
+            ))}
+          </select>
+        </Field>
+      )}
       <UpstreamResultsField node={node} />
 
-      {tool && (
+      {tool && !tool.isSystem && (
         <>
           <label className="flex items-center gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-2.5 py-2 text-xs text-zinc-200 cursor-pointer">
             <input

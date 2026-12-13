@@ -21,11 +21,15 @@ const API_URL = process.env.EXECUTION_SERVER_URL ?? process.env.EXECUTION_API_UR
 export class TaskActionError extends Error {
   public statusCode: number;
   public blockedBy: { id: string; title: string; status: TaskStatus }[];
+  public code?: string;
+  public details?: Record<string, unknown>;
 
   constructor(
     message: string,
     options?: {
       statusCode?: number;
+      code?: string;
+      details?: Record<string, unknown>;
       blockedBy?: { id: string; title: string; status: TaskStatus }[];
     },
   ) {
@@ -33,6 +37,8 @@ export class TaskActionError extends Error {
     this.name = "TaskActionError";
     this.statusCode = options?.statusCode ?? 400;
     this.blockedBy = options?.blockedBy ?? [];
+    this.code = options?.code;
+    this.details = options?.details;
   }
 }
 
@@ -53,10 +59,12 @@ async function studioRequest<T>(
     cache: "no-store",
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string; blockedBy?: { id: string; title: string; status: TaskStatus }[] };
+    const body = (await response.json().catch(() => ({}))) as { error?: string; code?: string; details?: Record<string, unknown>; blockedBy?: { id: string; title: string; status: TaskStatus }[] };
     throw new TaskActionError(body.error ?? `Studio task request failed (${response.status})`, {
       statusCode: response.status,
       blockedBy: body.blockedBy ?? [],
+      code: body.code,
+      details: body.details,
     });
   }
   return response.json() as Promise<T>;
@@ -131,14 +139,16 @@ export interface CreateTaskInput {
   createProject?: { name?: string; description?: string };
 }
 
-export async function createTask(input: CreateTaskInput, principal?: AuthenticatedPrincipal | null): Promise<Task> {
+export async function createTask(input: CreateTaskInput, principal?: AuthenticatedPrincipal | null, requestId?: string): Promise<Task> {
   return studioRequest<Task>("/tasks", {
     method: "POST",
+    headers: requestId ? { "Idempotency-Key": requestId } : undefined,
     body: JSON.stringify(input),
   }, principal);
 }
 
 export interface UpdateTaskPatch {
+  expectedRevision?: string;
   title?: string;
   description?: string;
   priority?: TaskPriority;
@@ -152,18 +162,17 @@ export interface UpdateTaskPatch {
   workspaceId?: string | null;
 }
 
-export async function updateTask(taskId: string, patch: UpdateTaskPatch, principal?: AuthenticatedPrincipal | null): Promise<Task> {
+export async function updateTask(taskId: string, patch: UpdateTaskPatch, principal?: AuthenticatedPrincipal | null, requestId?: string): Promise<Task> {
   return studioRequest<Task>(`/tasks/${taskId}`, {
     method: "PATCH",
+    headers: requestId ? { "Idempotency-Key": requestId } : undefined,
     body: JSON.stringify(patch),
   }, principal);
 }
 
-export async function moveTask(taskId: string, toStatus: TaskStatus, principal?: AuthenticatedPrincipal | null): Promise<Task> {
-  return studioRequest<Task>(`/tasks/${taskId}`, {
-    method: "PATCH",
-    body: JSON.stringify({ status: toStatus }),
-  }, principal);
+export async function moveTask(taskId: string, toStatus: TaskStatus, principal?: AuthenticatedPrincipal | null,
+  expectedRevision?: string, requestId?: string): Promise<Task> {
+  return updateTask(taskId, { status: toStatus, expectedRevision }, principal, requestId);
 }
 
 export async function startTask(taskId: string, principal?: AuthenticatedPrincipal | null): Promise<{ success: boolean; task: Task; runId: string }> {

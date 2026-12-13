@@ -276,9 +276,9 @@ describe("backend support matrix", () => {
     }
   });
 
-  test("cli / process / webhook / local: any present activeTools (including []) ⇒ UNSUPPORTED_STEP_ACTIVE_TOOLS", () => {
+  test("unsupported CLI / process / webhook / local: any present activeTools (including []) ⇒ UNSUPPORTED_STEP_ACTIVE_TOOLS", () => {
     for (const backend of [
-      { type: "cli" as const, provider: "codex" },
+      { type: "cli" as const, provider: "claude-code" },
       { type: "process" as const, command: "echo" },
       { type: "webhook" as const, url: "https://example.com/hook" },
       { type: "local" as const, provider: "ollama", model: "llama3" },

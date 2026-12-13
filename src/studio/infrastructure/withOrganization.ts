@@ -69,7 +69,7 @@ export async function withOrganization<T>(
   organizationId: string,
   principalKind: PrincipalKind,
   fn: (client: OrganizationDbClient) => Promise<T>,
-  options?: { source?: string; retryConnection?: boolean },
+  options?: { source?: string; retryConnection?: boolean; independent?: boolean },
 ): Promise<T> {
   if (!organizationId?.trim()) throw new Error("organizationId is required for withOrganization");
   if (principalKind !== "user" && principalKind !== "service") {
@@ -79,7 +79,10 @@ export async function withOrganization<T>(
   const normalizedOrgId = organizationId.trim();
   const source = options?.source ?? "withOrganization";
   const activeScope = currentOrganizationScope();
-  if (activeScope?.client && activeScope.pool === pool) {
+  if (options?.independent && activeScope && activeScope.organizationId !== normalizedOrgId) {
+    throw new OrganizationScopeError("Cross-organization operation is forbidden");
+  }
+  if (!options?.independent && activeScope?.client && activeScope.pool === pool) {
     if (activeScope.organizationId === normalizedOrgId) {
       const sp = `with_org_${randomUUID().replace(/-/g, "")}`;
       await activeScope.client.query(`SAVEPOINT ${sp}`);

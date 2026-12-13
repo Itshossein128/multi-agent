@@ -378,6 +378,8 @@ export interface AgentNodeConfig {
 export interface ToolNodeConfig {
   /** References a ToolRecord in the tool registry — configuration lives there, shared across nodes. */
   toolId: string | null;
+  /** Explicit execution actor for protected Studio tool steps. */
+  agentId?: string | null;
   /** Send only the available results from these upstream nodes as { nodeResults }. */
   nodeResultIds?: string[];
 }
@@ -969,6 +971,7 @@ export function createNode(
     case "tool":
       config = {
         toolId: options?.toolId ?? null,
+        ...(options?.agentId ? { agentId: options.agentId } : {}),
         ...(options?.nodeResultIds?.length ? { nodeResultIds: [...options.nodeResultIds] } : {}),
       };
       break;
@@ -1463,6 +1466,7 @@ export {
   UNSUPPORTED_STEP_MODEL_OVERRIDE,
   INVALID_AGENT_NODE_ACTIVE_TOOLS,
   UNSUPPORTED_STEP_ACTIVE_TOOLS,
+  supportsActiveTools,
   INCOMPATIBLE_STEP_CONFIG_FOR_AGENT,
   INVALID_AGENT_NODE_SESSION_MODE,
   INVALID_AGENT_NODE_SESSION_KEY,
@@ -1522,6 +1526,7 @@ export type TaskPriority = "high" | "medium" | "low";
 
 export interface TaskRecord {
   id: string;
+  revision?: string;
   title: string;
   description: string;
   priority: TaskPriority;

@@ -152,17 +152,19 @@ export function TaskFields({ task, tasks, agents, workflows, isMutating, draft }
           </select>
         </div>
         <div className="space-y-1.5">
-          <label className={labelClass}>Assigned Agent</label>
+          <label className={labelClass} htmlFor="task-detail-assignee">Assigned Agent</label>
           <select
-            value={draft.assignedAgent}
+            id="task-detail-assignee"
+            value={agents.find((agent) => agent.id === draft.assignedAgent)?.id
+              ?? agents.find((agent) => agent.name === draft.assignedAgent)?.id ?? ""}
             onChange={(e) => draft.setAssignedAgent(e.target.value)}
             disabled={isMutating}
             className={selectClass}
           >
             <option value="">Unassigned</option>
             {agents.map((agent) => (
-              <option key={agent.id} value={agent.name}>
-                {agent.name}
+              <option key={agent.id} value={agent.id}>
+                {agents.filter((candidate) => candidate.name === agent.name).length > 1 ? `${agent.name} (${agent.id})` : agent.name}
               </option>
             ))}
           </select>

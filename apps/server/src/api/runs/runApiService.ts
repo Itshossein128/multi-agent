@@ -91,7 +91,7 @@ export class RunApiService {
     const requestedAgents = this.studioStore
       ? [...new Set([
           ...workflow.nodes
-            .filter((node) => node.type === "agent" || node.type === "dynamic_fanout")
+            .filter((node) => node.type === "agent" || node.type === "dynamic_fanout" || node.type === "tool")
             .map((node) => {
               const cfg = node.config as { agentId?: string | null; targetAgentId?: string | null };
               return cfg.agentId ?? cfg.targetAgentId;

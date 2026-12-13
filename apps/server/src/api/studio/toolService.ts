@@ -1,3 +1,4 @@
+import { isReservedStudioCallName, studioOperation } from "../../../../../src/tools/studioToolCatalog";
 import {
   ConfigurationValidationError,
   TOOL_IMPACTS,
@@ -64,21 +65,26 @@ export class StudioToolService {
   async create(body: (NonNullable<Parameters<typeof createToolRecord>[0]> & { configuration?: ToolRecord['configuration'] }) | undefined, principal: RequestPrincipal) {
     assertNoCredentials(body); const defaults = createToolRecord(body);
     const tool = migrateToolRecord({ ...defaults, configuration: body?.configuration ?? defaults.configuration });
+    assertNotReservedStudioTool(tool);
     requireCredentialMutationPermission(principal, tool);
     return this.store.saveTool({ ...tool, ownerId: principal.userId, tenantId: principal.tenantId, isSystem: false }, principal);
   }
   async duplicate(id: string, principal: RequestPrincipal) {
     const original = await this.get(id, principal); const stamp = nowIso();
+    const copy = { ...structuredClone(original), id: uid("tool"), name: `${original.name} (copy)`, ownerId: principal.userId,
+      tenantId: principal.tenantId, isSystem: false, createdAt: stamp, updatedAt: stamp };
+    assertNotReservedStudioTool(copy);
     requireCredentialMutationPermission(principal, original);
-    return this.store.saveTool({ ...structuredClone(original), id: uid("tool"), name: `${original.name} (copy)`, ownerId: principal.userId,
-      tenantId: principal.tenantId, isSystem: false, createdAt: stamp, updatedAt: stamp }, principal);
+    return this.store.saveTool(copy, principal);
   }
   async update(id: string, patch: Partial<Omit<ToolRecord, "id" | "createdAt">>, principal: RequestPrincipal) {
     assertNoCredentials(patch); const original = await this.get(id, principal);
     if (original.isSystem) throw new ApiError(403, "Cannot modify system tool");
     requireCredentialMutationPermission(principal, original, patch);
-    return this.store.saveTool({ ...migrateToolRecord({ ...original, ...patch }), ...patch, id: original.id, ownerId: original.ownerId,
-      tenantId: original.tenantId, isSystem: false, createdAt: original.createdAt, updatedAt: nowIso() }, principal);
+    const updated = { ...migrateToolRecord({ ...original, ...patch }), ...patch, id: original.id, ownerId: original.ownerId,
+      tenantId: original.tenantId, isSystem: false, createdAt: original.createdAt, updatedAt: nowIso() };
+    assertNotReservedStudioTool(updated);
+    return this.store.saveTool(updated, principal);
   }
   async delete(id: string, removeReferences: boolean, principal: RequestPrincipal) {
     const original = await this.get(id, principal);
@@ -271,6 +277,7 @@ export class StudioToolService {
             isSystem: false,
           };
           assertNoCredentials(candidate);
+          assertNotReservedStudioTool(candidate);
           const validationErrors = validateTool(candidate);
           if (validationErrors.length > 0) {
             throw new ApiError(400, validationErrors[0]!, validationErrors);
@@ -313,6 +320,12 @@ export class StudioToolService {
       }
       throw new ApiError(500, error instanceof Error ? error.message : String(error));
     }
+  }
+}
+
+function assertNotReservedStudioTool(tool: Pick<ToolRecord, "id" | "name">): void {
+  if (studioOperation(tool.id) || isReservedStudioCallName(tool.name)) {
+    throw new ApiError(400, "Cannot use a reserved Studio tool identifier or call name");
   }
 }
 

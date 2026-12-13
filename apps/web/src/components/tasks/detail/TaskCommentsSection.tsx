@@ -97,13 +97,15 @@ export function TaskCommentsSection({ taskId, agents }: TaskCommentsSectionProps
     try {
       setSubmitting(true);
       setError(null);
-      const res = await fetch(scopedApiPath(`/api/execution/studio/tasks/${encodeURIComponent(taskId)}/comments`), {
+      const url = scopedApiPath(`/api/execution/studio/tasks/${encodeURIComponent(taskId)}/comments`);
+      const init = {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: content.trim(),
-          authorType: "user",
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ content: content.trim() }),
+      };
+      const res = await fetch(url, init).catch((error: unknown) => {
+        if (!(error instanceof TypeError)) throw error;
+        return fetch(url, init);
       });
 
       if (!res.ok) {

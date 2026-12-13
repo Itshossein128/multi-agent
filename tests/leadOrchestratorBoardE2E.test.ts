@@ -1,161 +1,69 @@
-import { createAgentRecord, createToolRecord, createEdge, createEmptyDefinition, createNode } from "@multi-agent/types";
+import { createEdge, createEmptyDefinition, createNode } from "@multi-agent/types";
 import { compileWorkflow } from "../apps/server/src/compiler/workflowCompiler";
-import { InMemoryStudioStore } from "../src/studio/infrastructure/in-memory-studio-store";
-import {
-  invokeLeadOrchestratorBoardAction,
-} from "../src/tools/leadOrchestratorBoardBridge";
-import { ToolExecutorFactory } from "../src/tools/toolExecutorFactory";
+import { invokeLeadOrchestratorBoardAction } from "../src/tools/leadOrchestratorBoardBridge";
 import { ToolRuntime } from "../src/tools/toolRuntime";
+import { fixtureStamp, personA, studioFixture } from "./fixtures/studioMcpTools";
 
-describe("T051 Lead Orchestrator studio_task_tool callable board path", () => {
-  const SEED_TENANT_ID = "test-tenant";
-  const tool = { ...createToolRecord({ name: "studio_task_tool" }), id: "board-tool" };
-  const lead = { ...createAgentRecord(), id: "coordinator", tools: [tool.id] };
-  const auditor = { ...createAgentRecord(), id: "reviewer", tools: [] };
+describe("Lead Orchestrator's saved Studio board tool", () => {
+  test("queries, claims, assigns, and comments through the authorized runtime", async () => {
+    const fixture = await studioFixture();
+    const lead = await fixture.begin("coordinator", [], { legacy: true });
+    const reviewer = await fixture.begin("reviewer", []);
+    const task = await fixture.tasks.create({ title: "Board sync", projectId: "studio-project-a", status: "ready" }, personA);
+    const call = (action: Parameters<typeof invokeLeadOrchestratorBoardAction>[0]["action"], params: Record<string, unknown>) =>
+      invokeLeadOrchestratorBoardAction({
+        tool: fixture.legacy, action, params, tenantId: personA.tenantId, agent: lead.agent, runId: lead.context.runId,
+      }, { runtime: fixture.runtime, context: lead.context });
 
-  let store: InMemoryStudioStore;
-
-  beforeEach(async () => {
-    store = new InMemoryStudioStore();
-    await store.saveTask({
-      id: "task-board-e2e-01",
-      title: "US-DR-01 board sync",
-      description: "Claim and comment via Lead Orchestrator tool path",
-      priority: "high",
-      status: "queued",
-      assignedAgent: null,
-      projectId: "test-project",
-      workspaceId: "test-workspace",
-      dependencies: [],
-      retryCount: 0,
-      paused: false,
-      output: null,
-      tenantId: SEED_TENANT_ID,
-      createdAt: new Date().toISOString(),
-    });
+    expect(await call("query_tasks", { status: "ready" })).toMatchObject({ success: true, data: { tasks: [{ id: task.id }] } });
+    expect(await call("assign_task", { taskId: task.id, assignedAgent: reviewer.agent.id })).toMatchObject({ success: true });
+    expect(await call("get_task", { taskId: task.id })).toMatchObject({ success: true });
+    expect(await call("update_task_status", { taskId: task.id, newStatus: "in_progress" })).toMatchObject({ success: true });
+    expect(await call("add_task_comment", {
+      taskId: task.id, content: "Review kicked off", authorRole: "agent", authorAgentId: reviewer.agent.id,
+    })).toMatchObject({ success: true, data: { comment: { authorId: lead.agent.id } } });
+    expect(await call("get_task", { taskId: task.id })).toMatchObject({ success: true });
+    expect(await call("update_task_status", { taskId: task.id, newStatus: "in_review" })).toMatchObject({ success: true });
+    expect(await fixture.tasks.get(task.id, personA)).toMatchObject({ status: "waiting_for_human", assignedAgent: reviewer.agent.id, runId: null });
+    expect((await fixture.store.listTriggerEvents({ tenantId: personA.tenantId })).filter((event) => event.eventType === "task_assignment")).toHaveLength(1);
   });
 
-  test("Lead Orchestrator queries, claims, assigns, and comments through authorized bridge", async () => {
-    const query = await invokeLeadOrchestratorBoardAction({
-      tool,
-      action: "query_tasks",
-      params: { status: "queued" },
-      tenantId: SEED_TENANT_ID,
-      agent: lead,
-      runId: "run-board-e2e",
-    }, { store });
-    expect(query.success).toBe(true);
-    if (query.success) {
-      expect((query.data as { tasks: Array<{ id: string }> }).tasks[0]?.id).toBe("task-board-e2e-01");
-    }
-
-    const claim = await invokeLeadOrchestratorBoardAction({
-      tool,
-      action: "update_task_status",
-      params: {
-        taskId: "task-board-e2e-01",
-        newStatus: "in_progress",
-        reason: "Claimed by Spec Delivery Lead Orchestrator",
-      },
-      tenantId: SEED_TENANT_ID,
-      agent: lead,
-      runId: "run-board-e2e",
-    }, { store });
-    expect(claim.success).toBe(true);
-    expect((await store.getTask("task-board-e2e-01"))?.status).toBe("in_progress");
-
-    const assign = await invokeLeadOrchestratorBoardAction({
-      tool,
-      action: "assign_task",
-      params: {
-        taskId: "task-board-e2e-01",
-        assignedAgent: "agent-gap-auditor",
-      },
-      tenantId: SEED_TENANT_ID,
-      agent: lead,
-      runId: "run-board-e2e",
-    }, { store });
-    expect(assign.success).toBe(true);
-
-    const comment = await invokeLeadOrchestratorBoardAction({
-      tool,
-      action: "add_task_comment",
-      params: {
-        taskId: "task-board-e2e-01",
-        content: "Audit kickoff recorded by Lead Orchestrator",
-        authorRole: "agent",
-        authorAgentId: lead.id,
-        metadata: { completenessScore: 12, gapsCount: 3, iteration: 0 },
-      },
-      tenantId: SEED_TENANT_ID,
-      agent: lead,
-      runId: "run-board-e2e",
-    }, { store });
-    expect(comment.success).toBe(true);
-
-    const review = await invokeLeadOrchestratorBoardAction({
-      tool,
-      action: "update_task_status",
-      params: {
-        taskId: "task-board-e2e-01",
-        newStatus: "in_review",
-        reason: "Ready for human gate",
-      },
-      tenantId: SEED_TENANT_ID,
-      agent: lead,
-      runId: "run-board-e2e",
-    }, { store });
-    expect(review.success).toBe(true);
-    expect((await store.getTask("task-board-e2e-01"))?.status).toBe("in_review");
+  test("a runtime without the protected adapter cannot dispatch the saved tool", async () => {
+    const fixture = await studioFixture();
+    const lead = await fixture.begin("coordinator", [], { legacy: true });
+    const factory = { create: jest.fn() };
+    const runtime = new ToolRuntime(30_000, true, factory);
+    expect(await runtime.discoverStudioTools([fixture.legacy], lead.context)).toHaveLength(0);
+    expect(await runtime.execute(fixture.legacy, { action: "query_tasks" }, undefined, lead.context))
+      .toMatchObject({ success: false, error: { code: "UNAUTHORIZED_ACTION" } });
+    expect(factory.create).not.toHaveBeenCalled();
   });
 
-  test("denies board actions for agents without studio_task_tool authorization", async () => {
-    const denied = await invokeLeadOrchestratorBoardAction({
-      tool,
-      action: "query_tasks",
-      params: { status: "queued" },
-      tenantId: SEED_TENANT_ID,
-      agent: { id: auditor.id, tools: auditor.tools ?? [] },
-      runId: "run-board-unauthorized",
-    }, { store });
-
-    expect(denied.success).toBe(false);
-    if (!denied.success) {
-      expect(denied.error.code).toBe("UNAUTHORIZED_ACTION");
-    }
-  });
-
-  test("workflow tool node executes studio_task_tool under Lead Orchestrator authorization", async () => {
+  test("a workflow tool node requires the pinned authorized actor from the actual run", async () => {
+    const fixture = await studioFixture();
+    const lead = await fixture.begin("coordinator", [], { legacy: true });
+    const task = await fixture.tasks.create({ title: "Board sync", projectId: "studio-project-a" }, personA);
     const input = createNode("input", { x: 0, y: 0 });
-    const boardTool = createNode("tool", { x: 120, y: 0 }, { toolId: tool.id });
-    boardTool.id = "node-board-intake";
-    boardTool.config = { toolId: tool.id, agentId: lead.id };
+    const board = createNode("tool", { x: 120, y: 0 }, { toolId: fixture.legacy.id, agentId: lead.agent.id });
     const output = createNode("output", { x: 240, y: 0 });
     const workflow = {
-      ...createEmptyDefinition(),
-      id: "wf-lead-board-tool",
-      name: "Lead Board Tool Path",
-      nodes: [input, boardTool, output],
-      edges: [
-        createEdge({ source: input.id, target: boardTool.id }),
-        createEdge({ source: boardTool.id, target: output.id }),
-      ],
+      ...createEmptyDefinition(), id: "wf-lead-board-tool", name: "Lead Board Tool Path",
+      nodes: [input, board, output],
+      edges: [createEdge({ source: input.id, target: board.id }), createEdge({ source: board.id, target: output.id })],
     };
-
-    const factory = new ToolExecutorFactory(undefined, store);
-    const toolRuntime = new ToolRuntime(30_000, true, factory);
-    const compiled = compileWorkflow(workflow, [lead], {
-      tools: [tool],
-      toolRuntime,
-      credentialPrincipal: { tenantId: SEED_TENANT_ID, principalId: lead.id },
+    const runId = "lead-board-tool-node";
+    fixture.runs.create({
+      id: runId, workflowId: workflow.id, status: "running", startedAt: fixtureStamp, input: {}, metadata: {},
+      ownerId: personA.userId, tenantId: personA.tenantId, initiatorKind: "user",
+    }, undefined, { workflow, agents: [lead.agent], tools: [fixture.legacy] }, personA);
+    const compile = (id: string) => compileWorkflow(workflow, [lead.agent], {
+      runId: id, tools: [fixture.legacy], toolRuntime: fixture.runtime, credentialPrincipal: lead.context.credentialPrincipal,
     });
-
-    const result = await compiled.graph.invoke({
-      input: { action: "query_tasks", params: { status: "queued" } },
-    });
-    expect(result).toBeTruthy();
-    const toolOutput = (result as { output?: { success?: boolean }; lastValue?: { success?: boolean } }).output
-      ?? (result as { lastValue?: { success?: boolean } }).lastValue;
-    expect(toolOutput).toMatchObject({ success: true });
+    const run = async (id: string) => {
+      const result = await compile(id).graph.invoke({ input: { action: "get_task", params: { taskId: task.id } } });
+      return result.output ?? result.lastValue;
+    };
+    expect(await run(runId)).toMatchObject({ success: true, data: { task: { id: task.id } } });
+    expect(await run("absent-run")).toMatchObject({ success: false, error: { code: "UNAUTHORIZED_ACTION" } });
   });
 });

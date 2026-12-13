@@ -183,6 +183,10 @@ export class CliAgentExecutor implements AgentExecutor {
       : { args: commandArgs(backend, this.runtimePolicy.workerMode), provisionalSessionId: undefined };
 
     const resolvedTools = (input.resolvedTools ?? []).filter((tool) => tool.enabled !== false);
+    const visibleTools = await input.toolRuntime?.discoverStudioTools?.(resolvedTools, {
+      runId: input.runId, nodeId: input.nodeId, agentId: input.agent.id, credentialPrincipal: input.credentialPrincipal,
+      authorizedToolIds: resolvedTools.map((tool) => tool.id),
+    }) ?? resolvedTools;
     const enableCodexMcpBridge =
       this.runtimePolicy.workerMode === "local"
       && backend.provider === "codex"
@@ -224,7 +228,7 @@ export class CliAgentExecutor implements AgentExecutor {
         provider: backend.provider,
         executable: spawnExecutable,
         args,
-        ...(mcpBridge ? { mcpTools: resolvedTools.map((tool) => tool.name || tool.id) } : {}),
+        ...(mcpBridge ? { mcpTools: visibleTools.map((tool) => tool.name || tool.id) } : {}),
         ...(sessionPersistenceEnabled
           ? {
               sessionMode: input.sessionMode ?? (input.captureSession ? "stateless" : undefined),
@@ -276,7 +280,7 @@ export class CliAgentExecutor implements AgentExecutor {
         } } : {}),
       };
 
-      const mcpToolsSection = mcpBridge ? formatCliMcpToolsPromptSection(resolvedTools) : "";
+      const mcpToolsSection = mcpBridge ? formatCliMcpToolsPromptSection(visibleTools) : "";
       // Direct conversation resumes send the user message as-is (no review-loop boilerplate).
       const composedPrompt = input.directConversation && resumingSession
         ? directConversationPrompt(input)
@@ -423,6 +427,12 @@ export class CliAgentExecutor implements AgentExecutor {
       yield event("agent.failed", input, { error: message, thinkingStatus: sharedThinking ? "shared" : "none" });
       throw new AgentExecutionFailedError(message);
     } finally {
+      input.toolRuntime?.releaseStudioStep?.({
+        runId: input.runId,
+        nodeId: input.nodeId,
+        agentId: input.agent.id,
+        credentialPrincipal: input.credentialPrincipal,
+      });
       if (mcpBridge) {
         await mcpBridge.close().catch(() => {});
       }

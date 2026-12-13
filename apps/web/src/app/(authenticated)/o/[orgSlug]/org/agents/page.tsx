@@ -65,8 +65,9 @@ export default function AgentRegistry() {
   const handleCreate = async () => {
     setBusy(true);
     setError("");
+    const idempotencyKey = crypto.randomUUID();
     try {
-      const agent = await workflowService.createAgent();
+      const agent = await workflowService.createAgent(undefined, { idempotencyKey });
       router.push(orgUrl(`/org/agents/${agent.id}`));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));

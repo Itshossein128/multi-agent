@@ -91,8 +91,8 @@ function supportsModelSettingsOverride(backendType: string): boolean {
  * Backends that can enforce activeTools via ToolRuntime tool loop.
  * Local does not currently participate in ToolRuntime ReAct binding.
  */
-function supportsActiveTools(backendType: string): boolean {
-  return backendType === "api";
+export function supportsActiveTools(backend: AgentRecord["backend"]): boolean {
+  return backend.type === "api" || (backend.type === "cli" && backend.provider === "codex");
 }
 
 function normalizeExecutionMode(mode: unknown): AgentExecutionMode | undefined {
@@ -246,7 +246,7 @@ function resolveToolIds(
 
   const activeTools = nodeConfig.activeTools;
 
-  if (activeTools !== undefined && !supportsActiveTools(agent.backend.type)) {
+  if (activeTools !== undefined && !supportsActiveTools(agent.backend)) {
     issues.push({
       code: asIncompatibility ? INCOMPATIBLE_STEP_CONFIG_FOR_AGENT : UNSUPPORTED_STEP_ACTIVE_TOOLS,
       message: `activeTools is not supported for backend type "${agent.backend.type}".`,

@@ -71,6 +71,8 @@ export interface StudioTaskToolAuthorizationOptions {
   allowedAgentIds?: readonly string[];
   /** When true (default), callers must be authorized via allow-list or agent tool grants. */
   enforceAuthorization?: boolean;
+  /** When true, direct-store execution is closed and calls fail closed requiring the protected Studio runtime adapter. */
+  requireProtectedAdapter?: boolean;
 }
 
 export class StudioTaskToolExecutor implements ToolExecutor {
@@ -131,6 +133,18 @@ export class StudioTaskToolExecutor implements ToolExecutor {
     const rawInput = (executionInput.input ?? {}) as Record<string, unknown>;
     const action = (rawInput.action ?? (rawInput.params as any)?.action) as StudioTaskToolAction;
     const now = new Date().toISOString();
+
+    if (this.authorization.requireProtectedAdapter) {
+      return {
+        success: false,
+        action: action || ("query_tasks" as StudioTaskToolAction),
+        error: {
+          code: "UNAUTHORIZED_ACTION",
+          message: "Studio board operations require the protected Studio runtime adapter.",
+        },
+        timestamp: now,
+      };
+    }
 
     const validActions: StudioTaskToolAction[] = [
       "query_tasks",

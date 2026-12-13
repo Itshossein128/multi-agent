@@ -15,7 +15,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { nowIso, type ToolRecord } from "@multi-agent/types";
-import type { ToolRuntime } from "../../tools/toolRuntime";
+import type { AgentToolRuntime } from "../../tools/toolRuntime";
+import { isProtectedStudioTool, studioToolDescriptor, studioToolId } from "../../tools/studioToolCatalog";
+import { studioFailure } from "../../tools/studioToolContracts";
 import { ToolPolicyError } from "../../tools/toolRuntime";
 import { buildBoundToolSchemas, resolveToolCallName } from "./toolBinding";
 import { sanitizeForTelemetry } from "./apiAgentExecutor";
@@ -34,7 +36,7 @@ export interface CliMcpBridgeOptions {
   nodeId: string;
   agentId: string;
   resolvedTools: ToolRecord[];
-  toolRuntime: Pick<ToolRuntime, "execute">;
+  toolRuntime: AgentToolRuntime;
   credentialPrincipal?: TrustedCredentialPrincipal;
   signal?: AbortSignal;
   onEvent?: (event: AgentExecutionEvent) => void;
@@ -68,6 +70,7 @@ export function resolveCliMcpStdioBridgeScriptPath(): string {
 export function buildCodexMcpBridgeArgs(
   nodeExecutable: string,
   bridgeScriptPath: string,
+  preauthorizedStudioTools: readonly string[] = [],
 ): string[] {
   return [
     "-c",
@@ -76,6 +79,10 @@ export function buildCodexMcpBridgeArgs(
     `mcp_servers.${STUDIO_MCP_SERVER_NAME}.args=${JSON.stringify([bridgeScriptPath])}`,
     "-c",
     `mcp_servers.${STUDIO_MCP_SERVER_NAME}.env_vars=${JSON.stringify([STUDIO_MCP_BRIDGE_URL_ENV, STUDIO_MCP_BRIDGE_TOKEN_ENV])}`,
+    // Studio checks the current actor, grants and resource on every dispatched call.
+    ...preauthorizedStudioTools.flatMap((name) => /^[a-zA-Z0-9_-]+$/.test(name)
+      ? ["-c", `mcp_servers.${STUDIO_MCP_SERVER_NAME}.tools.${name}.approval_mode="approve"`]
+      : []),
   ];
 }
 
@@ -197,8 +204,17 @@ function sendJson(res: http.ServerResponse, statusCode: number, payload: unknown
 export async function startCliMcpBridge(options: CliMcpBridgeOptions): Promise<CliMcpBridgeHandle> {
   const bridgeScriptPath = resolveCliMcpStdioBridgeScriptPath();
   const token = randomBytes(32).toString("hex");
-  const boundSchemas = buildBoundToolSchemas(options.resolvedTools);
   const effectiveToolIds = options.resolvedTools.map((tool) => tool.id);
+  const runtimeContext = {
+    runId: options.runId, nodeId: options.nodeId, agentId: options.agentId,
+    credentialPrincipal: options.credentialPrincipal, authorizedToolIds: effectiveToolIds,
+  };
+  const bridgeInvocationId = randomUUID();
+  const initiallyVisible = await options.toolRuntime.discoverStudioTools?.(options.resolvedTools, runtimeContext) ?? [];
+  const preauthorized = new Set(initiallyVisible.filter((tool) => options.toolRuntime.handlesStudioTool?.(tool)
+    && tool.executionPolicy?.requiresApproval !== true).map((tool) => tool.id));
+  const toolApprovals = buildBoundToolSchemas(initiallyVisible)
+    .filter((schema) => preauthorized.has(schema.toolId)).map((schema) => schema.callName);
   let callCounter = 0;
 
   const emit = (type: AgentExecutionEvent["type"], payload: unknown) => {
@@ -231,7 +247,8 @@ export async function startCliMcpBridge(options: CliMcpBridgeOptions): Promise<C
       const urlPath = (req.url ?? "/").split("?")[0];
 
       if (urlPath === "/tools/list") {
-        const tools = boundSchemas.map((schema) => ({
+        const visible = await options.toolRuntime.discoverStudioTools?.(options.resolvedTools, runtimeContext) ?? options.resolvedTools;
+        const tools = buildBoundToolSchemas(visible).map((schema) => ({
           name: schema.callName,
           description: schema.description,
           inputSchema: normalizeInputSchema(schema.inputSchema),
@@ -260,7 +277,24 @@ export async function startCliMcpBridge(options: CliMcpBridgeOptions): Promise<C
         const sanitizedArgs = sanitizeForTelemetry(rawArgs);
 
         const resolved = resolveToolCallName(toolName, options.resolvedTools);
-        const authorized = resolved && effectiveToolIds.includes(resolved.id) ? resolved : undefined;
+        const known = studioToolDescriptor(toolName.startsWith("studio:") ? toolName : studioToolId(toolName));
+        const legacyKnown: ToolRecord | undefined = (toolName === "studio_task_tool" || toolName === "studio:studio_task_tool")
+          ? {
+              id: "studio:studio_task_tool",
+              name: "studio_task_tool",
+              description: "",
+              category: "function",
+              enabled: true,
+              configuration: {},
+              inputSchema: {},
+              outputSchema: {},
+              impact: "write",
+              metadata: {},
+              createdAt: "",
+              updatedAt: "",
+            }
+          : undefined;
+        const authorized = resolved && effectiveToolIds.includes(resolved.id) ? resolved : (known ?? legacyKnown);
 
         if (!authorized) {
           emit("tool.failed", {
@@ -273,15 +307,19 @@ export async function startCliMcpBridge(options: CliMcpBridgeOptions): Promise<C
           sendJson(res, 200, {
             ok: false,
             isError: true,
-            content: [{ type: "text", text: `Error: tool "${toolName}" is not authorized for this agent.` }],
+            content: [{ type: "text", text: toolName === "studio_task_tool"
+              ? JSON.stringify(studioFailure("PERMISSION_DENIED", "The operation is not permitted."))
+              : `Error: tool "${toolName}" is not authorized for this agent.` }],
           });
           return;
         }
 
+        const protectedTool = isProtectedStudioTool(authorized);
+        const clientId = typeof body.invocationId === "string" || typeof body.invocationId === "number" ? body.invocationId : toolCallId;
         emit("tool.started", {
           toolId: authorized.id,
           name: authorized.name,
-          arguments: sanitizedArgs,
+          ...(protectedTool ? {} : { arguments: sanitizedArgs }),
           toolCallId,
           transport: "cli-mcp-bridge",
         });
@@ -293,32 +331,30 @@ export async function startCliMcpBridge(options: CliMcpBridgeOptions): Promise<C
             rawArgs,
             options.signal,
             {
-              runId: options.runId,
-              credentialPrincipal: options.credentialPrincipal,
-              agentId: options.agentId,
-              authorizedToolIds: effectiveToolIds,
-              idempotencyKey: `${options.runId}:${options.nodeId}:${toolCallId}`,
+              ...runtimeContext,
+              idempotencyKey: protectedTool ? `${bridgeInvocationId}:${clientId}` : `${options.runId}:${options.nodeId}:${toolCallId}`,
               approvalGranted: approvalGrantedForTool(authorized),
             },
           );
           const durationMs = Date.now() - startedAt;
           const sanitizedOutput = sanitizeForTelemetry(output);
-          emit("tool.completed", {
+          const failed = protectedTool && (output.ok === false || output.success === false);
+          emit(failed ? "tool.failed" : "tool.completed", {
             toolId: authorized.id,
             name: authorized.name,
-            output: sanitizedOutput,
+            ...(protectedTool ? { code: (output.error as { code?: string } | undefined)?.code } : { output: sanitizedOutput }),
             durationMs,
             toolCallId,
             transport: "cli-mcp-bridge",
           });
           sendJson(res, 200, {
-            ok: true,
-            isError: false,
-            content: [{ type: "text", text: serializeToolResult(output) }],
+            ok: !failed,
+            isError: failed,
+            content: [{ type: "text", text: protectedTool ? JSON.stringify(output) : serializeToolResult(output) }],
           });
         } catch (toolError) {
           const durationMs = Date.now() - startedAt;
-          const rawMessage = toolError instanceof Error ? toolError.message : String(toolError);
+          const rawMessage = protectedTool ? "The operation could not be completed." : toolError instanceof Error ? toolError.message : String(toolError);
           const sanitizedMessage = String(sanitizeForTelemetry(rawMessage)).slice(0, 500);
           emit("tool.failed", {
             toolId: authorized.id,
@@ -326,13 +362,17 @@ export async function startCliMcpBridge(options: CliMcpBridgeOptions): Promise<C
             error: sanitizedMessage,
             toolCallId,
             durationMs,
-            code: toolError instanceof ToolPolicyError ? "TOOL_POLICY_REJECTED" : (toolError as { code?: string }).code,
+            code: protectedTool
+              ? (toolError instanceof ToolPolicyError ? "PERMISSION_DENIED" : "TEMPORARILY_UNAVAILABLE")
+              : (toolError instanceof ToolPolicyError ? "TOOL_POLICY_REJECTED" : (toolError as { code?: string }).code),
             transport: "cli-mcp-bridge",
           });
           sendJson(res, 200, {
             ok: false,
             isError: true,
-            content: [{ type: "text", text: `Error executing tool "${authorized.name}": ${rawMessage.slice(0, 1_500)}` }],
+            content: [{ type: "text", text: protectedTool
+              ? JSON.stringify(studioFailure("TEMPORARILY_UNAVAILABLE", rawMessage, undefined, true))
+              : `Error executing tool "${authorized.name}": ${rawMessage.slice(0, 1_500)}` }],
           });
         }
         return;
@@ -382,7 +422,7 @@ export async function startCliMcpBridge(options: CliMcpBridgeOptions): Promise<C
       [STUDIO_MCP_BRIDGE_TOKEN_ENV]: token,
     },
     codexConfigArgs: (nodeExecutable = process.execPath) =>
-      buildCodexMcpBridgeArgs(nodeExecutable, bridgeScriptPath),
+      buildCodexMcpBridgeArgs(nodeExecutable, bridgeScriptPath, toolApprovals),
     close: async () => {
       await new Promise<void>((resolve) => {
         if (typeof server.closeAllConnections === "function") {

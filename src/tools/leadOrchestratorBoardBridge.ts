@@ -1,15 +1,8 @@
 import type { AgentRecord, ToolRecord } from "@multi-agent/types";
-import {
-  STUDIO_TASK_TOOL_NAME,
-  StudioTaskToolExecutor,
-} from "./studioTaskToolExecutor";
-import { ToolExecutorFactory } from "./toolExecutorFactory";
-import { ToolRuntime } from "./toolRuntime";
-import type {
-  StudioTaskToolAction,
-  StudioTaskToolInput,
-  StudioTaskToolOutput,
-} from "./types";
+import { STUDIO_TASK_TOOL_NAME, StudioTaskToolExecutor } from "./studioTaskToolExecutor";
+import type { ToolRuntime } from "./toolRuntime";
+import type { StudioCallContext } from "./studioToolContracts";
+import type { StudioTaskToolAction, StudioTaskToolOutput } from "./types";
 import type { StudioStore } from "../studio/contracts";
 import type { OrganizationScopeRunner } from "../studio/infrastructure/organizationJobScope";
 
@@ -23,64 +16,35 @@ export interface LeadOrchestratorBoardInvocation {
   approvalGranted?: boolean;
 }
 
-/**
- * Invoke studio_task_tool using the agent's assigned registry tool.
- */
+/** Execute the saved board tool through the caller's live Studio runtime. */
 export async function invokeLeadOrchestratorBoardAction(
   invocation: LeadOrchestratorBoardInvocation,
-  options: {
-    store: StudioStore;
-    scope?: OrganizationScopeRunner;
-    runtime?: Pick<ToolRuntime, "execute">;
-  },
+  options: { runtime: Pick<ToolRuntime, "execute">; context: StudioCallContext },
 ): Promise<StudioTaskToolOutput> {
-  const tools = invocation.agent.tools ?? [];
-  if (!tools.includes(invocation.tool.id)) {
+  const { context } = options;
+  if (invocation.tool.name !== STUDIO_TASK_TOOL_NAME
+    || context.agentId !== invocation.agent.id
+    || context.credentialPrincipal?.tenantId !== invocation.tenantId
+    || context.runId !== invocation.runId
+    || !context.authorizedToolIds?.includes(invocation.tool.id)) {
     return {
       success: false,
       action: invocation.action,
-      error: {
-        code: "UNAUTHORIZED_ACTION",
-        message: `Agent "${invocation.agent.id}" is not authorized to invoke ${STUDIO_TASK_TOOL_NAME}.`,
-      },
+      error: { code: "UNAUTHORIZED_ACTION", message: "The operation is not permitted." },
       timestamp: new Date().toISOString(),
     };
   }
-
-  const factory = new ToolExecutorFactory(undefined, options.store, options.scope);
-  const runtime = options.runtime ?? new ToolRuntime(30_000, true, factory);
-
-  const input: StudioTaskToolInput = invocation.params
-    ? ({ action: invocation.action, params: invocation.params } as StudioTaskToolInput)
-    : ({ action: invocation.action } as StudioTaskToolInput);
-
-  const result = await runtime.execute(
+  return await options.runtime.execute(
     invocation.tool,
-    input as unknown as Record<string, unknown>,
+    { action: invocation.action, params: invocation.params },
     undefined,
-    {
-      runId: invocation.runId,
-      credentialPrincipal: {
-        tenantId: invocation.tenantId,
-        principalId: invocation.agent.id,
-      },
-      agentId: invocation.agent.id,
-      authorizedToolIds: tools,
-      approvalGranted: invocation.approvalGranted ?? true,
-      idempotencyKey: invocation.runId
-        ? `${invocation.runId}:${invocation.agent.id}:${invocation.action}:${JSON.stringify(invocation.params ?? {})}`
-        : undefined,
-    },
-  );
-
-  return result as StudioTaskToolOutput;
+    context,
+  ) as StudioTaskToolOutput;
 }
 
 export function createAuthorizedStudioTaskToolExecutor(
   store: StudioStore,
   scope?: OrganizationScopeRunner,
 ): StudioTaskToolExecutor {
-  return new StudioTaskToolExecutor(store, scope, {
-    enforceAuthorization: true,
-  });
+  return new StudioTaskToolExecutor(store, scope, { enforceAuthorization: true, requireProtectedAdapter: true });
 }

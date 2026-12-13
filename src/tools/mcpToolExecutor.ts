@@ -176,6 +176,7 @@ export class McpToolExecutor implements ToolExecutor {
     if (!credentialPrincipal || !runId) throw new Error("MCP tool requires an authenticated run context.");
     const policy = mcpManagedPolicy(tool, this.environment)!;
     const structured = tool.configuration.resultMode === "structured";
+    const docsFinalizer = alias === "local-documentation" && toolName === "pga-docs-finalize";
     if ((structured && (!policy.tenants.size || !policy.tools.size)) ||
         (policy.tenants.size && !policy.tenants.has(credentialPrincipal.tenantId)) ||
         (policy.tools.size && !policy.tools.has(toolName)) ||
@@ -191,7 +192,9 @@ export class McpToolExecutor implements ToolExecutor {
     await rpc(this.fetchImpl, url, sessionHeaders, "notifications/initialized", undefined, signal, true);
     const result = await rpc(this.fetchImpl, url, sessionHeaders, "tools/call", {
       name: toolName,
-      arguments: structured ? input : input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments) ? input.arguments : input,
+      arguments: docsFinalizer && structured
+        ? documentationFinalizerInput(input)
+        : structured ? input : input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments) ? input.arguments : input,
       ...(structured ? { _meta: { "studio.dev/run": { runId, tenantId: credentialPrincipal.tenantId, toolId: tool.id, agentId, idempotencyKey } } } : {}),
     }, signal);
     if (structured) {
@@ -206,10 +209,57 @@ export class McpToolExecutor implements ToolExecutor {
           : "";
         throw new Error(detail || "MCP tool did not return a structured object.");
       }
+      if (docsFinalizer) {
+        return { ...payload, deliveryOutcome: documentationDeliveryOutcome(payload) };
+      }
       return payload;
     }
     return { server: alias, tool: toolName, result: result.result };
   }
+}
+
+function documentationFinalizerInput(input: Record<string, unknown>) {
+  const results = input.nodeResults;
+  if (!results || typeof results !== "object" || Array.isArray(results)) return input;
+  const requiredNodes = [
+    "pga-docs-input", "pga-docs-legacy", "pga-docs-reconcile",
+    "pga-docs-writer", "pga-docs-writer-revised", "pga-docs-review", "pga-docs-review-revised",
+  ];
+  const nodeResults = Object.fromEntries(requiredNodes
+    .filter(node => Object.hasOwn(results, node))
+    .map(node => [node, (results as Record<string, unknown>)[node]]));
+  // The finalizer reads only these outputs. Handoffs and intermediate briefs can
+  // otherwise duplicate the evidence and drafts several times in one request.
+  return { nodeResults };
+}
+
+function documentationDeliveryOutcome(payload: Record<string, unknown>) {
+  const pages = Array.isArray(payload.pages) ? payload.pages : [];
+  const items = pages.flatMap(page => {
+    if (typeof page?.slug !== "string" || typeof page.publication?.status !== "string") return [];
+    return [{ id: page.slug, status: page.publication.status, path: page.publication.path }];
+  });
+  const delivered = items.filter(item => ["created", "updated", "already_current"].includes(item.status)).length;
+  const reviewer = payload.reviewer as { issues?: unknown } | undefined;
+  const issues = [payload.verificationIssues, reviewer?.issues].flatMap(value =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [],
+  );
+  const counts = { delivered, total: pages.length, notDelivered: pages.length - delivered };
+  if (payload.status === "needs_review") {
+    return {
+      status: "needs_review", code: "DOCS_SKIPPED_REVIEW",
+      summary: "مستندات نیاز به بازبینی دارند", issues, items, counts,
+      reason: issues[0] ?? "بازبینی یا اعتبارسنجی انتشار تأیید نشده است.",
+    };
+  }
+  if (payload.status === "review_passed" && delivered > 0 && delivered === pages.length) {
+    return { status: "delivered", summary: "مستندات در Fumadocs ثبت شدند", items, counts };
+  }
+  return {
+    status: "blocked", code: "DOCS_NOT_PUBLISHED",
+    summary: "تحویل مستندات کامل نشد", items, counts,
+    reason: pages.length ? "وضعیت ثبت صفحات را بررسی کنید." : "گردش کار هیچ صفحه‌ای برای انتشار برنگرداند.",
+  };
 }
 
 async function rpc(fetchImpl: McpFetch, url: URL, headers: Record<string, string>, method: string, params: unknown, signal: AbortSignal | undefined, notification = false) {

@@ -38,6 +38,7 @@ export class ToolExecutorFactory {
   createStudioTaskToolExecutor(): StudioTaskToolExecutor {
     return new StudioTaskToolExecutor(this.studioStore, this.studioScope, {
       enforceAuthorization: true,
+      requireProtectedAdapter: true,
     });
   }
 }

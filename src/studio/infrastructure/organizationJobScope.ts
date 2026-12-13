@@ -60,11 +60,11 @@ export const asyncLocalOrganizationScopeRunner: OrganizationScopeRunner = (scope
  * exposes the same scope to store code so queries issued for the item run on
  * that connection.
  */
-export function createPgOrganizationScopeRunner(pool: PgPool): OrganizationScopeRunner {
+export function createPgOrganizationScopeRunner(pool: PgPool, options?: { independent?: boolean }): OrganizationScopeRunner {
   return async <T>(scope: OrganizationScopeInput, fn: () => Promise<T>): Promise<T> => {
     const organizationId = scope.organizationId?.trim();
     if (!organizationId) throw new OrganizationScopeError("organizationId is required for an organization scope");
     const principalKind: PrincipalKind = scope.principalKind ?? "service";
-    return withOrganization(pool, organizationId, principalKind, () => fn(), { source: scope.source });
+    return withOrganization(pool, organizationId, principalKind, () => fn(), { source: scope.source, independent: options?.independent });
   };
 }

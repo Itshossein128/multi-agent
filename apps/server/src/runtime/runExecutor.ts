@@ -45,7 +45,7 @@ import { extractStructuredResultEnvelope } from "./execUtils";
 import { cloneCheckpointForRetry } from "./checkpointResume";
 import type { DurableMemoryJob, EnqueueMemoryJob } from "../../../../src/memory/infrastructure";
 import { asyncLocalOrganizationScopeRunner, type OrganizationScopeRunner } from "../../../../src/studio/infrastructure/organizationJobScope";
-import type { StudioPrincipal, StudioStore } from "../../../../src/studio/contracts";
+import type { StudioPrincipal, StudioStore, StudioTask } from "../../../../src/studio/contracts";
 import {
   OrganizationAccessRevokedError,
   ORGANIZATION_ACCESS_REVOKED,
@@ -745,11 +745,12 @@ export class RunExecutor {
       void (async () => {
         try {
           await this.boardScope({ organizationId: boardPrincipal.tenantId, source: "run.approval_rejected" }, async () => {
-            const task = await this.studioStore!.getTask(taskId, boardPrincipal);
-            if (!task) return;
-            if (task.status !== "paused" || !task.paused) {
-              await this.studioStore!.saveTask({ ...task, status: "paused", paused: true, updatedAt: nowIso() }, boardPrincipal, { expectedUpdatedAt: task.updatedAt });
-            }
+            const exists = await this.saveTaskWithRetry(taskId, boardPrincipal, (task) =>
+              task.status !== "paused" || !task.paused
+                ? { ...task, status: "paused", paused: true, updatedAt: nowIso() }
+                : null,
+            );
+            if (!exists) return;
             await this.studioStore!.saveComment({
               id: uid("comment"),
               taskId,
@@ -824,11 +825,12 @@ export class RunExecutor {
     if (this.studioStore && effectiveTaskId && boardPrincipal) {
       try {
         await this.boardScope({ organizationId: boardPrincipal.tenantId, source: "run.loop_limit_exceeded" }, async () => {
-          const task = await this.studioStore!.getTask(effectiveTaskId, boardPrincipal);
-          if (!task) return;
-          if (task.status !== "paused" || !task.paused) {
-            await this.studioStore!.saveTask({ ...task, status: "paused", paused: true, updatedAt: nowIso() }, boardPrincipal, { expectedUpdatedAt: task.updatedAt });
-          }
+          const exists = await this.saveTaskWithRetry(effectiveTaskId, boardPrincipal, (task) =>
+            task.status !== "paused" || !task.paused
+              ? { ...task, status: "paused", paused: true, updatedAt: nowIso() }
+              : null,
+          );
+          if (!exists) return;
           await this.studioStore!.saveComment({
             id: uid("comment"),
             taskId: effectiveTaskId,
@@ -872,9 +874,7 @@ export class RunExecutor {
     if (!this.studioStore || !effectiveTaskId || !boardPrincipal) return;
     try {
       await this.boardScope({ organizationId: boardPrincipal.tenantId, source: "run.audit_outcome_malformed" }, async () => {
-        const task = await this.studioStore!.getTask(effectiveTaskId, boardPrincipal);
-        if (!task) return;
-        await this.studioStore!.saveTask({
+        await this.saveTaskWithRetry(effectiveTaskId, boardPrincipal, (task) => ({
           ...task,
           description: task.description,
           status: "in_review",
@@ -884,7 +884,7 @@ export class RunExecutor {
             ...(task.metadata ?? {}),
             humanReviewReason: options.reason ?? "malformed_audit_outcome",
           },
-        }, boardPrincipal, { expectedUpdatedAt: task.updatedAt });
+        }));
       });
     } catch (err) {
       log.warn("Failed to flag task for human review after a malformed audit outcome", {
@@ -893,6 +893,32 @@ export class RunExecutor {
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  private async saveTaskWithRetry(
+    taskId: string,
+    principal: StudioPrincipal,
+    apply: (task: StudioTask) => StudioTask | null,
+  ): Promise<boolean> {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const task = await this.studioStore!.getTask(taskId, principal);
+      if (!task) return false;
+      const next = apply(task);
+      if (!next) return true;
+      try {
+        await this.studioStore!.saveTask(next, principal, {
+          ...(task.revision ? { expectedRevision: task.revision } : {}),
+          expectedUpdatedAt: task.updatedAt,
+        });
+        return true;
+      } catch (err) {
+        if (err instanceof Error && err.message === "BOARD_CONFLICT" && attempt < 2) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    return true;
   }
 
   /** Delegate approval timer rearming to ApprovalManager. */

@@ -12,13 +12,13 @@ import { seedUs2, jsonRequest } from './organizationUs2Fixtures';
 const adminMutations = new Set([
   'POST /mcp/servers/:alias/import',
   'PUT /budgets', 'PUT /organization/agents/:id', 'PATCH /organization/goals/:id',
-  'PUT /agents/:id/heartbeat', 'POST /webhooks/triggers/:id/rotate-secret',
+  'PUT /agents/:id/studio-tool-policy', 'PUT /agents/:id/heartbeat', 'POST /webhooks/triggers/:id/rotate-secret',
   'POST /webhooks/triggers', 'PUT /webhooks/triggers/:id', 'DELETE /webhooks/triggers/:id',
   'POST /organizations/current/members', 'PATCH /organizations/current/members/:userId', 'DELETE /organizations/current/members/:userId',
   'PATCH /organizations/current',
 ]);
 const ownerOnlyMutations = new Set(['DELETE /organizations/current']);
-const privilegedReads = new Set(['GET /organizations/current/audit', 'GET /agents/:id/diagnostics']);
+const privilegedReads = new Set(['GET /organizations/current/audit', 'GET /agents/:id/diagnostics', 'GET /agents/:id/studio-tool-policy']);
 const bootstrap = new Set(['POST /organizations', 'GET /me/organizations', 'GET /me/invitations', 'POST /organizations/:organizationId/invitations/accept']);
 const routes = createStudioRouter(new InMemoryStudioStore(), () => null).routes.filter(r => r.method !== 'ALL');
 const scoped = routes.filter(r => !bootstrap.has(`${r.method} ${r.path}`));

@@ -1,3 +1,4 @@
+import type { StudioToolPolicy } from "../tools/studioToolContracts";
 import type {
   AgentRecord,
   ToolRecord,
@@ -196,6 +197,7 @@ export interface WorkspaceRepositoryState {
 /** Task board record persisted by the Studio store (shared with the web task board model). */
 export interface StudioTask {
   id: string;
+  revision?: string;
   title: string;
   description: string;
   priority: TaskPriority;
@@ -239,6 +241,28 @@ export interface StudioPrincipal {
   allowOwnershipBypass?: boolean;
 }
 
+export interface StudioToolReceiptKey {
+  tenantId: string;
+  subjectKind: "agent" | "user";
+  subjectId: string;
+  operation: string;
+  requestId: string;
+}
+export interface StudioToolReference {
+  kind: "task" | "project" | "workspace" | "agent" | "workflow";
+  id: string;
+}
+export interface StudioToolReceipt {
+  fingerprint: string;
+  data: Record<string, unknown> | null;
+  references: StudioToolReference[];
+}
+export interface StudioTaskWriteOptions {
+  expectedUpdatedAt?: string;
+  expectedRevision?: string;
+  insertOnly?: boolean;
+}
+
 export type StudioEntityStatusFilter = "active" | "retired" | "all";
 
 /**
@@ -248,6 +272,16 @@ export type StudioEntityStatusFilter = "active" | "retired" | "all";
 export interface StudioStore {
   /** Execute related registry/workflow changes atomically. */
   transaction<T>(operation: (store: StudioStore) => Promise<T>): Promise<T>;
+  setStudioToolCatalog(tools: readonly ToolRecord[]): void;
+  getStudioToolPolicy(tenantId: string, agentId: string): Promise<StudioToolPolicy | null>;
+  putStudioToolPolicy(policy: StudioToolPolicy, expectedVersion: number): Promise<boolean>;
+  claimStudioToolReceipt(key: StudioToolReceiptKey, fingerprint: string): Promise<boolean>;
+  getStudioToolReceipt(key: StudioToolReceiptKey): Promise<StudioToolReceipt | null>;
+  completeStudioToolReceipt(key: StudioToolReceiptKey, data: Record<string, unknown>, references: StudioToolReference[]): Promise<void>;
+  getStudioTaskAlias(tenantId: string, alias: string): Promise<string | null>;
+  insertStudioTaskAlias(tenantId: string, alias: string, taskId: string): Promise<boolean>;
+  lockTaskRows(ids: readonly string[], principal: StudioPrincipal): Promise<void>;
+
   listWorkflows(principal?: StudioPrincipal): Promise<WorkflowDefinition[]>;
   getWorkflow(id: string, principal?: StudioPrincipal): Promise<WorkflowDefinition | null>;
   saveWorkflow(definition: WorkflowDefinition, principal?: StudioPrincipal): Promise<WorkflowDefinition>;
@@ -256,6 +290,7 @@ export interface StudioStore {
   listAgents(principal?: StudioPrincipal): Promise<AgentRecord[]>;
   getAgent(id: string, principal?: StudioPrincipal): Promise<AgentRecord | null>;
   saveAgent(agent: AgentRecord, principal?: StudioPrincipal): Promise<AgentRecord>;
+  insertAgent(agent: AgentRecord, principal: StudioPrincipal): Promise<AgentRecord>;
   deleteAgent(id: string, principal?: StudioPrincipal): Promise<void>;
 
   listTools(principal?: StudioPrincipal): Promise<ToolRecord[]>;
@@ -265,7 +300,7 @@ export interface StudioStore {
 
   listTasks(principal?: StudioPrincipal): Promise<StudioTask[]>;
   getTask(id: string, principal?: StudioPrincipal): Promise<StudioTask | null>;
-  saveTask(task: StudioTask, principal?: StudioPrincipal, options?: { expectedUpdatedAt?: string }): Promise<StudioTask>;
+  saveTask(task: StudioTask, principal?: StudioPrincipal, options?: StudioTaskWriteOptions): Promise<StudioTask>;
   deleteTask(id: string, principal?: StudioPrincipal): Promise<void>;
   listTasksByWorkspace(workspaceId: string, principal?: StudioPrincipal): Promise<StudioTask[]>;
   listTasksByProject(projectId: string, principal?: StudioPrincipal): Promise<StudioTask[]>;

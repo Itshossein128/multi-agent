@@ -671,7 +671,7 @@ describe("StudioTaskToolExecutor Comprehensive Unit & Integration Tests (T015 - 
       expect(byMethod).toBeInstanceOf(StudioTaskToolExecutor);
     });
 
-    test("ToolRuntime executes studio_task_tool seamlessly under policy", async () => {
+    test("ToolRuntime denies the legacy tool without the protected Studio adapter", async () => {
       const factory = new ToolExecutorFactory(undefined, store);
       const runtime = new ToolRuntime(5_000, true, factory);
 
@@ -688,10 +688,7 @@ describe("StudioTaskToolExecutor Comprehensive Unit & Integration Tests (T015 - 
         },
       );
 
-      expect(output).toBeDefined();
-      expect(output.success).toBe(true);
-      expect(output.action).toBe("query_tasks");
-      expect((output.data as any).total).toBe(1);
+      expect(output).toMatchObject({ success: false, action: "query_tasks", error: { code: "UNAUTHORIZED_ACTION" } });
     });
 
     test("refuses to overwrite a newer human status update", async () => {

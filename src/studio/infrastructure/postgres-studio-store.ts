@@ -14,6 +14,8 @@ import {
   type AgentHeartbeatSettings,
 } from "@multi-agent/types";
 import { randomUUID } from "node:crypto";
+import { isReservedStudioCallName, studioOperation } from "../../tools/studioToolCatalog";
+import type { StudioToolPolicy } from "../../tools/studioToolContracts";
 import type { PgClient, PgPool } from "../../memory/infrastructure";
 import { withOrganization, scopedDbClient, currentOrganizationScope, type PrincipalKind } from "./withOrganization";
 
@@ -29,6 +31,10 @@ import type {
   StudioPrincipal,
   StudioProject,
   StudioStore,
+  StudioTaskWriteOptions,
+  StudioToolReceiptKey,
+  StudioToolReceipt,
+  StudioToolReference,
   StudioTask,
   StudioWorkspace,
   StudioWorkspaceImport,
@@ -298,6 +304,7 @@ function decodeTask(row: Record<string, unknown>): StudioTask {
   return {
     id: String(row.id),
     title: String(row.title),
+    revision: typeof row.revision === "string" ? row.revision : undefined,
     description: String(row.description ?? ""),
     priority: row.priority as StudioTask["priority"],
     status: row.status as StudioTask["status"],
@@ -323,8 +330,72 @@ function decodeTask(row: Record<string, unknown>): StudioTask {
   };
 }
 
+function receiptKeyValues(key: StudioToolReceiptKey): string[] {
+  return [key.tenantId, key.subjectKind, key.subjectId, key.operation, key.requestId];
+}
+
 export class PostgresStudioStore implements StudioStore {
-  constructor(private readonly pool: PgPool, private readonly client?: PgClient) {}
+  constructor(private readonly pool: PgPool, private readonly client?: PgClient, private builtInTools: readonly ToolRecord[] = []) {}
+
+  setStudioToolCatalog(tools: readonly ToolRecord[]): void {
+    this.builtInTools = tools;
+  }
+
+  async getStudioToolPolicy(tenantId: string, agentId: string): Promise<StudioToolPolicy | null> {
+    const result = await this.query("SELECT policy FROM studio_tool_policies WHERE tenant_id = $1 AND agent_id = $2", [tenantId, agentId]);
+    return (result.rows[0]?.policy as StudioToolPolicy | undefined) ?? null;
+  }
+
+  async putStudioToolPolicy(policy: StudioToolPolicy, expectedVersion: number): Promise<boolean> {
+    const values = [policy.tenantId, policy.agentId, policy.version, JSON.stringify(policy), expectedVersion];
+    const result = expectedVersion === 0
+      ? await this.query(`INSERT INTO studio_tool_policies (tenant_id, agent_id, version, policy)
+          VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT DO NOTHING`, values.slice(0, 4))
+      : await this.query(`UPDATE studio_tool_policies SET version = $3, policy = $4::jsonb
+          WHERE tenant_id = $1 AND agent_id = $2 AND version = $5`, values);
+    return result.rowCount === 1;
+  }
+
+  async claimStudioToolReceipt(key: StudioToolReceiptKey, fingerprint: string): Promise<boolean> {
+    const result = await this.query(`INSERT INTO studio_tool_receipts
+      (tenant_id, subject_kind, subject_id, operation, request_id, fingerprint)
+      VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, [...receiptKeyValues(key), fingerprint]);
+    return result.rowCount === 1;
+  }
+
+  async getStudioToolReceipt(key: StudioToolReceiptKey): Promise<StudioToolReceipt | null> {
+    const result = await this.query(`SELECT fingerprint, result, references_used FROM studio_tool_receipts
+      WHERE tenant_id = $1 AND subject_kind = $2 AND subject_id = $3 AND operation = $4 AND request_id = $5`, receiptKeyValues(key));
+    const row = result.rows[0];
+    return row ? {
+      fingerprint: String(row.fingerprint),
+      data: row.result as StudioToolReceipt["data"],
+      references: row.references_used as StudioToolReference[],
+    } : null;
+  }
+
+  async completeStudioToolReceipt(key: StudioToolReceiptKey, data: Record<string, unknown>, references: StudioToolReference[]): Promise<void> {
+    const result = await this.query(`UPDATE studio_tool_receipts
+      SET result = $6::jsonb, references_used = $7::jsonb, committed_at = now()
+      WHERE tenant_id = $1 AND subject_kind = $2 AND subject_id = $3 AND operation = $4 AND request_id = $5
+        AND committed_at IS NULL`, [...receiptKeyValues(key), JSON.stringify(data), JSON.stringify(references)]);
+    if (result.rowCount !== 1) throw new Error("Missing mutation reservation");
+  }
+
+  async getStudioTaskAlias(tenantId: string, alias: string): Promise<string | null> {
+    const result = await this.query("SELECT task_id FROM studio_task_tool_aliases WHERE tenant_id = $1 AND alias = $2", [tenantId, alias]);
+    return result.rows[0] ? String(result.rows[0].task_id) : null;
+  }
+
+  async insertStudioTaskAlias(tenantId: string, alias: string, taskId: string): Promise<boolean> {
+    const result = await this.query(`INSERT INTO studio_task_tool_aliases (tenant_id, alias, task_id) VALUES ($1, $2, $3)
+      ON CONFLICT DO NOTHING`, [tenantId, alias, taskId]);
+    return result.rowCount === 1;
+  }
+
+  async lockTaskRows(ids: readonly string[], principal: StudioPrincipal): Promise<void> {
+    await this.query("SELECT id FROM studio_tasks WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY id FOR UPDATE", [principal.tenantId, ids]);
+  }
 
   getPool(): PgPool {
     return this.pool;
@@ -367,7 +438,7 @@ export class PostgresStudioStore implements StudioStore {
             return { ...result, rowCount: result.rowCount ?? null };
           },
           release: () => {},
-        }));
+        }, this.builtInTools));
         await scoped.query(`RELEASE SAVEPOINT ${sp}`);
         return result;
       } catch (err) {
@@ -376,7 +447,7 @@ export class PostgresStudioStore implements StudioStore {
       }
     }
     const client = await this.pool.connect();
-    const transactionStore = new PostgresStudioStore(this.pool, client);
+    const transactionStore = new PostgresStudioStore(this.pool, client, this.builtInTools);
     try {
       await client.query("BEGIN");
       const result = await operation(transactionStore);
@@ -507,6 +578,17 @@ export class PostgresStudioStore implements StudioStore {
     return agent;
   }
 
+  async insertAgent(agent: AgentRecord, principal: StudioPrincipal): Promise<AgentRecord> {
+    const record = { ...agent, ownerId: principal.userId, tenantId: principal.tenantId, isSystem: false };
+    const result = await this.query(`INSERT INTO studio_agents
+      (id, name, record, created_at, updated_at, owner_id, tenant_id, is_system)
+      VALUES ($1, $2, $3::jsonb, $4::timestamptz, $5::timestamptz, $6, $7, false)
+      ON CONFLICT (id) DO NOTHING`,
+    [record.id, record.name, JSON.stringify(record), record.createdAt, record.updatedAt, record.ownerId, record.tenantId]);
+    if (result.rowCount !== 1) throw new Error("REQUEST_CONFLICT");
+    return record;
+  }
+
   async deleteAgent(id: string, principal?: StudioPrincipal): Promise<void> {
     if (principal) {
       await this.query(
@@ -525,10 +607,12 @@ export class PostgresStudioStore implements StudioStore {
           [principal.tenantId, principal.userId, principal.principalKind === "service" && principal.allowOwnershipBypass !== false],
         )
       : await this.query("SELECT record FROM studio_tools ORDER BY updated_at DESC, id");
-    return result.rows.map((row) => row.record as ToolRecord);
+    return [...structuredClone(this.builtInTools), ...result.rows.map((row) => row.record as ToolRecord)];
   }
 
   async getTool(id: string, principal?: StudioPrincipal): Promise<ToolRecord | null> {
+    const builtIn = this.builtInTools.find((tool) => tool.id === id);
+    if (builtIn) return structuredClone(builtIn);
     const result = principal
       ? await this.query(
           "SELECT record FROM studio_tools WHERE id = $1 AND (is_system = true OR (tenant_id = $2 AND (owner_id = $3 OR owner_id IS NULL OR $4::boolean)))",
@@ -539,6 +623,7 @@ export class PostgresStudioStore implements StudioStore {
   }
 
   async saveTool(tool: ToolRecord, principal?: StudioPrincipal): Promise<ToolRecord> {
+    if (studioOperation(tool.id) || isReservedStudioCallName(tool.name)) throw new Error("Reserved Studio tool");
     if (principal) {
       const existing = await this.query("SELECT is_system, tenant_id, owner_id FROM studio_tools WHERE id = $1", [tool.id]);
       let targetOwnerId: string | null = principal.userId;
@@ -637,140 +722,57 @@ export class PostgresStudioStore implements StudioStore {
     return result.rows.map((row) => decodeTask(row));
   }
 
-  async saveTask(task: StudioTask, principal?: StudioPrincipal, options?: { expectedUpdatedAt?: string }): Promise<StudioTask> {
-    const assignedAgents = Array.isArray(task.assignedAgents)
-      ? task.assignedAgents
-      : task.assignedAgent
-        ? [task.assignedAgent]
-        : [];
-    const assignedAgent = task.assignedAgent ?? (assignedAgents[0] ?? null);
-    const workflowId = task.workflowId ?? null;
-    const startedAt = task.startedAt ?? null;
-    const completedAt = task.completedAt ?? null;
-    const parentTaskId = task.parentTaskId ?? null;
-    const runId = task.runId ?? null;
-    const lastError = task.lastError ?? null;
-    const metadata = task.metadata ?? {};
+  async saveTask(task: StudioTask, principal?: StudioPrincipal, options?: StudioTaskWriteOptions): Promise<StudioTask> {
+    const tenantId = principal?.tenantId ?? task.tenantId ?? "_orphan";
     const projectId = task.projectId?.trim();
     if (!projectId) throw new Error("Task projectId is required");
-    const workspaceId = task.workspaceId === undefined || task.workspaceId === "" ? null : task.workspaceId;
-
-    if (principal) {
-      const existing = await this.query("SELECT tenant_id FROM studio_tasks WHERE id = $1", [task.id]);
-      if (existing.rows.length && existing.rows[0].tenant_id !== principal.tenantId) {
-        throw new Error("Access denied to task");
-      }
-      const updatedAt = task.updatedAt ?? task.createdAt ?? nowIso();
-      task = {
-        ...task,
-        assignedAgent,
-        assignedAgents,
-        workflowId,
-        startedAt,
-        completedAt,
-        parentTaskId,
-        runId,
-        lastError,
-        metadata,
-        projectId,
-        workspaceId,
-        tenantId: principal.tenantId,
-        ownerId: task.ownerId ?? principal.userId,
-        updatedAt,
-      };
-      const written = await this.query(
-        `INSERT INTO studio_tasks (
-           id, title, description, priority, status, assigned_agent, dependencies, output,
-           retry_count, paused, created_at, updated_at, owner_id, tenant_id,
-           workflow_id, assigned_agents, started_at, completed_at, parent_task_id, run_id, last_error, metadata,
-           workspace_id, project_id
-         )
-         VALUES (
-           $1, $2, $3, $4, $5, $6, $7::jsonb, $8,
-           $9, $10, $11::timestamptz, $12::timestamptz, $13, $14,
-           $15, $16::jsonb, $17::timestamptz, $18::timestamptz, $19, $20, $21, $22::jsonb,
-           $23, $24
-         )
-         ON CONFLICT (id) DO UPDATE SET
-           title = EXCLUDED.title, description = EXCLUDED.description, priority = EXCLUDED.priority,
-           status = EXCLUDED.status, assigned_agent = EXCLUDED.assigned_agent, dependencies = EXCLUDED.dependencies,
-           output = EXCLUDED.output, retry_count = EXCLUDED.retry_count, paused = EXCLUDED.paused, updated_at = EXCLUDED.updated_at,
-           owner_id = EXCLUDED.owner_id, tenant_id = EXCLUDED.tenant_id,
-           workflow_id = EXCLUDED.workflow_id, assigned_agents = EXCLUDED.assigned_agents,
-           started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
-           parent_task_id = EXCLUDED.parent_task_id, run_id = EXCLUDED.run_id,
-           last_error = EXCLUDED.last_error, metadata = EXCLUDED.metadata,
-           workspace_id = EXCLUDED.workspace_id, project_id = EXCLUDED.project_id
-         WHERE studio_tasks.tenant_id = EXCLUDED.tenant_id
-           AND ($25::timestamptz IS NULL OR studio_tasks.updated_at = $25::timestamptz)
-         RETURNING id`,
-        [
-          task.id, task.title, task.description, task.priority, task.status, assignedAgent,
-          JSON.stringify(task.dependencies ?? []), task.output, task.retryCount, task.paused,
-          task.createdAt, updatedAt, task.ownerId, principal.tenantId,
-          workflowId, JSON.stringify(assignedAgents), startedAt, completedAt,
-          parentTaskId, runId, lastError, JSON.stringify(metadata),
-          workspaceId, projectId,
-          options?.expectedUpdatedAt ?? null,
-        ],
-      );
-      if (!written.rowCount) {
-        throw new Error(options?.expectedUpdatedAt ? "BOARD_CONFLICT" : "Access denied to task");
-      }
-    } else {
-      const updatedAt = task.updatedAt ?? task.createdAt ?? nowIso();
-      const tenantId = task.tenantId ?? "_orphan";
-      task = {
-        ...task,
-        assignedAgent,
-        assignedAgents,
-        workflowId,
-        startedAt,
-        completedAt,
-        parentTaskId,
-        runId,
-        lastError,
-        metadata,
-        projectId,
-        workspaceId,
-        updatedAt,
-      };
-      const written = await this.query(
-        `INSERT INTO studio_tasks (
-           id, title, description, priority, status, assigned_agent, dependencies, output,
-           retry_count, paused, created_at, updated_at,
-           workflow_id, assigned_agents, started_at, completed_at, parent_task_id, run_id, last_error, metadata,
-           workspace_id, project_id, tenant_id, owner_id
-         )
-         VALUES (
-           $1, $2, $3, $4, $5, $6, $7::jsonb, $8,
-           $9, $10, $11::timestamptz, $12::timestamptz,
-           $13, $14::jsonb, $15::timestamptz, $16::timestamptz, $17, $18, $19, $20::jsonb,
-           $21, $22, $23, $24
-         )
-         ON CONFLICT (id) DO UPDATE SET
-           title = EXCLUDED.title, description = EXCLUDED.description, priority = EXCLUDED.priority,
-           status = EXCLUDED.status, assigned_agent = EXCLUDED.assigned_agent, dependencies = EXCLUDED.dependencies,
-           output = EXCLUDED.output, retry_count = EXCLUDED.retry_count, paused = EXCLUDED.paused, updated_at = EXCLUDED.updated_at,
-           workflow_id = EXCLUDED.workflow_id, assigned_agents = EXCLUDED.assigned_agents,
-           started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
-           parent_task_id = EXCLUDED.parent_task_id, run_id = EXCLUDED.run_id,
-           last_error = EXCLUDED.last_error, metadata = EXCLUDED.metadata,
-           workspace_id = EXCLUDED.workspace_id, project_id = EXCLUDED.project_id
-         WHERE studio_tasks.tenant_id = EXCLUDED.tenant_id
-         RETURNING id`,
-        [
-          task.id, task.title, task.description, task.priority, task.status, assignedAgent,
-          JSON.stringify(task.dependencies ?? []), task.output, task.retryCount, task.paused,
-          task.createdAt, updatedAt,
-          workflowId, JSON.stringify(assignedAgents), startedAt, completedAt,
-          parentTaskId, runId, lastError, JSON.stringify(metadata),
-          workspaceId, projectId, tenantId, task.ownerId ?? null,
-        ],
-      );
-      if (!written.rowCount) throw new Error("Access denied to task");
+    const updatedAt = task.updatedAt ?? task.createdAt ?? nowIso();
+    const assignedAgents = task.assignedAgents ?? (task.assignedAgent ? [task.assignedAgent] : []);
+    const assignedAgent = task.assignedAgent ?? assignedAgents[0] ?? null;
+    const values = [
+      task.id, task.title, task.description, task.priority, task.status, assignedAgent,
+      JSON.stringify(task.dependencies ?? []), task.output, task.retryCount, task.paused,
+      task.createdAt, updatedAt, task.ownerId ?? principal?.userId ?? null, tenantId,
+      task.workflowId ?? null, JSON.stringify(assignedAgents), task.startedAt ?? null, task.completedAt ?? null,
+      task.parentTaskId ?? null, task.runId ?? null, task.lastError ?? null, JSON.stringify(task.metadata ?? {}),
+      task.workspaceId || null, projectId,
+    ];
+    const expectedRevision = options?.expectedRevision ?? (options?.insertOnly ? undefined : task.revision);
+    const preconditioned = expectedRevision !== undefined || options?.expectedUpdatedAt !== undefined;
+    const result = preconditioned
+      ? await this.query(`UPDATE studio_tasks SET
+          title = $2, description = $3, priority = $4, status = $5, assigned_agent = $6,
+          dependencies = $7::jsonb, output = $8, retry_count = $9, paused = $10,
+          created_at = $11::timestamptz, updated_at = $12::timestamptz, owner_id = $13,
+          workflow_id = $15, assigned_agents = $16::jsonb, started_at = $17::timestamptz,
+          completed_at = $18::timestamptz, parent_task_id = $19, run_id = $20, last_error = $21,
+          metadata = $22::jsonb, workspace_id = $23, project_id = $24
+          WHERE id = $1 AND tenant_id = $14
+            AND ($25::text IS NULL OR revision::text = $25)
+            AND ($26::timestamptz IS NULL OR updated_at = $26)
+          RETURNING *`, [...values, expectedRevision ?? null, options?.expectedUpdatedAt ?? null])
+      : await this.query(`INSERT INTO studio_tasks (
+          id, title, description, priority, status, assigned_agent, dependencies, output,
+          retry_count, paused, created_at, updated_at, owner_id, tenant_id, workflow_id,
+          assigned_agents, started_at, completed_at, parent_task_id, run_id, last_error, metadata,
+          workspace_id, project_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11::timestamptz, $12::timestamptz,
+          $13, $14, $15, $16::jsonb, $17::timestamptz, $18::timestamptz, $19, $20, $21,
+          $22::jsonb, $23, $24)
+        ON CONFLICT (id) ${options?.insertOnly ? 'DO NOTHING' : `DO UPDATE SET
+          title = EXCLUDED.title, description = EXCLUDED.description, priority = EXCLUDED.priority,
+          status = EXCLUDED.status, assigned_agent = EXCLUDED.assigned_agent, dependencies = EXCLUDED.dependencies,
+          output = EXCLUDED.output, retry_count = EXCLUDED.retry_count, paused = EXCLUDED.paused,
+          updated_at = EXCLUDED.updated_at, owner_id = EXCLUDED.owner_id, workflow_id = EXCLUDED.workflow_id,
+          assigned_agents = EXCLUDED.assigned_agents, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
+          parent_task_id = EXCLUDED.parent_task_id, run_id = EXCLUDED.run_id, last_error = EXCLUDED.last_error,
+          metadata = EXCLUDED.metadata, workspace_id = EXCLUDED.workspace_id, project_id = EXCLUDED.project_id
+          WHERE studio_tasks.tenant_id = EXCLUDED.tenant_id`}
+        RETURNING *`, values);
+    if (!result.rows[0]) {
+      throw new Error(preconditioned ? "BOARD_CONFLICT" : options?.insertOnly ? "REQUEST_CONFLICT" : "Access denied to task");
     }
-    return task;
+    return decodeTask(result.rows[0]);
   }
 
   async deleteTask(id: string, principal?: StudioPrincipal): Promise<void> {
@@ -1109,11 +1111,14 @@ export class PostgresStudioStore implements StudioStore {
     const ownsClient = !ambient;
     try {
       if (ownsClient) await client.query("BEGIN");
-      await client.query("DELETE FROM studio_organization_audit WHERE organization_id = $1", [organizationId]);
+      // Organization audit is append-only and remains available to retention tooling.
       await client.query("DELETE FROM studio_organization_memberships WHERE organization_id = $1", [organizationId]);
       await client.query("DELETE FROM studio_workspace_repo_states WHERE tenant_id = $1", [organizationId]);
       await client.query("DELETE FROM studio_workspace_repositories WHERE tenant_id = $1", [organizationId]);
       await client.query("DELETE FROM studio_project_repositories WHERE tenant_id = $1", [organizationId]);
+      for (const table of ["studio_tool_receipts", "studio_tool_policies", "studio_task_tool_aliases"]) {
+        await client.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [organizationId]);
+      }
       await client.query("DELETE FROM studio_task_comments WHERE tenant_id = $1", [organizationId]);
       await client.query("DELETE FROM studio_trigger_events WHERE tenant_id = $1", [organizationId]);
       await client.query("DELETE FROM studio_routine_history WHERE tenant_id = $1", [organizationId]);

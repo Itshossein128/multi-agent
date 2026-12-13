@@ -44,6 +44,7 @@ export const DEFAULT_TASK_BOARD_FILTERS: Required<TaskBoardFilters> = {
 
 export interface FilterTasksOptions {
   tasksById?: Map<string, Task>;
+  legacyAgentName?: string;
 }
 
 export function filterTasks(
@@ -117,9 +118,8 @@ export function filterTasks(
         );
         if (hasAgent) return false;
       } else {
-        const matchesAgent =
-          task.assignedAgent === filters.agent ||
-          (task.assignedAgents && task.assignedAgents.includes(filters.agent));
+        const matchesAgent = [filters.agent, options?.legacyAgentName].some((id) => Boolean(id)
+          && (task.assignedAgent === id || task.assignedAgents?.some((assignee) => assignee === id)));
         if (!matchesAgent) return false;
       }
     }

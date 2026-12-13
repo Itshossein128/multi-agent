@@ -58,9 +58,9 @@ export function createStudioRouter(
 
   // Delegate route registration to domain-specific modules (SRP + OCP).
   registerWorkflowRoutes(app, workflows);
-  registerAgentRoutes(app, agents);
+  registerAgentRoutes(app, agents, store);
   registerToolRoutes(app, tools);
-  registerTaskRoutes(app, tasks);
+  registerTaskRoutes(app, tasks, store);
   registerWorkspaceRoutes(app, workspace);
   registerProjectRoutes(app, projects);
   registerWorkspaceEntityRoutes(app, workspaceEntities);

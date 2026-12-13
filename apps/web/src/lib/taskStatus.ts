@@ -30,6 +30,7 @@ export {
 
 export interface Task {
   id: string;
+  revision?: string;
   title: string;
   description: string;
   priority: TaskPriority;

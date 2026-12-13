@@ -202,10 +202,17 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       await request(`/workflows/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (getActiveWorkflowId(key) === id) setActiveWorkflowId(null, key);
     },
-    async createAgent(input?: CreateAgentInput): Promise<AgentRecord> {
+    async createAgent(input?: CreateAgentInput, options?: { idempotencyKey?: string }): Promise<AgentRecord> {
       await ensureImported();
       assertNoCredentials(input);
-      return publicAgent(await request<AgentRecord>("/agents", { method: "POST", body: JSON.stringify(input ?? {}) }));
+      const idempotencyKey = options?.idempotencyKey ?? crypto.randomUUID();
+      const init = { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body: JSON.stringify(input ?? {}) };
+      const send = () => request<AgentRecord>("/agents", init);
+      const agent = await send().catch((error: unknown) => {
+        if (!(error instanceof TypeError)) throw error;
+        return send();
+      });
+      return publicAgent(agent);
     },
     async duplicateAgent(agentId: string): Promise<AgentRecord> {
       await ensureImported();

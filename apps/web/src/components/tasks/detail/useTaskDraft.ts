@@ -69,6 +69,7 @@ export function useTaskDraft(task: Task): TaskDraft {
   /** Payload for the update mutation; execution output stays read-only. */
   const savePayload = (): UpdateTaskInput => ({
     taskId: task.id,
+    expectedRevision: task.revision,
     title,
     description,
     priority,

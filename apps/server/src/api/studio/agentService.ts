@@ -518,10 +518,18 @@ export class AgentService {
   }
   async create(body: Partial<AgentRecord> & { name?: string }, principal: RequestPrincipal) {
     assertNoCredentials(body);
-    const agent = body.id ? migrateAgentRecord(body as AgentRecord) : createAgentRecord(body);
+    if (!body.id) return this.createNew(body, principal);
+    const agent = migrateAgentRecord(body as AgentRecord);
     requireCredentialMutationPermission(principal, agent, await this.store.getAgent(agent.id, principal));
     return this.store.saveAgent({ ...agent, ownerId: principal.userId, tenantId: principal.tenantId, isSystem: false }, principal);
   }
+  async createNew(body: Parameters<typeof createAgentRecord>[0], principal: RequestPrincipal) {
+    assertNoCredentials(body);
+    const agent = createAgentRecord(body);
+    requireCredentialMutationPermission(principal, agent);
+    return this.store.insertAgent(agent, principal);
+  }
+
   async duplicate(id: string, principal: RequestPrincipal) {
     const original = await this.get(id, principal); const stamp = nowIso();
     requireCredentialMutationPermission(principal, original);

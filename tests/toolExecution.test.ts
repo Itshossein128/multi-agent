@@ -253,7 +253,7 @@ describe("POST /tools/test", () => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), "repo-tests-outside-"));
     const link = path.join(root, "linked-workspace");
     try {
-      fs.symlinkSync(outside, link, "dir");
+      fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
       expect(() => assertAllowedWorkspace(link, [root])).toThrow(/outside configured workspace roots/i);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

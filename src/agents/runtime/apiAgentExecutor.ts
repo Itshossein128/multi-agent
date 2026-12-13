@@ -7,6 +7,8 @@ import { ExecutionTelemetry } from "../../observability/telemetry";
 import { NO_API_CREDENTIALS, type ApiProviderCredentialResolver } from "../../security/providerCredentials";
 import { AGENT_TOOL_LIMIT_EXCEEDED, resolveEffectiveReactSettings } from "./reactSettings";
 import { asBindToolsInput, buildBoundToolSchemas, resolveToolCallName } from "./toolBinding";
+import { isProtectedStudioTool, studioToolDescriptor, studioToolId } from "../../tools/studioToolCatalog";
+import { studioFailure } from "../../tools/studioToolContracts";
 import { ToolPolicyError } from "../../tools/errors";
 import { buildThinkingLogs, noneThinkingLog, splitModelContent, thinkingFromAdditional, type ThinkingLogPayload } from "./thinkingText";
 import { boundText } from "./shortTermMemory";
@@ -113,10 +115,14 @@ export class ApiAgentExecutor implements AgentExecutor {
 
       const resolvedTools = (input.resolvedTools ?? []).filter((tool) => tool.enabled !== false);
       const effectiveToolIds = resolvedTools.map((tool) => tool.id);
+      const toolContext = { runId: input.runId, nodeId: input.nodeId, agentId: agent.id,
+        credentialPrincipal: input.credentialPrincipal, authorizedToolIds: effectiveToolIds };
+      const discover = () => input.toolRuntime?.discoverStudioTools?.(resolvedTools, toolContext) ?? Promise.resolve(resolvedTools);
+      let visibleTools = await discover();
       const assignedToolIds = Array.isArray(agent.tools) ? agent.tools : [];
       const stepRestrictedTools = input.activeTools !== undefined;
       const settings = resolveEffectiveReactSettings({
-        agentTools: effectiveToolIds,
+        agentTools: visibleTools.map((tool) => tool.id),
         agentMode: agent.executionMode,
         agentMaxToolSteps: agent.maxToolSteps,
         nodeMode: input.nodeExecutionMode,
@@ -142,7 +148,7 @@ export class ApiAgentExecutor implements AgentExecutor {
       }
       const useReact =
         settings.mode === "react" &&
-        resolvedTools.length > 0 &&
+        visibleTools.length > 0 &&
         Boolean(input.toolRuntime);
 
       if (!useReact) {
@@ -171,8 +177,7 @@ export class ApiAgentExecutor implements AgentExecutor {
           `Provider model for "${agent.backend.provider}" does not support bindTools required for ReAct mode.`
         );
       }
-      const boundSchemas = buildBoundToolSchemas(resolvedTools);
-      const boundModel = model.bindTools(asBindToolsInput(boundSchemas));
+      let boundModel = model.bindTools(asBindToolsInput(buildBoundToolSchemas(visibleTools)));
       const transcript: unknown[] = [...messages];
       const reactStepSummaries: string[] = [];
       let reactSummaryTruncated = false;
@@ -191,6 +196,13 @@ export class ApiAgentExecutor implements AgentExecutor {
 
       while (true) {
         assertNotAborted(input.signal);
+        if (toolRounds > 0 && input.toolRuntime?.discoverStudioTools) {
+          const fresh = await discover();
+          if (fresh.length !== visibleTools.length || fresh.some((tool, i) => tool.id !== visibleTools[i].id)) {
+            visibleTools = fresh;
+            boundModel = model.bindTools(asBindToolsInput(buildBoundToolSchemas(visibleTools)));
+          }
+        }
 
         const result = await this.telemetry.withAgent(telemetryContext, () =>
           this.telemetry.withGeneration(telemetryContext, () =>
@@ -243,11 +255,29 @@ export class ApiAgentExecutor implements AgentExecutor {
           })
         );
 
-        for (const call of toolCalls) {
+        for (const [callIndex, call] of toolCalls.entries()) {
           assertNotAborted(input.signal);
-          const authorized = resolveAuthorizedTool(call.name, resolvedTools, effectiveToolIds);
-          const toolCallId = call.id || `call_${toolRounds}_${call.name}`;
-          const sanitizedArgs = sanitizeForTelemetry(call.args);
+          const known = studioToolDescriptor(call.name.startsWith("studio:") ? call.name : studioToolId(call.name));
+          const legacyKnown: ToolRecord | undefined = (call.name === "studio_task_tool" || call.name === "studio:studio_task_tool")
+            ? {
+                id: "studio:studio_task_tool",
+                name: "studio_task_tool",
+                description: "",
+                category: "function",
+                enabled: true,
+                configuration: {},
+                inputSchema: {},
+                outputSchema: {},
+                impact: "write",
+                metadata: {},
+                createdAt: "",
+                updatedAt: "",
+              }
+            : undefined;
+          const authorized = resolveAuthorizedTool(call.name, resolvedTools, effectiveToolIds) ?? known ?? legacyKnown;
+          const toolCallId = call.id || `call_${toolRounds}_${callIndex}_${call.name}`;
+          const protectedTool = authorized ? isProtectedStudioTool(authorized) : call.name === "studio_task_tool";
+          const sanitizedArgs = protectedTool ? {} : sanitizeForTelemetry(call.args);
 
           if (!authorized) {
             appendSummaryLine(
@@ -262,7 +292,8 @@ export class ApiAgentExecutor implements AgentExecutor {
             });
             transcript.push(
               new ToolMessage({
-                content: `Error: tool "${call.name}" is not authorized for this agent.`,
+                content: protectedTool ? JSON.stringify(studioFailure("PERMISSION_DENIED", "The operation is not permitted."))
+                  : `Error: tool "${call.name}" is not authorized for this agent.`,
                 tool_call_id: toolCallId,
               })
             );
@@ -272,7 +303,7 @@ export class ApiAgentExecutor implements AgentExecutor {
           yield baseEvent("tool.started", input, {
             toolId: authorized.id,
             name: authorized.name,
-            arguments: sanitizedArgs,
+            ...(protectedTool ? {} : { arguments: sanitizedArgs }),
             iteration: iterationDisplay,
             toolCallId,
           });
@@ -286,28 +317,26 @@ export class ApiAgentExecutor implements AgentExecutor {
               asRecord(call.args),
               input.signal,
               {
-                runId: input.runId,
-                credentialPrincipal: input.credentialPrincipal,
-                agentId: agent.id,
-                authorizedToolIds: effectiveToolIds,
+                ...toolContext,
                 idempotencyKey: `${input.runId}:${input.nodeId}:${toolCallId}`,
                 approvalGranted: approvalGrantedForTool(authorized),
               }
             );
             const durationMs = Date.now() - toolStartedAt;
-            const sanitizedOutput = sanitizeForTelemetry(output) as Record<string, unknown>;
-            appendSummaryLine(
-              `[${iterationDisplay}] ${authorized.name}(${compactSummaryValue(sanitizedArgs, 180)}) -> ok: ${compactSummaryValue(sanitizedOutput, 360)}`
-            );
-            yield baseEvent("tool.completed", input, {
+            const failed = output.ok === false || output.success === false;
+            const sanitizedOutput = protectedTool ? undefined : sanitizeForTelemetry(output);
+            const code = (output.error as { code?: string } | undefined)?.code;
+            appendSummaryLine(protectedTool ? `[${iterationDisplay}] ${authorized.name} -> ${code ?? (failed ? "failed" : "ok")}`
+              : `[${iterationDisplay}] ${authorized.name}(${compactSummaryValue(sanitizedArgs, 180)}) -> ok: ${compactSummaryValue(sanitizedOutput, 360)}`);
+            yield baseEvent(failed ? "tool.failed" : "tool.completed", input, {
               toolId: authorized.id,
-              output: sanitizedOutput,
+              ...(protectedTool ? { code } : { output: sanitizedOutput }),
               durationMs,
               toolCallId,
             });
             transcript.push(
               new ToolMessage({
-                content: serializeToolObservation(output),
+                content: protectedTool ? JSON.stringify(output) : serializeToolObservation(output),
                 tool_call_id: toolCallId,
               })
             );
@@ -315,6 +344,16 @@ export class ApiAgentExecutor implements AgentExecutor {
             const durationMs = Date.now() - toolStartedAt;
             if (isAbortError(toolError) || input.signal?.aborted) {
               throw toolError;
+            }
+            if (protectedTool) {
+              const denied = toolError instanceof ToolPolicyError;
+              const failure = denied
+                ? studioFailure("PERMISSION_DENIED", "The operation is not permitted.")
+                : studioFailure("TEMPORARILY_UNAVAILABLE", "The operation could not be completed.", undefined, true);
+              appendSummaryLine(`[${iterationDisplay}] ${authorized.name} -> ${failure.error.code}`);
+              yield baseEvent("tool.failed", input, { toolId: authorized.id, durationMs, toolCallId, code: failure.error.code });
+              transcript.push(new ToolMessage({ content: JSON.stringify(failure), tool_call_id: toolCallId }));
+              continue;
             }
             if (isFatalToolError(toolError)) {
               const message = toolError instanceof Error ? toolError.message : String(toolError);
@@ -390,6 +429,13 @@ export class ApiAgentExecutor implements AgentExecutor {
       yield baseEvent("llm.failed", input, { provider: agent.backend.provider, model: agent.backend.model, error: sanitizedMessage.slice(0, 500) });
       yield baseEvent("agent.failed", input, { error: sanitizedMessage, thinkingStatus: sharedThinking ? "shared" : "none" });
       throw new AgentExecutionFailedError(sanitizedMessage);
+    } finally {
+      input.toolRuntime?.releaseStudioStep?.({
+        runId: input.runId,
+        nodeId: input.nodeId,
+        agentId: agent.id,
+        credentialPrincipal: input.credentialPrincipal,
+      });
     }
   }
 }

@@ -129,8 +129,12 @@ export default function TaskBoardPage() {
   const workflowsById = useMemo(() => new Map(workflows.map((w) => [w.id, w.name])), [workflows]);
 
   const filteredTasks = useMemo(
-    () => filterTasks(tasks, filters, { tasksById }),
-    [tasks, filters, tasksById]
+    () => {
+      const current = agents.find((agent) => agent.id === filters.agent);
+      const legacyAgentName = current && agents.filter((agent) => agent.name === current.name).length === 1 ? current.name : undefined;
+      return filterTasks(tasks, filters, { tasksById, legacyAgentName });
+    },
+    [tasks, filters, tasksById, agents]
   );
 
   const handleFilterChange = <K extends keyof TaskBoardFilters>(
@@ -186,9 +190,11 @@ export default function TaskBoardPage() {
       return;
     }
     try {
-      await moveTask({ taskId, toStatus });
+      await moveTask({ taskId, toStatus, expectedRevision: task.revision });
     } catch (err) {
-      if (err instanceof TaskRequestError && err.blockedBy.length > 0) {
+      if (err instanceof TaskRequestError && err.details?.currentStatus) {
+        setActionError(`${err.message} Current status is ${err.details.currentStatus}.`);
+      } else if (err instanceof TaskRequestError && err.blockedBy.length > 0) {
         setActionError(`${err.message}: ${err.blockedBy.map((b) => `"${b.title}"`).join(", ")}`);
       }
     }

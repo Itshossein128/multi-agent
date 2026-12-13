@@ -47,6 +47,7 @@ import {
 } from "../../../../src/agents/runtime/workingMemory";
 import { validateWorkflow, type WorkflowValidationLimits } from "./validation";
 import { ToolRuntime } from "../../../../src/tools";
+import type { AgentToolRuntime } from "../../../../src/tools/toolRuntime";
 import { AbortableSemaphore } from "../runtime/semaphore";
 import { abortableDelay, abortError, coerceBranchCarrier, combineSignals, extractStructuredResultEnvelope, isGraphInterrupt, retryDelay, asToolInput } from "../runtime/execUtils";
 import type { ConversationCoordinator } from "../runtime/conversation/conversationCoordinator";
@@ -196,7 +197,7 @@ export interface CompileOptions {
   workflowId?: string;
   onAgentEvent?: (event: AgentExecutionEvent) => void;
   tools?: ToolRecord[];
-  toolRuntime?: Pick<ToolRuntime, "execute">;
+  toolRuntime?: AgentToolRuntime;
   /** Mutable per-run counter retained when an approval resumes with a newly compiled graph. */
   stepBudget?: { count: number };
   /** Per-conditional-branch signals owned by the server scheduler. */
@@ -339,6 +340,7 @@ export function compileWorkflow(
             const tool = toolsById.get((node.config as { toolId?: string | null }).toolId ?? "");
             if (!tool) throw new UnsupportedPhase4NodeError(node.id, node);
             emit("tool.started", { toolId: tool.id, name: tool.name, impact: tool.impact });
+            let studioCall: Parameters<NonNullable<typeof toolRuntime.releaseStudioStep>>[0] | undefined;
             try {
               const toolConfig = node.config as ToolNodeConfig & { agentId?: string | null };
               const agentsWithTool = agents.filter((candidate) =>
@@ -346,15 +348,16 @@ export function compileWorkflow(
                 && candidate.tools.some((toolId) => toolId === tool.id || toolId === tool.name),
               );
               const preferredAgentId = toolConfig.agentId
-                ?? (options.credentialPrincipal?.principalId
+                ?? (toolRuntime.handlesStudioTool?.(tool) ? undefined : (options.credentialPrincipal?.principalId
                   && agentsWithTool.some((candidate) => candidate.id === options.credentialPrincipal?.principalId)
                   ? options.credentialPrincipal.principalId
-                  : agentsWithTool[0]?.id);
+                  : agentsWithTool[0]?.id));
               const callingAgent = preferredAgentId
                 ? agentsWithTool.find((candidate) => candidate.id === preferredAgentId) ?? agentById.get(preferredAgentId)
                 : undefined;
-              const value = await toolRuntime.execute(tool, asToolInput(nodeInput ?? state.input), signal, {
+              studioCall = {
                 runId,
+                nodeId: node.id,
                 credentialPrincipal: options.credentialPrincipal?.principalId
                   ? options.credentialPrincipal
                   : (callingAgent && options.credentialPrincipal?.tenantId
@@ -363,15 +366,20 @@ export function compileWorkflow(
                 agentId: callingAgent?.id ?? preferredAgentId,
                 authorizedToolIds: callingAgent?.tools,
                 idempotencyKey: `${runId}:${node.id}`,
-                approvalGranted: true,
-              });
+                approvalGranted: !toolRuntime.handlesStudioTool?.(tool) || state.humanApproval === "approved",
+              };
+              const value = await toolRuntime.execute(tool, asToolInput(nodeInput ?? state.input), signal, studioCall);
               // Boundary 2: validate and bound the tool's output before it
               // enters workflow state or any event stream.
               if (contract?.outputSchema) {
                 enforceSchema(contract.outputSchema, value, { code: "TOOL_OUTPUT_INVALID", phase: "node output", nodeId: node.id });
               }
               enforcePayloadBound(value, contract?.maxPayloadBytes, { nodeId: node.id, phase: "tool output" });
-              emit("tool.completed", { toolId: tool.id, output: value });
+              if (tool.id.startsWith("studio:") || tool.name === "studio_task_tool") {
+                const failure = value.ok === false || value.success === false;
+                emit(failure ? "tool.failed" : "tool.completed", { toolId: tool.id,
+                  ...(failure ? { code: (value.error as { code?: string } | undefined)?.code } : {}) });
+              } else emit("tool.completed", { toolId: tool.id, output: value });
               result = { lastValue: value };
               const delivery = extractDeliveryOutcome(value);
               outcome = createResultEnvelope("success", {
@@ -382,6 +390,8 @@ export function compileWorkflow(
             } catch (error) {
               emit("tool.failed", { toolId: tool.id, error: error instanceof Error ? error.message.slice(0, 2_000) : String(error).slice(0, 2_000), ...(error instanceof ContractViolationError ? { code: error.code } : {}) });
               throw error;
+            } finally {
+              if (studioCall) toolRuntime.releaseStudioStep?.(studioCall);
             }
           } else if (node.type === "approval") {
             const config = node.config as ApprovalNodeConfig;
@@ -1991,7 +2001,7 @@ async function runAgentThroughRuntime(
     onSessionUpdate?: (session: AgentSessionState) => void;
     onAgentEvent?: (event: AgentExecutionEvent) => void;
     onError?: (error: string) => void;
-    toolRuntime?: Pick<ToolRuntime, "execute">;
+    toolRuntime?: AgentToolRuntime;
     resolvedTools?: ToolRecord[];
     nodeExecutionMode?: import("@multi-agent/types").AgentExecutionMode;
     nodeMaxToolSteps?: number;

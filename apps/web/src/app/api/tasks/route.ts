@@ -46,6 +46,7 @@ interface TaskActionBody {
   createProject?: { name?: string; description?: string };
   // move
   toStatus?: TaskStatus;
+  expectedRevision?: string;
   // pause / resume
   paused?: boolean;
   // update patch
@@ -69,6 +70,7 @@ export async function POST(request: Request) {
   }
 
   const { action, taskId } = body;
+  const requestId = request.headers.get("Idempotency-Key") ?? undefined;
 
   try {
     switch (action) {
@@ -89,7 +91,7 @@ export async function POST(request: Request) {
           projectId: body.projectId,
           workspaceId: body.workspaceId ?? null,
           createProject: body.createProject,
-        }, principal);
+        }, principal, requestId);
         return NextResponse.json({ success: true, task });
       }
 
@@ -97,7 +99,7 @@ export async function POST(request: Request) {
         if (!taskId || !body.toStatus) {
           return NextResponse.json({ error: "taskId and toStatus are required" }, { status: 400 });
         }
-        const task = await moveTask(taskId, body.toStatus, principal);
+        const task = await moveTask(taskId, body.toStatus, principal, body.expectedRevision, requestId);
         return NextResponse.json({ success: true, task });
       }
 
@@ -118,7 +120,7 @@ export async function POST(request: Request) {
           projectId: body.projectId,
           workspaceId: body.workspaceId,
         };
-        const task = await updateTask(taskId, patch, principal);
+        const task = await updateTask(taskId, patch, principal, requestId);
         return NextResponse.json({ success: true, task });
       }
 
@@ -188,7 +190,7 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof TaskActionError) {
       return NextResponse.json(
-        { error: err.message, blockedBy: err.blockedBy },
+        { error: err.message, blockedBy: err.blockedBy, code: err.code, details: err.details },
         { status: err.statusCode },
       );
     }
