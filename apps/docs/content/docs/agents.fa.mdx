@@ -1,0 +1,51 @@
+---
+title: "ساخت و تنظیم Agentها"
+description: "ثبت Agent با بک‌اندهای API، CLI، Local، Process و Webhook، سیاست اجرایی، ضربان خودکار (Heartbeat) و تست زنده."
+source: "apps/web/src/components/agents/AgentDetail.tsx"
+status: "Current"
+group: "ساخت با Studio"
+order: 9
+---
+هر Agent یک پیکربندی اجرایی مستقل در Agent Registry سازمان است. می‌توانید Agent را به سرویس‌های ابری LLM، مدل‌های محلی (Ollama / LM Studio)، ابزارهای CLI کدنویسی (Codex، Claude Code، Cursor، Antigravity)، فرآیندهای سیستمی مجاز یا وب‌هوک‌های خارجی متصل کنید.
+
+<Overview items={[{"label":"لیست Agentها","value":"/o/<orgSlug>/org/agents"},{"label":"صفحه‌ی جزئیات و تست","value":"/o/<orgSlug>/org/agents/<agentId>"},{"label":"بک‌اندهای پشتیبانی‌شده","value":"API · CLI · Local · Process · Webhook"},{"label":"تب‌های مدیریت","value":"Overview, Configuration, Backend, Heartbeat, Tools, Memory, Workflows, Executions, Test"}]} />
+
+## ۱. ساخت Agent و بررسی وضعیت سلامت (Overview)
+
+در صفحه‌ی /o/\<orgSlug>/org/agents روی Create agent کلیک کنید (یا در پالت ویرایشگر گراف روی Agent بزنید).
+
+- در تب Overview خلاصه‌ی وضعیت عامل، بک‌اند، تعداد ابزارها، تعداد گردش‌کارهای استفاده‌کننده، پیش‌نمایش System Prompt و نتیجه‌ی بررسی زنده‌ی Backend health نمایش داده می‌شود.
+- از دکمه‌های بالای صفحه برای کپی کردن عامل (Duplicate)، رفتن به تب تست (Test agent)، ویرایش (Edit agent) یا حذف آن استفاده کنید.
+
+## ۲. تنظیمات عمومی و System Prompt (تب Configuration)
+
+پس از زدن دکمه‌ی Edit agent، در تب Configuration موارد زیر را تنظیم کنید:
+
+- تیک Enabled for execution برای فعال یا غیرفعال کردن موقت عامل.
+- نام (Name)، توضیحات (Description) و دستورالعمل پایه (System prompt).
+- فیلد Metadata (JSON) برای متادیتای سفارشی (توجه: ثبت هرگونه کلید یا رمز در این بخش توسط assertNoCredentials مسدود می‌شود).
+
+## ۳. انتخاب نوع بک‌اند و سیاست اجرایی (تب Backend)
+
+در تب Backend یکی از ۵ نوع اجرای پشتیبانی‌شده را انتخاب نمایید:
+
+- API: اتصال به ارائه‌دهندگان ابری (openai، anthropic، google و غیره) همراه با تنظیمات دما (Temperature)، Top P، سقف توکن خروجی و Reasoning effort.
+- CLI: اجرای عامل‌های خط فرمان (codex، claude، agent برای Cursor، یا agy). در ویندوز حتماً مسیر فایل .exe واقعی را در CLI_AGENT_ALLOWED_EXECUTABLES قرار دهید.
+- Local: اتصال به سرورهای مدل محلی مانند ollama (پورت 11434) یا lmstudio (پورت 1234).
+- Process: اجرای باینری یا اسکریپت مجاز تعریف‌شده در لیست سفید سرور به همراه آرگومان‌ها و مسیر Workspace root.
+- Webhook: ارسال درخواست POST یا PUT به یک سرویس HTTPS خارجی با محافظت Anti-SSRF و نام مستعار Credential Broker.
+- در بخش Execution policy نیز سطح دسترسی به فایل‌سیستم (none / read / read-write)، شل (disabled / restricted / full)، شبکه و دستورات مجاز را محدود کنید.
+
+## ۴. تنظیم ضربان و بیداری خودکار عامل (تب Heartbeat)
+
+در تب Heartbeat می‌توانید بیداری متناوب و خودکار عامل را فعال کنید تا حتی بدون ارجاع دستی Task، در بازه‌های زمانی مشخص بیدار شده و کارهای خود را بررسی کند:
+
+- تیک فعال‌سازی ضربان را بزنید و فاصله‌ی زمانی (Heartbeat Interval) را به ثانیه وارد کنید (حداقل ۳۰ ثانیه، پیش‌فرض ۳۰۰ ثانیه).
+- روی Save Heartbeat Settings کلیک کنید. زمان آخرین ضربان و اجرای بعدی در همین پنل نمایش داده می‌شود.
+
+## ۵. اتصال ابزارها، حافظه و اجرای تست زنده (تب Test)
+
+پیش از استفاده از Agent در گردش‌کارهای پیچیده، عملکرد آن را مستقیماً آزمایش کنید:
+
+- در تب Tools ابزارهای ثبت‌شده را به عامل اختصاص دهید و در تب Memory دامنه‌ی حافظه‌ی آن را مشخص کنید.
+- در تب Test یک شیء JSON نمونه وارد کرده و دکمه‌ی Test agent را بزنید تا خروجی و تایم‌لاین رویدادهای اجرای واقعی را بلافاصله مشاهده کنید.

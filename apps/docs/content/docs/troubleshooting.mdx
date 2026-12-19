@@ -1,0 +1,58 @@
+---
+title: "Troubleshooting guide"
+description: "Symptom-to-fix playbooks for auth, workflow validation, blocked tasks, approvals, budgets and workers."
+source: "docs/verification.md"
+status: "Current"
+group: "Reference"
+order: 23
+---
+Quickly diagnose and fix the most common issues across sign-in, organization routing, workflow validation, blocked tasks, paused approvals, budgets, CLI workers, and webhooks.
+
+<Overview items={[{"label":"Auth & 404s","value":"Check AUTH_SECRET, DB migrations & /o/<slug>"},{"label":"Workflow Won't Run","value":"Click Validate in toolbar & check archetype rules"},{"label":"Task Stuck / Paused","value":"Check blockedBy dependencies or waiting_for_human approval"},{"label":"CLI Spawn Error","value":"Check CLI_AGENT_ALLOWED_EXECUTABLES (.exe on Windows)"}]} />
+
+## 1. Cannot sign in, or /o/\<orgSlug> returns 404
+
+If login fails or opening an organization URL shows a 404 page:
+
+- Verify PostgreSQL is running (pnpm db:dev:up) and both migrations have been applied (pnpm db:migrate).
+- Check that apps/web/.env.local has AUTH_SECRET and MEMORY_DATABASE_URL pointing to the same database as apps/server/.env.
+- Remember that Organization Layout (/o/[orgSlug]) returns 404 if your user account is not an active member of that organization slug or if the slug was recently renamed in Settings.
+
+## 2. Workflow refuses to save or Run button is disabled
+
+The Run workflow button in the Editor Toolbar is disabled whenever the graph has validation errors:
+
+- Click the Validate button in the Editor Toolbar—Studio automatically focuses the first offending node or archetype field.
+- LINEAR_PIPELINE_CYCLE_FORBIDDEN: Your graph has a loop while set to Linear Pipeline. Remove the cycle or switch the archetype to Hierarchical Supervisor / Evaluator-Optimizer / Autonomous Swarm.
+- MISSING_SUPERVISOR_HUB / UNGUARDED_CYCLE: In Hierarchical Supervisor mode, select a valid Agent node as the Supervisor Hub and add a Recursion Guard with a wired fallback branch.
+- Session key missing: If an Agent node uses sessionMode = shared, you must enter a non-empty sessionKey.
+
+## 3. Task refuses to start or move across columns
+
+When the Task Board displays a red error banner on Start or drag-and-drop:
+
+- Blocked by dependencies: The banner lists unfinished upstream tasks ('Blocked by: ...'). Complete those tasks first or edit the task to remove the dependency.
+- Missing workspace selection: If a project has explicit Project Workspaces, you must select a workspace on the task.
+- Agent disabled or missing: Ensure the assigned agent or every agent inside the assigned workflow is enabled in the Agent Registry.
+
+## 4. Run is stuck in waiting_for_human
+
+waiting_for_human is not a failure—the run is paused at a Human Approval Gate:
+
+- Open the run at /o/\<orgSlug>/runs/\<runId> (or attach to it on the Live Canvas).
+- In the Approval Panel, review the proposal and click Approve or Reject.
+- Do not create a second task to bypass a paused run; resolving the approval resumes the existing run from its checkpoint.
+
+## 5. Agent invocation fails with Budget Exceeded or Credential Error
+
+If a run fails immediately before calling the LLM provider:
+
+- Budget exceeded: Open /o/\<orgSlug>/budgets and check if your Company, Agent, or Project budget has reached 100% (spentUsd + reservedUsd). Increase the Monthly USD cap if appropriate.
+- Credential / Provider error: Check the Backend health panel on the Agent Detail page (/o/\<orgSlug>/org/agents/\<agentId>). In local dev, ensure the provider API key is set in apps/server/.env; in production, check Credential Broker health (GET /v1/health) and lease policy.
+
+## 6. CLI Agent fails to spawn on Windows
+
+When using a CLI backend (codex, claude, agent, agy) on Windows with CLI_WORKER_MODE=local:
+
+- Node.js child_process.spawn with shell: false cannot execute npm .cmd wrapper scripts directly.
+- Point CLI_AGENT_ALLOWED_EXECUTABLES and the agent's Executable field to the actual underlying .exe binary (or run the agent inside a Linux container with CLI_WORKER_MODE=container).

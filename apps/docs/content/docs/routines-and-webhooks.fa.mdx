@@ -1,0 +1,42 @@
+---
+title: "روال‌های زمان‌بندی‌شده (Routines) و وب‌هوک‌های ورودی"
+description: "زمان‌بندی خودکار با Cron و Interval و فراخوانی گردش‌کارها از طریق وب‌هوک‌های امن HMAC-SHA256."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/routines/page.tsx"
+status: "Current"
+group: "عملیات Studio"
+order: 15
+---
+برای اجرای خودکار گردش‌کارها و عامل‌ها بدون دخالت دستی، از صفحه‌ی Routines (/o/\<orgSlug>/routines) برای زمان‌بندی‌های Cron/Interval و از صفحه‌ی Webhooks (/o/\<orgSlug>/webhooks) برای دریافت رویدادهای خارجی امضاشده با HMAC-SHA256 استفاده کنید.
+
+<Overview items={[{"label":"مسیر Routines","value":"/o/<orgSlug>/routines (Orchestration → Routines)"},{"label":"مسیر Webhooks","value":"/o/<orgSlug>/webhooks (Operations → Webhooks)"},{"label":"انواع زمان‌بندی","value":"Cron Expression · Interval (every:Ns)"},{"label":"امنیت وب‌هوک","value":"امضای HMAC-SHA256 + محدودیت نرخ درخواست"}]} />
+
+## ۱. تعریف روال زمان‌بندی‌شده (Routine)
+
+در صفحه‌ی /o/\<orgSlug>/routines روی دکمه‌ی Create Routine (تعریف روال جدید) کلیک کنید:
+
+- نوع زمان‌بندی را روی Cron Expression (مثلاً 0 9 * * 1-5) یا Interval (مثلاً every:300s) بگذارید و منطقه‌ی زمانی (Timezone مانند UTC یا Asia/Tehran) را وارد کنید.
+- با زدن دکمه‌ی Preview Next Runs (پیش‌نمایش ۵ اجرای بعدی) زمان دقیق اجراهای آتی را پیش از ذخیره بررسی کنید.
+- نوع مقصد (Workflow یا Agent)، شناسه‌ی مقصد (Target ID) و سیاست تعویق (Misfire Policy: شامل Skip، Coalesce یا Enqueue) را انتخاب و ذخیره کنید.
+- از دکمه‌های روی هر کارت برای توقف/ادامه (Pause/Resume)، مشاهده‌ی تاریخچه‌ی اجرا (History) و حذف استفاده کنید.
+
+## ۲. ساخت محرک وب‌هوک ورودی (Inbound Webhook Trigger)
+
+در صفحه‌ی /o/\<orgSlug>/webhooks روی Create Webhook Trigger کلیک کنید:
+
+- عنوان، توضیحات، نوع و شناسه‌ی مقصد (Workflow یا Agent) و سقف نرخ درخواست در دقیقه (Rate Limit) را مشخص کنید.
+- پس از ساخت، کلید امضای وب‌هوک (signingSecret) فقط یک بار نمایش داده می‌شود؛ آن را کپی و در جای امن ذخیره کنید.
+
+## ۳. ارسال درخواست امضاشده و بررسی سوابق دریافت (Delivery Log)
+
+فرستنده باید بدنه‌ی خام JSON را با کلید امضا و الگوریتم HMAC-SHA256 امضا کرده و به آدرس POST /api/webhooks/triggers/\<triggerId> بفرستد. همچنین با آیکون کلید می‌توانید کلید امضا را بازنشانی (Rotate) و با آیکون Activity گزارش درخواست‌های دریافتی (ACCEPTED / REJECTED) را بررسی کنید.
+
+```bash
+BODY='{"event":"pull_request.opened","pr":42}'
+SECRET="your-webhook-signing-secret"
+SIG=$(printf "%s" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+
+curl -X POST "http://localhost:4000/api/webhooks/triggers/<triggerId>" \
+  -H "Content-Type: application/json" \
+  -H "X-Hub-Signature-256: sha256=$SIG" \
+  -d "$BODY"
+```

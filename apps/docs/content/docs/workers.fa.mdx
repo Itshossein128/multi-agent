@@ -1,0 +1,25 @@
+---
+title: "CLI Workerها (حالت Local در برابر Container)"
+description: "اجرای عامل‌های CLI در حالت Local (مورد اعتماد) یا Container ایزوله‌ی بدون دسترسی روت و شبکه."
+source: "docs/cli-worker-image.md"
+status: "Current"
+group: "عملیات Studio"
+order: 19
+---
+عامل‌های مبتنی بر CLI (مانند Codex، Claude Code، Cursor و Antigravity) در دو حالت Local (مخصوص کدهای مورد اعتماد در محیط توسعه) و Container (ایزوله‌ی کامل برای کدهای غیرقابل اعتماد) اجرا می‌شوند.
+
+<Overview items={[{"label":"حالت توسعه‌ی محلی","value":"CLI_WORKER_MODE=local"},{"label":"حالت کانتینر ایزوله","value":"CLI_WORKER_MODE=container"}]} />
+
+```bash
+pnpm worker:image:build
+pnpm worker:image:smoke
+pnpm worker:e2e:multi-agent-workflow
+```
+
+## ۱. تفاوت حالت Local و Container
+
+حالت Local فرآیند را روی سیستم میزبان با بررسی لیست سفید باینری‌ها اجرا می‌کند. حالت Container از ایمیج پین‌شده با Digest، کاربر غیر روت، فایل‌سیستم فقط‌خواندنی، حذف Capabilityها و شبکه‌ی خاموش پیش‌فرض بهره می‌برد.
+
+## ۲. ساخت ایمیج و احراز هویت عامل‌های CLI
+
+با دستورات pnpm worker:image:build و pnpm worker:image:smoke ایمیج را بسازید و تست کنید و در صورت نیاز با pnpm credentials:login-codex فایل احراز هویت ایزوله را آماده نمایید.

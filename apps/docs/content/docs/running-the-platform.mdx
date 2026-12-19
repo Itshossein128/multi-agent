@@ -1,0 +1,143 @@
+---
+title: "Ways to run the platform"
+description: "Every supported way to start Studio, the CLI, workers, the broker and supporting services."
+source: "docs/development.md"
+status: "Current"
+group: "Start here"
+order: 2
+---
+Multi-Agent Studio can run as a full local web stack, individual microservices, compiled production processes, a standalone Credential Broker, container CLI workers, or the classic root CLI orchestrator. Pick the start path that matches what you want to do.
+
+<Overview items={[{"label":"Recommended Dev Command","value":"pnpm dev"},{"label":"Studio Without Docs","value":"pnpm dev:all"},{"label":"Standalone Broker","value":"Port 8484 (src/broker/server.ts)"},{"label":"Root CLI Engine","value":"pnpm dev:cli -- start \"...\""}]} />
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## 1. Full local Studio stack (recommended)
+
+Builds shared workspace types (@multi-agent/types), then launches the Next.js Web app (port 3060), Hono Execution Server (port 4000), and Docs app (port 3070) in parallel.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## 2. Studio without the docs site
+
+Use when you only need the Studio web UI (port 3060) and execution server (port 4000).
+
+```bash
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev:all
+```
+
+## 3. Individual services during development
+
+Start any package on its own when debugging or iterating on a single surface:
+
+- pnpm build:types — compiles @multi-agent/types (run once before starting individual apps).
+- pnpm dev:web — starts the Next.js control plane on http://localhost:3060.
+- pnpm dev:server — starts the Hono execution server on http://localhost:4000.
+- pnpm dev:docs — starts this documentation app on http://localhost:3070.
+
+```bash
+pnpm build:types
+pnpm dev:server   # Terminal 1 (http://localhost:4000)
+pnpm dev:web      # Terminal 2 (http://localhost:3060)
+pnpm dev:docs     # Terminal 3 (http://localhost:3070)
+```
+
+## 4. Production-like compiled starts
+
+Compile TypeScript and Next.js bundles first, then run the production servers. This is the closest local check to a real deployment layout:
+
+```bash
+pnpm --filter server build && pnpm --filter server start
+pnpm --filter web build && pnpm --filter web start
+pnpm build:docs && pnpm start:docs
+```
+
+## 5. Database lifecycle, seeding, and reset
+
+Manage the local PostgreSQL 16 (pgvector) container and schemas with these root scripts:
+
+- pnpm db:dev:up — starts the Docker Compose PostgreSQL service on 127.0.0.1:55432.
+- pnpm db:migrate — runs infrastructure/memory/migrate.cjs and infrastructure/studio/migrate.cjs.
+- pnpm db:seed:dev — seeds development fixtures for quick testing.
+- pnpm db:reset — resets the local database cleanly.
+- pnpm db:dev:down — stops and removes the local database container.
+
+```bash
+pnpm db:dev:up
+pnpm db:migrate
+pnpm db:seed:dev
+# To reset or stop:
+pnpm db:reset
+pnpm db:dev:down
+```
+
+## 6. Standalone Credential Broker
+
+The Credential Broker issues short-lived, single-use credential leases (default port 8484). It is not started by pnpm dev. Without CREDENTIAL_BROKER_DATABASE_URL it uses in-memory stores; in production it uses PostgreSQL, HashiCorp Vault, and mTLS.
+
+```bash
+CREDENTIAL_BROKER_SERVICE_TOKENS=dev:local-dev-token \
+CREDENTIAL_BROKER_PORT=8484 \
+npx ts-node src/broker/server.ts
+
+# Apply durable broker tables (optional locally, required in production):
+CREDENTIAL_BROKER_DATABASE_URL=postgresql://... node infrastructure/broker/migrate.cjs
+```
+
+## 7. Root CLI workflow engine
+
+Separate from the Studio web/server stack, the root multi-agent CLI runs the classic software-delivery orchestrator graph directly from your terminal using variables in the root .env file.
+
+```bash
+pnpm dev:cli -- start "Build a hello-world REST API"
+# Or after pnpm build:
+pnpm start -- start "Build a hello-world REST API"
+```
+
+## 8. Legacy Docker Compose (CLI + Langfuse + LangFlow)
+
+Located at infrastructure/docker/docker-compose.yml. This starts the root CLI container alongside Langfuse (port 3001) and LangFlow (port 7860) and is distinct from the Studio web/server stack.
+
+```bash
+docker compose -f infrastructure/docker/docker-compose.yml up
+```
+
+## 9. CLI workers (local trusted vs isolated container)
+
+When running CLI-backed agents (Codex, Claude Code, Cursor agent, Antigravity agy), choose local mode only for trusted code or container mode for untrusted code isolation:
+
+```bash
+pnpm worker:image:build
+pnpm worker:image:smoke
+pnpm worker:e2e:multi-agent-workflow
+
+# Optional helper to write an isolated Codex auth file for worker delivery:
+pnpm credentials:login-codex
+pnpm credentials:status-codex
+```
+
+## 10. Supporting maintenance and verification scripts
+
+Run memory benchmarks, embedding backfills, load tests, and end-to-end browser tests with the built-in scripts:
+
+```bash
+pnpm memory:backfill-embeddings
+pnpm memory:eval
+pnpm memory:benchmark
+pnpm verification:load
+pnpm verification:docker
+pnpm verification:real-tools
+pnpm --filter web test:e2e
+```

@@ -1,0 +1,27 @@
+---
+title: "Toolها و درگاه‌های تایید انسانی (Approvals)"
+description: "ثبت و تست ابزارهای قابل استفاده‌ی مجدد و توقف ایمن گراف در درگاه‌های تایید انسانی."
+source: "docs/phase-6-tools.md"
+status: "Current"
+group: "ساخت با Studio"
+order: 12
+---
+ابزارها قابلیت‌های ثبت‌شده و تحت کنترل سرور هستند و درگاه‌های Approval امکان توقف ایمن اجرای گراف برای تصمیم‌گیری اپراتور انسانی را فراهم می‌کنند.
+
+<Overview items={[{"label":"لیست ابزارها","value":"/o/<orgSlug>/org/tools"},{"label":"جزئیات و تست ابزار","value":"/o/<orgSlug>/org/tools/<toolId>"},{"label":"سطوح اثرگذاری","value":"low · medium · high · critical"},{"label":"شاخه‌های خروجی تایید","value":"approved · rejected"}]} />
+
+## ۱. ثبت، تنظیم و تست ابزار در Tool Registry
+
+در صفحه‌ی /o/\<orgSlug>/org/tools روی Create tool کلیک کنید:
+
+- در تب Configuration نام، دسته‌بندی (Category)، سطح اثرگذاری (Impact)، توضیحات و پیکربندی JSON ابزار را بدون قرار دادن کلیدهای محرمانه وارد کنید.
+- در تب Overview اسکیمای ورودی و خروجی (Input/Output Schema) را بررسی کنید.
+- در تب Test با داده‌ی JSON نمونه ابزار را به‌صورت مستقل تست کنید و در تب‌های Agents و Workflows موارد استفاده‌ی آن را ببینید.
+
+## ۲. طراحی و پاسخ به درگاه تایید انسانی (Human Approval Gate)
+
+برای متوقف کردن گردش‌کار پیش از اقدامات حساس:
+
+- یک گره Approval به گراف اضافه کنید و دو یال خروجی از نوع Conditional با کلیدهای شاخه‌ی approved و rejected از آن به گره‌های بعدی بکشید.
+- وقتی اجرا به این گره می‌رسد، وضعیت Run به waiting_for_human تغییر می‌کند.
+- اپراتور در صفحه‌ی Run (/o/\<orgSlug>/runs/\<runId>) یا مستقیماً روی بوم زنده پیشنهاد را بررسی کرده و Approve یا Reject را می‌زند تا اجرا دقیقاً از همان نقطه‌ی Checkpoint ادامه یابد.

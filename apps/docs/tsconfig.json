@@ -30,9 +30,12 @@
   },
   "include": [
     "next-env.d.ts",
+    "mdx-components.tsx",
+    "source.config.ts",
     ".next/types/**/*.ts",
     "**/*.ts",
     "**/*.tsx",
+    "**/*.mdx",
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [

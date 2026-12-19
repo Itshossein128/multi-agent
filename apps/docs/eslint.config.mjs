@@ -7,12 +7,14 @@ export default defineConfig([
   ...nextTs,
   globalIgnores([
     ".next/**",
+    ".source/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
     "node_modules/**",
     "dist/**",
     "coverage/**",
+    "lint.cjs",
     "*.min.js",
   ]),
 ]);

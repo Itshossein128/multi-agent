@@ -1,0 +1,48 @@
+---
+title: "Organization goals, reporting lines & delegation"
+description: "Define agent reporting lines (CEO, Manager, Member), propose strategy and delegate goals into tasks."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/organization/page.tsx"
+status: "Current"
+group: "Operate Studio"
+order: 14
+---
+The Organization & Goals page (/o/\<orgSlug>/organization) lets you organize your registered agents into a reporting hierarchy (CEO, Manager, Member), request AI-generated strategy proposals from your CEO agent, and delegate company goals into tracked tasks.
+
+<Overview items={[{"label":"UI Route","value":"/o/<orgSlug>/organization"},{"label":"Sidebar Location","value":"Orchestration → Goals"},{"label":"Agent Roles","value":"CEO · Manager · Member"},{"label":"Goal Statuses","value":"proposed · active · completed · cancelled"}]} />
+
+## 1. Define Agent Reporting Lines
+
+Open Goals (/o/\<orgSlug>/organization) from the Orchestration group in the left sidebar. The top section lists every registered agent in your organization:
+
+- For each agent, choose a hierarchy Role: CEO, Manager, or Member.
+- Choose a Manager agent from the dropdown (or leave as No manager for top-level agents such as the CEO).
+- Click Save on the agent's card to persist its reporting line.
+
+<Callout>Assigning at least one agent the CEO role unlocks the CEO strategy proposal workflow when creating new goals.</Callout>
+
+## 2. Create Company Goals and Sub-Goals
+
+In the New goal section, define strategic objectives and organize them into a tree:
+
+- Enter a Goal title (up to 200 characters) and a Description.
+- Select a Goal owner agent (optional) to assign accountability.
+- Select a Parent goal (or keep Company goal for a root-level objective) and link an optional Project.
+- Click Create goal to add it directly to the Goal tree as an active goal.
+
+## 3. Request a CEO Strategy Proposal
+
+If you have configured a CEO agent in Reporting Lines, you can ask the CEO agent to draft a strategy before approving a goal:
+
+- In the New goal form, check CEO strategy proposal.
+- Select a target Project (required for strategy proposals) and enter a Strategy brief for CEO agent in the description field.
+- Click Create goal. Studio creates the goal in proposed status and automatically dispatches a strategy proposal task to your CEO agent.
+- Wait for the CEO strategy task to finish (its output appears directly under the goal in the Goal tree). Once complete, the Approve button unlocks—click Approve to promote the goal to active!
+
+## 4. Delegate Active Goals into Tasks
+
+Once a goal is active in the Goal tree, break it down and assign execution work:
+
+- On any active goal card, choose an agent from the Delegate dropdown.
+- If the goal is not already tied to a project, pick a Project from the project selector.
+- Click Delegate to task. Studio creates a linked task on the Task Board assigned to that agent and project.
+- The goal card tracks progress automatically (e.g. 2 / 3 tasks complete), links directly to each task on the Task Board (/o/\<orgSlug>/tasks?taskId=...), and previews up to 2,000 characters of each task's output. Click Complete when the goal is achieved.

@@ -1,0 +1,28 @@
+---
+title: "Memory Explorer و حافظه‌ی بلندمدت"
+description: "ذخیره، جست‌وجوی برداری و بررسی حافظه‌ی بلندمدت (Semantic، Episodic و Procedural) در سطح سازمان و عامل."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/org/memory/page.tsx"
+status: "Current"
+group: "ساخت با Studio"
+order: 13
+---
+علاوه بر وضعیت کوتاه‌مدت هر اجرا، Multi-Agent Studio دارای حافظه‌ی بلندمدت برداری مبتنی بر PostgreSQL و pgvector است. با Memory Explorer (/o/\<orgSlug>/org/memory) می‌توانید حافظه‌ها را در دامنه‌های مختلف جست‌وجو و مدیریت کنید.
+
+<Overview items={[{"label":"آدرس Memory Explorer","value":"/o/<orgSlug>/org/memory"},{"label":"دامنه‌ها (Scopes)","value":"organization · agent · workflow · project · user"},{"label":"انواع حافظه (Kinds)","value":"semantic · episodic · procedural"},{"label":"موتور ذخیره‌سازی","value":"PostgreSQL 16 + pgvector"}]} />
+
+## ۱. دامنه‌ها (Scopes) و انواع حافظه (Kinds)
+
+هر رکورد حافظه در یک فضای نام مشخص (\{ scope, id \}) ذخیره می‌شود:
+
+- Scopeها: شامل agent، workflow، project، user و در صورت فعال بودن NEXT_PUBLIC_ORG_MEMORY_SCOPE دامنه‌ی کل سازمان (organization).
+- semantic: دانش، واقعیت‌ها و تصمیمات معماری.
+- episodic: خلاصه‌ی تجربیات و رخدادهای اجراهای پیشین.
+- procedural: روش‌های انجام کار و الگوهای موفق.
+
+## ۲. فهرست کردن، جست‌وجوی معنایی و حذف حافظه‌ها
+
+در صفحه‌ی /o/\<orgSlug>/org/memory:
+
+- دامنه (Namespace scope) و شناسه‌ی آن (Namespace ID) را انتخاب کنید و در صورت نیاز نوع حافظه (Kind filter) را فیلتر نمایید.
+- برای مشاهده‌ی ۵۰ رکورد آخر روی List recent کلیک کنید، یا عبارت مورد نظر را در Search text نوشته و روی Search بزنید تا بازیابی برداری بر اساس امتیاز ارتباط انجام شود.
+- با کلیک روی هر ردیف، ساختار کامل JSON و منبع ثبت آن (agentId، runId، workflowId) باز می‌شود. حذف حافظه‌های سطح سازمان نیازمند نقش owner یا admin است.

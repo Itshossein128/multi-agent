@@ -1,0 +1,55 @@
+---
+title: "CLI workers (Local vs. Container)"
+description: "Run trusted local CLI agents or isolated rootless container workers with explicit security boundaries."
+source: "docs/cli-worker-image.md"
+status: "Current"
+group: "Operate Studio"
+order: 19
+---
+CLI-backed agents (Codex, Claude Code, Cursor agent, Antigravity agy) execute inside a Worker Runtime. Studio provides two worker modes so you can balance local developer convenience with strict OS container isolation.
+
+<Overview items={[{"label":"Trusted Dev Mode","value":"CLI_WORKER_MODE=local"},{"label":"Isolated Mode","value":"CLI_WORKER_MODE=container"},{"label":"Worker Image Tag","value":"multi-agent-cli-worker:local (or @sha256 digest)"}]} />
+
+```bash
+pnpm worker:image:build
+pnpm worker:image:smoke
+pnpm worker:e2e:multi-agent-workflow
+```
+
+## 1. Local worker mode (trusted code only)
+
+When CLI_WORKER_MODE=local (the development default), the execution server spawns the CLI executable as a local child process:
+
+- Enforces CLI_AGENT_ALLOWED_EXECUTABLES and workspace root path checks.
+- Preserves the CLI tool's native flags, approval mode, and sandbox flags.
+- Not an OS security boundary against untrusted code—use only in trusted local development.
+- Windows note: Put the full path to the real .exe binary in CLI_AGENT_ALLOWED_EXECUTABLES (Node.js cannot spawn npm .cmd shims when shell=false).
+
+## 2. Container worker mode (untrusted code isolation)
+
+For untrusted repositories or production deployments, set CLI_WORKER_MODE=container. Each CLI invocation runs inside an ephemeral Docker container with hardened flags:
+
+- Digest-pinned image: Requires CLI_WORKER_IMAGE pinned by @sha256:\<digest> in production.
+- Non-root execution: Runs as an unprivileged user/group with --security-opt no-new-privileges.
+- Read-only root filesystem: Rootfs is mounted read-only; only the bounded workspace mount is writable.
+- Dropped capabilities & resource limits: Drops all Linux capabilities (--cap-drop ALL) and enforces memory, CPU, and PID ceilings.
+- Network disabled by default: Container networking is off unless explicitly permitted by policy.
+
+## 3. Build, smoke-test, and authenticate CLI workers
+
+Use the built-in root scripts to build and verify the worker image and provider auth files:
+
+```bash
+# 1. Build and smoke-test the local worker image
+pnpm worker:image:build
+pnpm worker:image:smoke
+
+# 2. Authenticate Codex for isolated file-based worker credential delivery
+pnpm credentials:login-codex
+pnpm credentials:status-codex
+
+# 3. Run end-to-end worker verification suites
+pnpm worker:e2e:codex-auth-file
+pnpm worker:e2e:claude-auth-file
+pnpm worker:e2e:multi-agent-workflow
+```

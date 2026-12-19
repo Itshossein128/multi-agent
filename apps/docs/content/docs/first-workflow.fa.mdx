@@ -1,0 +1,53 @@
+---
+title: "اولین Workflow شما (آموزش عملی گام‌به‌گام)"
+description: "آموزش گام‌به‌گام از صفر تا نتیجه: ساخت پروژه، تعریف Agent، طراحی گراف، اجرای Task و تایید انسانی."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/org/page.tsx"
+status: "Current"
+group: "شروع کنید"
+order: 3
+---
+در این آموزش عملی، کوتاه‌ترین مسیر از یک نصب تازه تا اجرای کامل یک گردش‌کار چندمرحله‌ای را طی می‌کنیم: ساخت پروژه، تعریف و تست Agent، طراحی گراف تصویری همراه با تایید انسانی، اجرای Task و بررسی تایم‌لاین زنده.
+
+<Overview items={[{"label":"زمان مورد نیاز","value":"حدود ۱۰ دقیقه"},{"label":"گام ۱ و ۲","value":"پروژه و Agent (/projects و /org/agents)"},{"label":"گام ۳","value":"ویرایشگر گراف (/o/<slug>/org)"},{"label":"گام ۴ و ۵","value":"اجرای Task و تایید Run (/tasks و /runs)"}]} />
+
+## گام ۱: ساخت یک پروژه (Project)
+
+تمامی Taskها در Studio به یک پروژه متصل می‌شوند.
+
+- از منوی سمت چپ در بخش Work وارد صفحه‌ی Projects (/o/\<orgSlug>/projects) شوید.
+- در فیلد New project name نامی مانند Customer Portal v1 بنویسید و دکمه‌ی Create را بزنید.
+- پروژه‌ی شما ساخته می‌شود و تا زمانی که Workspace صریحی نسازید، به‌طور خودکار از Default Workspace استفاده می‌کند.
+
+## گام ۲: ثبت و تست اولین Agent
+
+Agentها رکوردهای اجرایی قابل استفاده‌ی مجدد در سطح سازمان هستند.
+
+- از منوی سمت چپ در بخش Orchestration وارد Org (/o/\<orgSlug>/org) شوید و از پالت سمت چپ یا صفحه‌ی /o/\<orgSlug>/org/agents دکمه‌ی Create agent را بزنید.
+- در صفحه‌ی جزئیات Agent روی Edit agent کلیک کنید، در تب Configuration نام آن را Architecture Reviewer بگذارید و در System prompt دستورالعمل پایه را بنویسید.
+- به تب Backend بروید، نوع بک‌اند را روی API و Provider را روی openai (یا anthropic / google / local) قرار دهید و روی Save کلیک کنید.
+- به تب Test بروید و با ورودی نمونه‌ی JSON روی دکمه‌ی Test agent کلیک کنید تا از صحت اتصال کلید API خود مطمئن شوید.
+
+## گام ۳: طراحی گراف در Workflow Editor
+
+حالا Agent خود را داخل یک گراف اجرایی قرار دهید:
+
+- روی ← Back to Graph Editor کلیک کنید تا به بوم طراحی (/o/\<orgSlug>/org) برگردید.
+- در نوار بالای صفحه روی New workflow کلیک کنید، نام آن را Architecture Review Pipeline بگذارید، الگوی Linear Pipeline را انتخاب و Create را بزنید.
+- از پالت سمت چپ به ترتیب یک گره Input، عامل Architecture Reviewer، یک گره Approval (تایید انسانی) و یک گره Output به بوم اضافه کنید.
+- گره‌ها را به ترتیب به هم وصل کنید: Input → Architecture Reviewer → Approval → Output.
+- یال (Edge) خروجی از Approval به سمت Output را انتخاب کنید و در پنل سمت راست (Properties) نوع یال را Conditional و مقدار Branch Key را برابر approved قرار دهید.
+- در نوار ابزار بالا روی Validate کلیک کنید تا مطمئن شوید خطایی وجود ندارد و سپس با Ctrl+S گراف را ذخیره کنید.
+
+## گام ۴: اجرای مستقیم روی بوم زنده یا از طریق بورد Task
+
+می‌توانید گردش‌کار را به یکی از دو روش زیر اجرا کنید:
+
+- روش اول (اجرای زنده روی بوم): در نوار ابزار بالای ویرایشگر، ورودی متنی خود را بنویسید و دکمه‌ی Play (Run workflow) را بزنید. بوم وارد حالت Live · Read only شده و وضعیت هر گره را لحظه‌به‌لحظه نشان می‌دهد.
+- روش دوم (از طریق Task Board): وارد صفحه‌ی Tasks (/o/\<orgSlug>/tasks) شوید، یک Task جدید بسازید، پروژه‌ی Customer Portal v1 و گردش‌کار Architecture Review Pipeline را انتخاب کنید و روی کارت Task دکمه‌ی Start را بزنید.
+
+## گام ۵: تایید درگاه انسانی و مشاهده‌ی نتیجه
+
+وقتی اجرا به گره Approval می‌رسد، وضعیت Run به waiting_for_human تغییر می‌کند:
+
+- روی بوم زنده (از طریق نوار Live Approval Banner) یا در صفحه‌ی جزئیات اجرا (/o/\<orgSlug>/runs/\<runId>) پیشنهاد ثبت‌شده را بررسی کرده و روی Approve کلیک کنید.
+- اجرای گراف بدون تکرار فراخوانی مدل زبانی قبلی ادامه می‌یابد، به گره Output می‌رسد و با وضعیت completed پایان می‌پذیرد.

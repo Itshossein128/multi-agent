@@ -1,0 +1,49 @@
+---
+title: "Deployment checklist"
+description: "Step-by-step release checklist to promote Multi-Agent Studio from local dev to production."
+source: "docs/production-saas-readiness-gaps.md"
+status: "Reference"
+group: "Reference"
+order: 22
+---
+Use this checklist when promoting Multi-Agent Studio from a local development environment to a self-hosted staging or production deployment.
+
+<Overview items={[{"label":"Step 1","value":"Database & Explicit Migrations"},{"label":"Step 2","value":"Credential Broker + Vault + mTLS"},{"label":"Step 3","value":"Container Worker Image Digest"},{"label":"Step 4","value":"Web BFF & Execution Server Secrets"}]} />
+
+## 1. Provision PostgreSQL 16 + pgvector and run migrations
+
+Run all three migration scripts as a release step before starting application servers:
+
+- Verify automated backups, point-in-time recovery (PITR), and restore procedures before routing production traffic.
+- Ensure STUDIO_STORE=postgres is set on the execution server.
+
+```bash
+MEMORY_DATABASE_URL="postgresql://..." node infrastructure/memory/migrate.cjs
+MEMORY_DATABASE_URL="postgresql://..." node infrastructure/studio/migrate.cjs
+CREDENTIAL_BROKER_DATABASE_URL="postgresql://..." node infrastructure/broker/migrate.cjs
+```
+
+## 2. Deploy the Credential Broker with Vault and mTLS
+
+In production, the execution server refuses to start without a valid HTTPS/mTLS Credential Broker:
+
+- Configure HashiCorp Vault KV v2 (CREDENTIAL_BROKER_VAULT_ADDR, CREDENTIAL_BROKER_VAULT_TOKEN, CREDENTIAL_BROKER_VAULT_MOUNT).
+- Wire your deployment's AuthorizationSource and QuotaUsageSource into startBroker() (the standalone broker defaults to deny-all until wired).
+- Configure TLS/mTLS server certificates on the broker and client certificates on the execution server.
+- Set CREDENTIAL_BROKER_FAIL_CLOSED=true and CREDENTIAL_BROKER_TRUSTED_SERVER_DELIVERY=true (if using server-mediated CLI worker credentials).
+
+## 3. Build, scan, and pin the CLI Worker container image
+
+If any agents use the CLI backend in production, isolate them with container mode:
+
+- Build infrastructure/docker/worker.Dockerfile and push it to your private container registry.
+- Set CLI_WORKER_MODE=container and CLI_WORKER_IMAGE=registry.example.com/multi-agent-cli-worker@sha256:\<digest>.
+- Verify that the execution host can run rootless/non-root containers with read-only rootfs and disabled network.
+
+## 4. Harden the Web BFF and Execution Server
+
+Verify network topology and secrets between apps/web and apps/server:
+
+- Place apps/server on an internal private network reachable only by the apps/web BFF (and an ingress proxy for /api/webhooks/triggers/:id if using external webhooks).
+- Set a strong random AUTH_SECRET in apps/web and matching BFF principal signing credentials between apps/web and apps/server.
+- Configure company and project Cost Budgets (/o/\<orgSlug>/budgets) before enabling autonomous routines or external webhooks.

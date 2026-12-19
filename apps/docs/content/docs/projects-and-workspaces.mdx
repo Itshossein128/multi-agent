@@ -1,0 +1,51 @@
+---
+title: "Projects & project workspaces"
+description: "Create projects, attach Git repositories, configure branch overrides and manage execution workspaces."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/projects/[projectId]/page.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 8
+---
+Projects organize your tasks, repositories, and settings around a codebase or initiative. Project Workspaces let you create isolated branch and setting environments under a project so multiple agent tasks can work in parallel without colliding.
+
+<Overview items={[{"label":"Projects List","value":"/o/<orgSlug>/projects"},{"label":"Project Dashboard","value":"/o/<orgSlug>/projects/<projectId>"},{"label":"Workspaces List","value":"/o/<orgSlug>/workspaces"},{"label":"Workspace Dashboard","value":"/o/<orgSlug>/workspaces/<workspaceId>"}]} />
+
+## 1. Create, rename, and retire Projects
+
+Open Projects (/o/\<orgSlug>/projects) from the Work group in the left sidebar:
+
+- Enter a project name in New project name (or leave blank for 'Untitled project') and click Create.
+- You can also create a project inline directly from the Create Task modal on the Task Board.
+- Use Rename on any project row to update its title inline, or click Retire when a project is finished so it no longer receives new tasks.
+
+## 2. Attach Git repositories on the Project Dashboard
+
+Click any project name to open its Project Dashboard (/o/\<orgSlug>/projects/\<projectId>):
+
+- Scroll to the Repositories section.
+- Fill in Name (e.g. backend-api), Source (e.g. https://github.com/org/backend-api.git or local path), and Default branch (e.g. main), then click Attach repository.
+- To detach a repository, click Remove. If any workspace currently has uncommitted file changes for that repository, Studio warns you with a 409 conflict and asks you to confirm before discarding changes.
+
+## 3. Default Workspace vs. Explicit Project Workspaces
+
+When a project is first created, it shows 'Using default workspace — tasks attach at the project level until you create an explicit workspace.'
+
+- As soon as you need branch isolation or custom environment settings (e.g. 'Staging', 'Feature-Auth', 'QA Lab'), create an explicit Project Workspace.
+- You can create a workspace from the Project Dashboard (under Workspaces) or from the global Project workspaces page (/o/\<orgSlug>/workspaces).
+- When creating a workspace on a project with attached repositories, you can check/uncheck which repositories to include and specify a custom Git branch for each repository right at creation time!
+
+## 4. Manage branches, dirty files, and JSON overrides in the Workspace Dashboard
+
+Click any workspace name to open /o/\<orgSlug>/workspaces/\<workspaceId>:
+
+- Repository membership: Check or uncheck project repositories, edit the active Branch for each repo, and click Save repository membership.
+- Live status badges: Studio displays availability badges (ready, branch missing, unavailable) and highlights uncommitted changes along with the exact list of Changed files.
+- Settings overrides (JSON): Each workspace inherits settings from its parent project. Enter a JSON object in Settings overrides and click Save to override specific keys, or click Clear overrides to revert to project defaults.
+- Related tasks: View every task assigned to this workspace and jump straight to the Task Board.
+
+## 5. Don't confuse Project Workspaces with Studio Workspace Packages
+
+The word 'workspace' appears in two distinct places in Studio:
+
+- Project Workspaces (/o/\<orgSlug>/workspaces): Execution environments tied to a Project, its Git repositories, branches, and tasks.
+- Studio Workspace Package (Import/Export buttons in /o/\<orgSlug>/org): A portable JSON file containing your visual Workflow definitions, Agent records, and Tool records for backup or sharing.

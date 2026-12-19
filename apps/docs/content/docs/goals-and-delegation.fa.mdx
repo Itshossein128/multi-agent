@@ -1,0 +1,30 @@
+---
+title: "اهداف سازمانی، ساختار گزارش‌دهی و تفویض کار"
+description: "تعریف ساختار گزارش‌دهی (CEO، Manager، Member)، پیشنهاد استراتژی توسط CEO و تفویض اهداف به Task."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/organization/page.tsx"
+status: "Current"
+group: "عملیات Studio"
+order: 14
+---
+در صفحه‌ی Organization & Goals (/o/\<orgSlug>/organization) می‌توانید ساختار سلسله‌مراتبی عامل‌ها (CEO، Manager، Member) را تعریف کنید، از عامل مدیرعامل (CEO) درخواست پیشنهاد استراتژی نمایید و اهداف تاییدشده را به Taskهای عملیاتی تبدیل کنید.
+
+<Overview items={[{"label":"آدرس صفحه","value":"/o/<orgSlug>/organization"},{"label":"محل در منوی کناری","value":"Orchestration → Goals"},{"label":"نقش‌های سلسله‌مراتبی","value":"CEO · Manager · Member"},{"label":"وضعیت‌های هدف","value":"proposed · active · completed · cancelled"}]} />
+
+## ۱. تعریف خطوط گزارش‌دهی عامل‌ها (Reporting Lines)
+
+در بخش Reporting lines در بالای صفحه‌ی /o/\<orgSlug>/organization:
+
+- برای هر Agent نقش سازمانی آن (CEO، Manager یا Member) و مدیر مستقیمش (Manager) را انتخاب کرده و روی Save کلیک کنید.
+- تعیین حداقل یک عامل با نقش CEO امکان ثبت درخواست استراتژی خودکار را فعال می‌کند.
+
+## ۲. ثبت هدف جدید و پیشنهاد استراتژی توسط CEO
+
+در فرم New goal می‌توانید یک هدف شرکتی یا زیرهدف تعریف کنید:
+
+- عنوان (Goal title)، توضیحات، عامل مسئول (Goal owner agent)، هدف والد (Parent goal) و پروژه‌ی مرتبط را انتخاب کنید.
+- اگر گزینه‌ی CEO strategy proposal را تیک بزنید، هدف با وضعیت proposed ساخته می‌شود و یک Task استراتژی برای عامل CEO ارسال می‌گردد.
+- پس از تکمیل Task استراتژی توسط CEO و تولید خروجی، دکمه‌ی Approve روی هدف فعال می‌شود تا آن را به وضعیت active تغییر دهید.
+
+## ۳. تفویض اهداف فعال به Task و پیگیری پیشرفت
+
+در بخش Goal tree، برای هر هدف active می‌توانید عامل مورد نظر (و در صورت نیاز پروژه) را انتخاب کرده و روی Delegate to task کلیک کنید. سیستم یک Task متصل به آن هدف در بورد کانبان می‌سازد و درصد پیشرفت و خروجی Taskها را زیر همان هدف نمایش می‌دهد.

@@ -1,0 +1,88 @@
+---
+title: "شروع کار با Multi-Agent Studio"
+description: "نصب پیش‌نیازها، تنظیم فایل‌های محیطی، اجرای استک و تکمیل مراحل Onboarding سازمان."
+source: "README.md"
+status: "Current"
+group: "شروع کنید"
+order: 1
+---
+به مستندات جامع و گام‌به‌گام Multi-Agent Studio خوش آمدید. در این بخش پیش‌نیازها را نصب می‌کنید، فایل‌های محیطی (.env) را تنظیم می‌نمایید، دیتابیس PostgreSQL و استک برنامه را بالا می‌آورید، حساب کاربری می‌سازید و اولین سازمان خود را راه‌اندازی می‌کنید.
+
+<Overview items={[{"label":"رابط وب Studio","value":"http://localhost:3060"},{"label":"سرور اجرا (Hono)","value":"http://localhost:4000"},{"label":"سایت مستندات","value":"http://localhost:3070"},{"label":"PostgreSQL محلی","value":"127.0.0.1:55432 (pgvector/pg16)"}]} />
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## ۱. پیش‌نیازهای سیستم
+
+پیش از اجرای دستورات، مطمئن شوید ابزارهای زیر روی سیستم شما نصب هستند:
+
+- Node.js نسخه‌ی 20 یا بالاتر و pnpm نسخه‌ی 10.17.0.
+- Docker Desktop یا Docker Engine برای اجرای کانتینر PostgreSQL 16 + pgvector و در صورت نیاز کانتینرهای CLI Worker.
+- Git برای مدیریت مخازن کد و شاخه‌ها (Branches) در Workspaceها.
+- حداقل یک کلید API از ارائه‌دهندگان مدل (OpenAI، Anthropic یا Google Gemini) یا یک سرور مدل محلی (Ollama / LM Studio).
+
+## ۲. تنظیم فایل‌های محیطی (.env)
+
+در این پلتفرم تنظیمات وب (Control Plane) از کلیدهای حساس سرور اجرا جداست. اپ Next.js در apps/web فایل .env ریشه‌ی مخزن را نمی‌خواند؛ بنابراین هر دو فایل زیر را تنظیم کنید:
+
+- مقادیر مورد نیاز را از .env.example ریشه به apps/server/.env کپی کنید.
+- فایل apps/web/.env.local را برای احراز هویت Auth.js و ارتباط BFF با سرور اجرا بسازید.
+- مقدار MEMORY_DATABASE_URL را در هر دو فایل یکسان قرار دهید و هرگز کلیدهای واقعی را در Git کامیت نکنید.
+
+```bash
+# apps/web/.env.local
+AUTH_SECRET="replace-with-32-byte-random-secret"
+MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
+EXECUTION_SERVER_URL="http://localhost:4000"
+NEXT_PUBLIC_ORG_MEMORY_SCOPE="true"
+
+# apps/server/.env
+PORT=4000
+STUDIO_STORE="postgres"
+MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
+OPENAI_API_KEY="sk-..."
+```
+
+<Callout>در محیط توسعه می‌توانید پس از اجرای db:migrate دستور pnpm db:seed:dev را اجرا کنید تا داده‌های نمونه‌ی اولیه ساخته شوند.</Callout>
+
+## ۳. راه‌اندازی دیتابیس، اجرای Migrationها و شروع استک
+
+مهاجرت‌های دیتابیس به‌صورت صریح و خارج از زمان بالا آمدن سرور اجرا می‌شوند. دستورات زیر را در ریشه‌ی پروژه اجرا کنید:
+
+- pnpm db:dev:up کانتینر PostgreSQL 16 مجهز به pgvector را روی پورت 55432 اجرا می‌کند.
+- pnpm db:migrate جداول مربوط به حافظه (Memory) و جداول Studio را ایجاد و به‌روزرسانی می‌کند.
+- pnpm dev ابتدا بسته‌ی تایپ‌ها را می‌سازد و سپس وب (3060)، سرور اجرا (4000) و مستندات (3070) را هم‌زمان بالا می‌آورد.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## ۴. ثبت‌نام و ساخت اولین سازمان (Onboarding)
+
+مرورگر را باز کرده و به آدرس http://localhost:3060 بروید:
+
+- در صفحه‌ی /register نام، ایمیل و رمز عبور خود را وارد کنید و حساب بسازید.
+- از صفحه‌ی /login وارد شوید. در اولین ورود، به ویزارد راه‌اندازی سازمان (/onboarding/organization) هدایت می‌شوید.
+- نام سازمان (مثلاً Acme Studio)، توضیحات اختیاری، منطقه‌ی زمانی پیش‌فرض (مثلاً UTC یا Asia/Tehran) و مجوز دعوت اعضا را مشخص کرده و روی Create organization کلیک کنید.
+- پس از ساخت، به آدرس اختصاصی سازمان خود (/o/\<orgSlug>/projects) منتقل می‌شوید.
+
+## ۵. بررسی صحت نصب و Build
+
+برای اطمینان از سلامت کامل تایپ‌ها، تست‌ها و باندل‌های تولیدی، دستورات زیر را اجرا کنید:
+
+```bash
+pnpm test --runInBand
+pnpm --filter server build
+pnpm --filter web build
+pnpm build:docs
+```
+
+<Callout title="آماده‌ی ساخت اولین گردش‌کار هستید؟">به صفحه‌ی «اولین Workflow شما» بروید تا در ۱۰ دقیقه یک پروژه، یک Agent، یک گراف تصویری و یک اجرای واقعی با تایید انسانی بسازید.</Callout>

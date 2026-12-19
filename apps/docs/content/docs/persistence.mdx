@@ -1,0 +1,35 @@
+---
+title: "Persistence & restart recovery"
+description: "Understand what survives a server restart and how queued or paused runs recover from snapshots."
+source: "docs/phase-9-persistence.md"
+status: "Current"
+group: "Operate Studio"
+order: 18
+---
+Multi-Agent Studio is designed to survive process restarts without losing your work or repeating expensive LLM calls. Learn what is stored durably in PostgreSQL versus what lives in process memory.
+
+<Overview items={[{"label":"Durable Store","value":"PostgreSQL 16 (STUDIO_STORE=postgres)"},{"label":"Checkpoints","value":"LangGraph state + Run Snapshots"},{"label":"Paused Work","value":"waiting_for_human resumes without re-running upstream nodes"}]} />
+
+## 1. What is persisted in PostgreSQL
+
+When STUDIO_STORE=postgres and MEMORY_DATABASE_URL are configured, the following records are stored durably in PostgreSQL:
+
+- Organizations, users, memberships, invitations, projects, project repositories, and project workspaces.
+- Agent records, heartbeat configs, Tool records, and Workflow definitions (including archetype configs).
+- Tasks, task dependencies, Runs, immutable Run snapshots, RunEvents, and Human Approval records.
+- Long-term memories and vector embeddings (pgvector), Cost Budgets, Recurring Routines, and Webhook Triggers.
+
+## 2. Immutable Run Snapshots
+
+When a run starts, the execution server captures a frozen snapshot of the WorkflowDefinition, referenced Agent records, and Tool records.
+
+- Editing a workflow or agent later in the UI does not corrupt or alter an already-running or historical run.
+- Replay and canvas inspection always read the snapshot recorded for that specific runId.
+
+## 3. What happens across a server restart
+
+Understanding recovery boundaries helps operators manage deployments safely:
+
+- Queued runs: Re-queued and recovered from their durable snapshots on startup.
+- Waiting for human approvals: The paused LangGraph checkpoint and Approval record live in PostgreSQL. Even if the server restarts while waiting for a human, clicking Approve or Reject after restart resumes the run from the checkpoint without repeating prior LLM calls.
+- Process-local resources: Active SSE browser streams, in-flight child processes, and in-memory rate limit counters are process-local. Browser clients automatically reconnect SSE streams.

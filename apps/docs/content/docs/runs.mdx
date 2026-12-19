@@ -1,0 +1,44 @@
+---
+title: "Monitor, control & replay runs"
+description: "Use the live dashboard, filter run history, inspect node timelines, resolve approvals and replay executions."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/runs/[runId]/page.tsx"
+status: "Current"
+group: "Operate Studio"
+order: 17
+---
+Every execution in Studio—whether started from the Workflow Canvas, Task Board, Routine Scheduler, or Inbound Webhook—produces a durable Run record with a live event stream, graph visualization, and replayable timeline.
+
+<Overview items={[{"label":"Live Dashboard","value":"/o/<orgSlug>"},{"label":"Runs History","value":"/o/<orgSlug>/runs"},{"label":"Run Detail & Replay","value":"/o/<orgSlug>/runs/<runId>"},{"label":"Run Statuses","value":"queued · running · waiting_for_human · completed · failed · cancelled"}]} />
+
+## 1. Live Operations Dashboard (/o/\<orgSlug>)
+
+Your organization home page is a real-time command center:
+
+- Header Metrics (StatCards): Track active agents, queued tasks, completed runs, and token/cost totals.
+- Interactive React Flow Preview: Preview your saved workflow topology right on the dashboard.
+- Active Running Agents & Queue/Failed Incidents: Monitor in-flight work and spot failed runs immediately.
+- Completed Tasks & Token/Cost Analytics: Review throughput and spend across recent executions.
+
+## 2. Filter Runs History (/o/\<orgSlug>/runs)
+
+Open Runs (/o/\<orgSlug>/runs) to search and filter every historical or active execution:
+
+- Filter by Workflow ID, Task ID, Status (queued, running, waiting_for_human, completed, failed, cancelled), and From / To timestamps.
+- The list auto-refreshes every 5 seconds so you can watch queued and running attempts progress.
+- Click any run ID or the Open button to inspect its full execution detail.
+
+## 3. Inspect Run Detail, Runtime Graph, and Event Timeline
+
+On /o/\<orgSlug>/runs/\<runId>, Studio shows two synchronized panels:
+
+- Workflow execution (left): Renders the snapshot of the workflow graph used by this run, showing per-node status icons (spinning loader for running, amber clock for paused/approval, green check for completed, red X for failed) and highlighting traversed edges.
+- Event timeline (right): Streams sanitized RunEvent records in chronological order—including node starts/completions, ReAct tool calls, memory reads/writes, policy checks, and approval decisions.
+- Open on canvas: Click Open on canvas in the top right header to jump into the full Visual Workflow Editor attached to this runId (/o/\<orgSlug>/org?workflowId=...&runId=...).
+
+## 4. Cancel, Retry, and handle failures systematically
+
+Use the run header actions and failure classification to operate reliably:
+
+- Cancel: Available while a run is queued, running, or waiting_for_human.
+- Retry run: Available when a run is failed or cancelled; spawns a fresh run attempt from the workflow.
+- Classify failures first: Before clicking retry, check the timeline to see whether the failure was caused by input validation, RBAC/policy, budget cap, provider rate limit, tool error, or human rejection.

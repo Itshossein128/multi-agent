@@ -1,0 +1,23 @@
+---
+title: "بودجه‌بندی و کنترل هزینه (Cost Budgets)"
+description: "تعیین سقف هزینه‌ی ماهانه (USD) برای شرکت، عامل‌ها و پروژه‌ها همراه با رزرو پیش از اجرا."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/budgets/page.tsx"
+status: "Current"
+group: "عملیات Studio"
+order: 16
+---
+صفحه‌ی Cost Budgets (/o/\<orgSlug>/budgets) امکان تعیین سقف هزینه‌ی ماهانه به دلار (USD) را در سه سطح شرکت (Company)، عامل (Agent) و پروژه (Project) فراهم می‌کند تا پیش از فراخوانی مدل زبانی، بودجه رزرو و کنترل شود.
+
+<Overview items={[{"label":"آدرس صفحه","value":"/o/<orgSlug>/budgets"},{"label":"محل در منو","value":"Operations → Budgets"},{"label":"سطوح بودجه","value":"Company · Agent · Project"},{"label":"نحوه‌ی اعمال","value":"رزرو پیش از اجرا (Fail-Closed)"}]} />
+
+## ۱. سازوکار رزرو بودجه پیش از اجرا
+
+پیش از هر فراخوانی Agent، مقدار تخمینی هزینه در فیلد reservedUsd رزرو می‌شود. اگر مجموع spentUsd + reservedUsd از سقف limitUsd عبور کند، اجرا پیش از ارسال درخواست به ارائه‌دهنده‌ی LLM متوقف می‌شود و پس از اتمام موفق، هزینه‌ی واقعی جایگزین مبلغ رزروشده می‌گردد.
+
+## ۲. تنظیم سقف بودجه و آستانه‌ی هشدار
+
+در صفحه‌ی /o/\<orgSlug>/budgets:
+
+- دامنه‌ی بودجه (Company، Agent یا Project) و هدف آن را انتخاب کنید.
+- مبلغ سقف ماهانه (Monthly USD) و درصد هشدار (Alert at % مثلاً 80%) را وارد کرده و Save budget را بزنید.
+- در بخش Current period نوار پیشرفت مصرف و در بخش Alerts تاریخچه‌ی عبور از آستانه‌ی هشدار یا سقف بودجه را مشاهده کنید.

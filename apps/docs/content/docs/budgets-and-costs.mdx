@@ -1,0 +1,35 @@
+---
+title: "Cost budgets & spend guardrails"
+description: "Set monthly USD caps for your company, agents and projects with pre-execution spend reservation."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/budgets/page.tsx"
+status: "Current"
+group: "Operate Studio"
+order: 16
+---
+Prevent runaway token bills before they happen. The Cost Budgets page (/o/\<orgSlug>/budgets) lets you configure monthly USD spending caps for your entire company, individual agents, or specific projects—with automatic pre-execution reservation.
+
+<Overview items={[{"label":"UI Route","value":"/o/<orgSlug>/budgets"},{"label":"Sidebar Location","value":"Operations → Budgets"},{"label":"Budget Scopes","value":"Company · Agent · Project"},{"label":"Enforcement","value":"Pre-execution reservation (Fail-closed)"}]} />
+
+## 1. How pre-execution budget reservation works
+
+Unlike passive analytics dashboards that only report overspending after the fact, Multi-Agent Studio enforces budgets proactively:
+
+- Before an agent step executes, BudgetService estimates the invocation cost and reserves that amount (reservedUsd) against all applicable budgets (Company, Agent, and Project).
+- If spentUsd + reservedUsd + estimatedCost would exceed limitUsd on any matching budget scope, the invocation is blocked before calling the LLM provider.
+- When the step finishes, the reservation is released and replaced with the actual spentUsd calculated from provider token usage.
+
+## 2. Configure a Company, Agent, or Project budget
+
+Open Budgets (/o/\<orgSlug>/budgets) from the Operations group in the left sidebar:
+
+- Select the Budget scope: Company (applies to all runs in the organization), Agent (caps a specific agent), or Project (caps all tasks linked to a specific project).
+- If you chose Agent or Project, select the target from the second dropdown.
+- Set Monthly USD (from $0.01 to $1,000,000) and Alert at % (1% to 100%, e.g. 80%).
+- Click Save budget.
+
+## 3. Monitor current period usage and threshold alerts
+
+Below the configuration form, Studio displays real-time budget health:
+
+- Current period cards: Show spent USD, currently reserved USD, total monthly limit, a visual progress bar, alert threshold percentage, and the monthly renewal date.
+- Alerts feed: Records a timestamped alert entry whenever a Company, Agent, or Project budget crosses its warning threshold (thresholdPercent) or hits its hard cap (limitUsd).

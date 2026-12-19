@@ -1,0 +1,56 @@
+---
+title: "System architecture"
+description: "The Next.js control plane, Hono execution server, LangGraph compiler and persistence boundaries."
+source: "docs/architecture.md"
+status: "Current"
+group: "Learn the model"
+order: 5
+---
+Multi-Agent Studio is architected around strict separation of concerns: the Next.js browser app acts as the control plane, the Hono server enforces policy and compiles workflows into LangGraph state machines, PostgreSQL provides durable tenant-isolated storage, and the Credential Broker and Container Workers isolate secrets and untrusted execution.
+
+<Overview items={[{"label":"Control Plane","value":"apps/web (Next.js 16 + Auth.js + BFF)"},{"label":"Execution Boundary","value":"apps/server (Hono + LangGraph)"},{"label":"Durable Storage","value":"PostgreSQL 16 + pgvector + RLS"},{"label":"Secret & OS Isolation","value":"Credential Broker + Container Workers"}]} />
+
+```mermaid
+flowchart LR
+  Browser["Browser / Next.js<br/>Control plane & BFF"] --> Hono["Hono execution server<br/>Auth · RBAC · compile"]
+  Hono --> Runtime["LangGraph runtime<br/>Agents · tools · memory"]
+  Runtime --> PG["PostgreSQL 16 + pgvector<br/>durable state & RLS"]
+  Runtime --> Broker["Credential Broker<br/>short-lived single-use leases"]
+  Runtime --> Worker["Container worker<br/>isolated CLI execution"]
+```
+
+## 1. Control Plane and BFF (apps/web)
+
+The Next.js application renders the authenticated UI and hosts the Backend-for-Frontend (BFF) API routes under /api/...
+
+- Authenticates users via Auth.js session cookies.
+- Resolves organization membership (/o/[orgSlug]) against studio_organizations and studio_organization_memberships.
+- Signs short-lived, HMAC-verified internal principal headers when forwarding requests to /api/o/[orgSlug]/execution/[...path] on the execution server.
+- Never holds provider API keys or executes LLM/tool calls directly.
+
+## 2. Execution Server and Compiler (apps/server & src/)
+
+The Hono execution server is the single authority for validation, policy enforcement, compilation, and runtime orchestration:
+
+- Verifies the BFF principal assertion, tenant membership, and role permissions (RBAC).
+- Validates workflow topology, node contracts, archetype constraints, and recursion guards.
+- Compiles a saved WorkflowDefinition into an executable LangGraph StateGraph with checkpointing and interrupt/resume support.
+- Streams sanitized RunEvent records back to the browser over Server-Sent Events (SSE).
+
+## 3. Runtime Subsystems
+
+Inside the execution boundary, dedicated runtime services handle each capability:
+
+- AgentRuntime & Executors: Dispatches agent steps to API providers (OpenAI, Anthropic, Google), local models (Ollama, LM Studio), allowlisted processes, webhooks, or CLI workers.
+- ToolRuntime: Validates input/output schemas and executes function, HTTP (with anti-SSRF protection), database, search, and MCP tools.
+- MemoryService: Manages tenant- and namespace-scoped semantic, episodic, and procedural memories backed by pgvector embeddings.
+- RoutineScheduler & TriggerOutbox: Polls due cron/interval routines and dispatches webhook/routine triggers reliably.
+- BudgetService: Reserves estimated USD cost prior to agent execution and reconciles actual spend upon completion.
+
+## 4. Persistence, Credential Broker, and Workers
+
+External boundaries keep state durable and secrets isolated:
+
+- PostgreSQL 16 + pgvector: Stores organizations, users, projects, workspaces, agents, tools, workflows, tasks, runs, run snapshots, events, approvals, budgets, routines, webhooks, and vector memories with Row-Level Security (RLS).
+- Credential Broker (src/broker/): Issues short-lived, single-use credential leases backed by HashiCorp Vault KV v2 or encrypted stores, with SHA-256 hash-chained audit logs.
+- CLI Worker Runtime: Runs untrusted CLI agent tasks inside rootless, read-only, network-disabled Docker containers pinned by SHA-256 image digest.

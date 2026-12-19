@@ -1,0 +1,43 @@
+---
+title: "Memory Explorer & long-term recall"
+description: "Store, search and inspect tenant-aware semantic, episodic and procedural memory across scopes."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/org/memory/page.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 13
+---
+Multi-Agent Studio combines short-term run checkpoints with tenant-aware, pgvector-backed long-term memory. Use the Memory Explorer (/o/\<orgSlug>/org/memory) to inspect, search, and manage stored memories across scopes.
+
+<Overview items={[{"label":"Memory Explorer URL","value":"/o/<orgSlug>/org/memory"},{"label":"Memory Scopes","value":"organization · agent · workflow · project · user"},{"label":"Memory Kinds","value":"semantic · episodic · procedural"},{"label":"Storage Engine","value":"PostgreSQL 16 + pgvector"}]} />
+
+## 1. Short-term run state vs. Long-term memory
+
+Studio separates ephemeral execution state from durable knowledge:
+
+- Short-term state (Working / Run memory): Holds node outputs, conversation turns, and LangGraph checkpoints for a single run (or across steps sharing a sessionKey within a run).
+- Long-term memory (MemoryService): Stores durable facts, past episodes, and reusable procedures in PostgreSQL with pgvector embeddings for semantic similarity retrieval across runs.
+
+## 2. Understand Memory Scopes and Kinds
+
+Every long-term memory belongs to an explicit Namespace (\{ scope, id \}) and has a specific Kind:
+
+- Scopes: agent (private to one agent ID), workflow (shared across runs of a workflow ID), project (shared across a project ID), user (scoped to a user ID), and organization (tenant-wide when NEXT_PUBLIC_ORG_MEMORY_SCOPE=true).
+- semantic: Facts, domain concepts, architectural decisions, and reference knowledge.
+- episodic: Timestamped summaries of past run outcomes, incidents, and interactions.
+- procedural: Reusable how-to playbooks, successful tool sequences, and workflow recipes.
+
+## 3. Browse and search in the Memory Explorer
+
+Open /o/\<orgSlug>/org/memory (from the Org workflow studio or directly by URL):
+
+- Bearer token (optional): Leave blank to use your current organization session credentials, or paste a manual token override.
+- Namespace scope & Namespace ID: Pick the scope (e.g. agent or organization) and enter the corresponding ID (when scope is organization, Studio auto-fills your organization ID).
+- Kind filter: Filter by All kinds, semantic, episodic, or procedural.
+- List recent vs. Search: Click List recent to browse the latest 50 memories in that namespace, or enter a query in Search text and click Search to run relevance-scored vector recall.
+
+## 4. Inspect provenance and delete stale memories
+
+Every memory record preserves full provenance so you always know where a piece of knowledge came from:
+
+- Click any memory row in the Results list to expand its full JSON payload, including subject, content, importance score, status, and source metadata (agentId, runId, workflowId).
+- Click Delete to remove an outdated or incorrect memory. Note: deleting organization-scoped memories requires an owner or admin role (members and viewers see a Read-only badge).

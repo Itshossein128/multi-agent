@@ -1,0 +1,25 @@
+---
+title: "راهنمای عیب‌یابی (Troubleshooting)"
+description: "راهنمای تشخیص و رفع خطاهای ورود، اعتبارسنجی گراف، انسداد Task، تایید انسانی، بودجه و Workerها."
+source: "docs/verification.md"
+status: "Current"
+group: "مرجع"
+order: 23
+---
+راهنمای سریع تشخیص و برطرف کردن خطاهای رایج در احراز هویت، اعتبارسنجی گراف، اجرای Task، تایید انسانی و Workerها.
+
+## ۱. خطای ورود یا دریافت 404 در مسیر /o/\<orgSlug>
+
+اجرای دیتابیس (pnpm db:dev:up)، اعمال مهاجرت‌ها (pnpm db:migrate) و یکسان بودن MEMORY_DATABASE_URL و AUTH_SECRET را بررسی کنید. همچنین مطمئن شوید کاربر فعلی عضو فعال آن سازمان است.
+
+## ۲. غیرفعال بودن دکمه‌ی Run در ویرایشگر گراف
+
+روی دکمه‌ی Validate در نوار ابزار کلیک کنید تا اولین گره یا تنظیم دارای خطا (مانند حلقه در Linear Pipeline یا نبودن Supervisor Hub) مشخص شود.
+
+## ۳. عدم شروع Task یا توقف در waiting_for_human
+
+اگر Task به دلیل وابستگی مسدود است، ابتدا Taskهای پیش‌نیاز را کامل کنید. اگر وضعیت Run روی waiting_for_human است، از پنل Approval در صفحه‌ی Run یا روی بوم زنده، پیشنهاد را Approve یا Reject نمایید.
+
+## ۴. خطای اجرای CLI Agent در ویندوز
+
+در ویندوز به جای اسکریپت‌های .cmd، مسیر فایل .exe اصلی را در CLI_AGENT_ALLOWED_EXECUTABLES قرار دهید.

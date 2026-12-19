@@ -1,0 +1,55 @@
+---
+title: "Account, organizations & workspace navigation"
+description: "Sign in, complete organization onboarding, invite members, manage roles and navigate the Studio shell."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/settings/page.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 7
+---
+Learn how to create your account, set up or switch organizations, invite team members with role-based permissions, customize light/dark appearance, and navigate the Studio shell.
+
+<Overview items={[{"label":"Auth Routes","value":"/register, /login, /onboarding/organization"},{"label":"Invitations Route","value":"/invitations"},{"label":"Org Settings Route","value":"/o/<orgSlug>/settings"},{"label":"Roles","value":"owner · admin · member · viewer"}]} />
+
+## 1. Registration, sign-in, and Organization Onboarding
+
+Every user authenticates with their own account and works inside one or more organizations:
+
+- Register at /register with your name, email, and password, then sign in at /login.
+- If you do not belong to an organization yet, you are guided to /onboarding/organization.
+- In the setup wizard, enter your Organization name (up to 120 characters), optional Description, Default timezone (e.g. UTC or Asia/Tehran), and toggle Allow members to invite others.
+- Your wizard draft is automatically saved in sessionStorage while you type, and you can also click View organization invitations at the top if a teammate already invited you.
+
+## 2. Navigating the Studio App Shell
+
+Once inside an organization (/o/\<orgSlug>/...), the Studio layout provides three main areas:
+
+- Top Header: Shows live connection status (Live / Connecting...), the Launch Agent Task quick-dispatch button, the Appearance Toggle (Dark / Light theme), and your User Menu.
+- Left Sidebar — Organization Switcher: Switch between any organization you belong to or create a new one.
+- Left Sidebar — Navigation Groups: Divided into Work (Dashboard, Tasks, Projects, Project workspaces), Orchestration (Org workflow studio, Goals, Routines), and Operations (Budgets, Webhooks, Settings). You can collapse the sidebar to an icon rail using the Collapse button.
+
+## 3. Updating organization profile and URL slug
+
+Owners and admins can update the organization's display name and URL slug in Settings (/o/\<orgSlug>/settings):
+
+- Open Settings in the left sidebar under Operations.
+- Under Organization profile, edit the Organization name or Organization slug and click Save changes.
+- If you change the slug, Studio automatically redirects your browser to /o/\<new-slug>/settings.
+
+<Callout>Changing the organization slug invalidates old bookmarked URLs that used the previous slug (they will return 404).</Callout>
+
+## 4. Inviting members, accepting invitations, and managing roles
+
+Collaborate safely with role-based access control:
+
+- To invite a teammate: In /o/\<orgSlug>/settings, enter their registered user email, choose an Invitation role (admin, member, or viewer; owners can also invite as owner), and click Invite member.
+- To accept an invitation: The invited user visits /invitations, reviews the organization name and role, and clicks Accept invitation.
+- To manage existing members: In the members table in Settings, owners and admins can change a user's role dropdown, click Suspend (and later Restore), or click Remove.
+- Protected owner safeguard: Studio prevents removing, suspending, or demoting the last active owner of an organization.
+
+## 5. Deleting an organization (Danger Zone)
+
+Only an organization owner can permanently delete an organization:
+
+- Scroll to the Danger Zone at the bottom of /o/\<orgSlug>/settings.
+- Type the exact organization name to confirm and click Delete this organization.
+- Studio purges all associated projects, workspaces, workflows, tasks, runs, memories, and broker state.

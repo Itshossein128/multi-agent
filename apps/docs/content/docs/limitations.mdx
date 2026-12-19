@@ -1,0 +1,34 @@
+---
+title: "Limitations & roadmap"
+description: "What is proven in automated suites, what is deployment-specific and what is on the roadmap."
+source: "docs/implementation-gaps.md"
+status: "Reference"
+group: "Reference"
+order: 24
+---
+Multi-Agent Studio documents clearly what is proven in automated test suites, what requires deployment-specific wiring, and what is planned next on the roadmap.
+
+<Overview items={[{"label":"Automated Suite","value":"63+ suites / 900+ tests green"},{"label":"Broker Persistence","value":"Proven on PostgreSQL 16"},{"label":"Deployment Boundaries","value":"Shared rate-limit store, real mTLS certs, prod Vault"}]} />
+
+## 1. Known deployment-specific gaps
+
+When deploying multi-instance clusters in production, account for these architectural boundaries:
+
+- Process-local rate limiting: The Credential Broker and inbound webhook rate limiters currently track counters in process memory. Multi-instance broker deployments should place a shared rate-limit store or API gateway in front.
+- Standalone broker directory wiring: The standalone broker entrypoint (src/broker/server.ts) defaults to deny-all authorization until wired to your deployment's AuthorizationSource and QuotaUsageSource.
+- Server-mediated worker credential delivery: CLI worker credentials are currently resolved by the execution server and injected into the worker runtime; direct worker-to-broker lease consumption is a future milestone.
+
+## 2. Verification proof boundaries
+
+We distinguish between local test harness verification and live infrastructure proof:
+
+- mTLS transport is code-verified in unit/integration tests, but real certificate chains must be verified in your target deployment environment.
+- VaultSecretStore is proven against a specification-compliant fake HTTP KV v2 server in automated tests; always run smoke tests against your live HashiCorp Vault cluster during staging.
+
+## 3. Next roadmap milestones
+
+Upcoming engineering priorities for the platform:
+
+- Distributed Redis/PostgreSQL rate-limiting for multi-instance broker and webhook clusters.
+- Worker-direct single-use lease consumption from isolated container workers.
+- Expanded OpenTelemetry / Langfuse trace correlation across nested subgraphs and autonomous routines.

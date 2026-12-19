@@ -1,0 +1,44 @@
+---
+title: "Security model"
+description: "Trust boundaries, RBAC, PostgreSQL RLS, zero-secret domain records, worker sandboxes and fail-closed defaults."
+source: "docs/architecture.md"
+status: "Current"
+group: "Learn the model"
+order: 6
+---
+Security in Multi-Agent Studio is built on explicit trust boundaries and fail-closed defaults. Every layer assumes browser inputs are untrusted, secrets never enter domain records, and production services refuse to start if security prerequisites are missing.
+
+<Overview items={[{"label":"Browser Trust","value":"Untrusted (server validates all inputs)"},{"label":"Tenant Isolation","value":"RBAC + PostgreSQL Row-Level Security"},{"label":"Secret Storage","value":"Zero secrets in records (Broker leases)"},{"label":"Production Mode","value":"Fail-closed (no silent dev fallbacks)"}]} />
+
+## 1. The browser is never authoritative
+
+All payloads coming from the browser—including workflow graphs, agent configs, tool parameters, and URL slugs—are treated as untrusted input.
+
+- The Next.js BFF authenticates the user session and verifies active organization membership before forwarding any request.
+- The execution server independently verifies the signed principal assertion, tenant ownership, and role permissions on every route.
+- Forged initiator headers or cross-tenant IDs are rejected with 401/403/404 before touching domain logic.
+
+## 2. Zero secrets in domain records (assertNoCredentials)
+
+API keys, tokens, passwords, and private keys are strictly forbidden inside Agent records, Tool configurations, Workflow definitions, metadata fields, and Run events.
+
+- Both client and server run assertNoCredentials() on agent, tool, and workflow payloads and reject any field that looks like a raw secret or credential key.
+- Instead of raw keys, configurations reference a server-owned provider name or a Credential Broker alias.
+- Inbound webhook signing secrets are generated once, encrypted at rest, and never returned in subsequent GET responses.
+
+## 3. Multi-tenant isolation and Row-Level Security (RLS)
+
+Every resource belongs to an organization (tenant_id):
+
+- Composite foreign keys and PostgreSQL Row-Level Security (RLS) policies prevent cross-tenant reads or writes even if a query omits a filter.
+- Organization deletion purges tenant data across Studio tables, memory namespaces, and broker leases in a fail-closed transaction.
+
+## 4. Worker sandboxing and Anti-SSRF guardrails
+
+Executing external commands or HTTP requests is tightly constrained:
+
+- Local CLI workers (CLI_WORKER_MODE=local) are for trusted development only and enforce executable path allowlists (CLI_AGENT_ALLOWED_EXECUTABLES) and workspace root checks.
+- Container CLI workers (CLI_WORKER_MODE=container) enforce a digest-pinned image (@sha256:...), non-root UID/GID, read-only root filesystem, dropped Linux capabilities, no-new-privileges, PID/memory/CPU limits, and disabled networking by default.
+- HTTP tools and webhook agents validate target URLs against private IP ranges, loopback addresses, and cloud metadata endpoints to prevent Server-Side Request Forgery (SSRF).
+
+<Callout title="Core security principle">Every boundary has one clear owner, an explicit authorization check, and a fail-closed failure mode. Production never silently falls back to development defaults.</Callout>

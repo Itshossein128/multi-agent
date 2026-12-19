@@ -1,0 +1,58 @@
+---
+title: "Recurring routines & inbound webhooks"
+description: "Schedule cron/interval routines with misfire policies and trigger workflows from HMAC-signed webhooks."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/routines/page.tsx"
+status: "Current"
+group: "Operate Studio"
+order: 15
+---
+Run your workflows and agents automatically without manual clicks. Use Routines (/o/\<orgSlug>/routines) for cron and interval schedules, and Inbound Webhooks (/o/\<orgSlug>/webhooks) for event-driven triggers from GitHub, Stripe, or CI/CD pipelines.
+
+<Overview items={[{"label":"Routines Route","value":"/o/<orgSlug>/routines (Orchestration → Routines)"},{"label":"Webhooks Route","value":"/o/<orgSlug>/webhooks (Operations → Webhooks)"},{"label":"Schedule Types","value":"Cron Expression · Interval (every:Ns)"},{"label":"Webhook Auth","value":"HMAC-SHA256 Signing Secret + Rate Limit"}]} />
+
+## 1. Create a Recurring Routine (Cron or Interval)
+
+Open Routines (/o/\<orgSlug>/routines) from the Orchestration sidebar group and click Create Routine:
+
+- Name & Description: e.g. Daily Queue Sweeper or Nightly Security Audit.
+- Schedule Type & Expression: Choose Cron Expression (e.g. 0 9 * * 1-5 for 9:00 AM Monday–Friday) or Interval (e.g. every:300s for every 5 minutes).
+- Timezone: Enter any valid IANA timezone (e.g. UTC, America/New_York, Europe/London, Asia/Tehran).
+- Preview Next Runs: Click Preview Next Runs inside the modal to verify your expression and see the exact next 5 trigger timestamps localized to your timezone!
+- Target Type & Target ID: Choose Workflow or Agent and paste its ID.
+- Misfire Policy: Choose how Studio handles triggers missed while the server was down: Skip (ignore missed runs), Coalesce (collapse missed runs into a single immediate run), or Enqueue (run every missed trigger in order).
+
+## 2. Pause, resume, and inspect Routine Execution History
+
+Each routine card displays its Active/Paused badge, schedule, timezone, target, misfire policy, and relative Next / Last run times:
+
+- Click the Pause / Play icon button to pause or resume a routine at any time.
+- Click the History icon button to open the Execution History modal, showing each trigger's status (success, failed, skipped), timestamp, error message, and linked Run ID.
+- Use the top-right language button (فارسی / English) to toggle the Routines interface between English and Persian.
+
+## 3. Create an Inbound Webhook Trigger
+
+Open Webhooks (/o/\<orgSlug>/webhooks) from the Operations sidebar group and click Create Webhook Trigger:
+
+- Enter a Name (e.g. GitHub Pull Request Webhook) and optional Description.
+- Select Target Type (Workflow or Agent) and enter the Target ID.
+- Set Rate Limit (requests / min) between 1 and 1000 (default 60 req/min) and click Save Webhook Trigger.
+- Save your Signing Secret immediately: Studio displays the generated signingSecret once in a modal. Copy it to your password manager or webhook producer—it is never shown again in plaintext.
+
+## 4. Send HMAC-SHA256 signed requests and inspect Delivery Logs
+
+Each webhook card shows its inbound endpoint: POST /api/webhooks/triggers/\<triggerId>. Producers must sign the raw JSON request body with HMAC-SHA256 using the signing secret:
+
+- Rotate Secret (Key icon): Immediately invalidates the old signing secret and reveals a new one.
+- Delivery Log (Activity icon): Opens the audit log of inbound HTTP deliveries showing HTTP status code, ACCEPTED / REJECTED badge, duration in milliseconds, error reason, and payload summary keys.
+
+```bash
+# Example: Compute HMAC-SHA256 signature and trigger the webhook
+BODY='{"event":"pull_request.opened","pr":42}'
+SECRET="your-webhook-signing-secret"
+SIG=$(printf "%s" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+
+curl -X POST "http://localhost:4000/api/webhooks/triggers/<triggerId>" \
+  -H "Content-Type: application/json" \
+  -H "X-Hub-Signature-256: sha256=$SIG" \
+  -d "$BODY"
+```

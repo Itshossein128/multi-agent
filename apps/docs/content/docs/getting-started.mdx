@@ -1,0 +1,89 @@
+---
+title: "Getting started"
+description: "Install prerequisites, configure environment files, start the stack and complete onboarding."
+source: "README.md"
+status: "Current"
+group: "Start here"
+order: 1
+---
+Welcome to Multi-Agent Studio. This step-by-step guide walks you through installing prerequisites, configuring environment files, starting PostgreSQL and the application stack, creating your user account, and completing organization onboarding.
+
+<Overview items={[{"label":"Studio Web UI","value":"http://localhost:3060"},{"label":"Execution Server","value":"http://localhost:4000"},{"label":"Documentation Site","value":"http://localhost:3070"},{"label":"Local PostgreSQL","value":"127.0.0.1:55432 (pgvector/pg16)"}]} />
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## 1. Prerequisites
+
+Make sure the following tools are installed on your machine before cloning and running the workspace:
+
+- Node.js 20+ (LTS recommended) and pnpm 10.17.0 (corepack enable).
+- Docker Desktop or Docker Engine (used to run the local PostgreSQL 16 + pgvector database container, or to run isolated container CLI workers).
+- Git (required for repository management and workspace checkouts).
+- At least one AI provider API key (OpenAI, Anthropic, or Google Gemini) or a local model server (Ollama / LM Studio) if you want live LLM completions.
+
+## 2. Configure environment files
+
+Multi-Agent Studio separates browser control-plane configuration from execution-server secrets. Next.js in apps/web does not automatically read the repository root .env, so configure both files explicitly:
+
+- Copy relevant variables from the root .env.example into apps/server/.env for the Hono execution server.
+- Create apps/web/.env.local for the Next.js web app and BFF (Backend-for-Frontend).
+- Set identical database URLs (MEMORY_DATABASE_URL) and shared BFF assertion secrets so the web app and execution server can authenticate requests.
+- Never commit real API keys or secrets to Git.
+
+```bash
+# apps/web/.env.local
+AUTH_SECRET="replace-with-32-byte-random-secret"
+MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
+EXECUTION_SERVER_URL="http://localhost:4000"
+NEXT_PUBLIC_ORG_MEMORY_SCOPE="true"
+
+# apps/server/.env
+PORT=4000
+STUDIO_STORE="postgres"
+MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
+OPENAI_API_KEY="sk-..."
+```
+
+<Callout>In local development, you can also run pnpm db:seed:dev after migrating to populate sample development data.</Callout>
+
+## 3. Start PostgreSQL, run migrations, and launch Studio
+
+Database migrations are explicit and never run silently inside application startup. Run the commands below from the repository root:
+
+- pnpm db:dev:up starts the PostgreSQL 16 + pgvector container on 127.0.0.1:55432.
+- pnpm db:migrate applies both the memory schema and the Studio control-plane schema.
+- pnpm dev builds @multi-agent/types and starts Web (3060), Server (4000), and Docs (3070) in parallel.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## 4. Register your account and create an organization
+
+Open http://localhost:3060 in your browser to complete your first-time setup:
+
+- Go to /register and create an account with your name, email address, and password.
+- Sign in at /login. On first login without an organization, Studio redirects you to /onboarding/organization.
+- In the Organization Onboarding Wizard, enter your Organization Name (e.g. Acme Studio), an optional description, Default Timezone (e.g. UTC), and choose whether members can invite others.
+- Click Create organization. Studio provisions your tenant boundary and redirects you to /o/\<your-org-slug>/projects.
+
+## 5. Verify your installation
+
+Before shipping code or deploying, run the test and build checks from the repository root to confirm all packages and types compile cleanly:
+
+```bash
+pnpm test --runInBand
+pnpm --filter server build
+pnpm --filter web build
+pnpm build:docs
+```
+
+<Callout title="Ready for your first agentic run?">Continue to Your first workflow for a guided 10-minute walkthrough that creates a project, registers an agent, builds a visual graph, and executes a task.</Callout>

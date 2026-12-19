@@ -1,0 +1,28 @@
+---
+title: "مدیریت Taskها و بورد کانبان"
+description: "ساخت Task متصل به پروژه و Workspace، تعریف وابستگی‌ها، فیلتر بورد کانبان و کنترل چرخه‌ی اجرا."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/tasks/page.tsx"
+status: "Current"
+group: "ساخت با Studio"
+order: 11
+---
+بورد Tasks (/o/\<orgSlug>/tasks) گردش‌کارها و عامل‌های شما را به کارهای عملیاتی قابل پیگیری، اولویت‌بندی، فیلتر و اجرا تبدیل می‌کند.
+
+<Overview items={[{"label":"آدرس بورد Task","value":"/o/<orgSlug>/tasks"},{"label":"ارسال سریع از هدر","value":"دکمه‌ی Launch Agent Task در نوار بالا"},{"label":"ستون‌های بورد","value":"Backlog · In Progress · Review · Done"},{"label":"لینک مستقیم","value":"/o/<orgSlug>/tasks?taskId=<id>"}]} />
+
+## ۱. ساخت Task و ارسال سریع (Quick Dispatch)
+
+برای ثبت کار جدید می‌توانید از دکمه‌ی + بالای هر ستون در صفحه‌ی /o/\<orgSlug>/tasks استفاده کنید، یا از هر جای برنامه روی دکمه‌ی Launch Agent Task در هدر بالا کلیک کرده و نیازمندی خود را مستقیماً به صف اجرا بفرستید.
+
+## ۲. اتصال Task به پروژه، Workspace، گردش‌کار و وابستگی‌ها
+
+در پنجره‌ی Create Task جزئیات زیر را مشخص کنید:
+
+- عنوان (Title)، توضیحات (Description)، اولویت (Priority) و ستون وضعیت اولیه.
+- انتخاب Project (یا ساخت پروژه‌ی جدید در همان پنجره) و انتخاب Project Workspace مربوطه.
+- انتخاب Workflow و Agent مسئول اجرا.
+- تعیین Task والد (Parent Task) و وابستگی‌ها (Dependencies): تا زمانی که Taskهای پیش‌نیاز کامل نشوند، شروع یا انتقال این Task مسدود خواهد بود.
+
+## ۳. فیلتر کردن، اجرای Task و مدیریت چرخه‌ی عمر
+
+از نوار فیلتر بالای بورد برای جست‌وجو بر اساس متن، پروژه، Workspace، عامل، گردش‌کار یا اولویت استفاده کنید (فیلترها در URL ذخیره می‌شوند). روی هر کارت می‌توانید عملیات Start، Pause/Resume، Retry، Cancel و Delete را اجرا کرده یا پنل جزئیات کامل Task را باز کنید.

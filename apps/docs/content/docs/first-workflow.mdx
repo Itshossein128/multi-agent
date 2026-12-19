@@ -1,0 +1,60 @@
+---
+title: "Your first workflow (End-to-End Tutorial)"
+description: "A guided, end-to-end tutorial: project, agent, visual graph, task, human approval and run timeline."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/org/page.tsx"
+status: "Current"
+group: "Start here"
+order: 3
+---
+Follow this hands-on tutorial to go from a fresh installation to a complete, multi-step workflow execution. You will create a project, register and test an agent, build a visual workflow with a human approval gate, run it on a task, and inspect the live timeline.
+
+<Overview items={[{"label":"Time Required","value":"~10 minutes"},{"label":"Step 1–2","value":"Project & Agent (/o/<slug>/projects, /org/agents)"},{"label":"Step 3","value":"Visual Graph (/o/<slug>/org)"},{"label":"Step 4–5","value":"Task & Run (/o/<slug>/tasks, /runs)"}]} />
+
+## Step 1: Create a Project
+
+Every task in Studio belongs to a project (and optionally a project workspace).
+
+- In the left sidebar under Work, click Projects (/o/\<orgSlug>/projects).
+- Enter a project name such as Customer Portal v1 and click Create.
+- Click the newly created project to view its dashboard. By default, it uses a project-level default workspace until you add explicit workspaces or repositories.
+
+## Step 2: Register and test your first Agent
+
+Agents are reusable execution configurations stored in your organization's Agent Registry.
+
+- In the left sidebar under Orchestration, click Org (/o/\<orgSlug>/org), or navigate directly to /o/\<orgSlug>/org/agents.
+- In the left Node Palette of the workflow editor (or on the Agent Registry page), click Create agent.
+- On the Agent Detail page, click Edit agent, switch to the Configuration tab, set Name to Architecture Reviewer, and enter a System Prompt (e.g. 'You are a senior software architect. Summarize the design and highlight risks in 3 bullet points.').
+- Switch to the Backend tab: choose Backend type = API, Provider = openai (or anthropic / google / local), and enter a model name (or leave blank for runtime default).
+- Click Save at the top right.
+- Switch to the Test tab, keep the sample JSON input \{ "input": "Say hello in one sentence." \}, and click Test agent to verify your backend credentials work before building a graph.
+
+## Step 3: Build a visual workflow in the Graph Editor
+
+Now connect your agent into an executable LangGraph workflow.
+
+- Click ← Back to Graph Editor (/o/\<orgSlug>/org).
+- In the top bar, click New workflow, name it Architecture Review Pipeline, keep the Linear Pipeline archetype selected, and click Create.
+- From the left Node Palette, add an Input node, your Architecture Reviewer agent (under Agents), an Approval node (Human Approval), and an Output node.
+- Drag handles on the canvas to connect: Input → Architecture Reviewer → Approval → Output.
+- Select the edge from Approval to Output: in the right Properties Panel, set Edge Type = Conditional and Branch Key = approved.
+- Select the Architecture Reviewer node on the canvas: in the right Properties Panel, add Step Instructions such as 'Review the user requirement and propose an implementation plan.'
+- Click Validate in the toolbar to confirm 0 errors, then press Ctrl+S (or Cmd+S) to save.
+
+## Step 4: Run directly on the Live Canvas or via the Task Board
+
+You can test your workflow immediately in the editor or dispatch it as a tracked task:
+
+- Option A (Live Canvas): In the Editor Toolbar at the top right, choose Text input mode, type 'Design a webhook retry queue', and click the Play (Run workflow) button. The canvas switches to Live · Read only mode and highlights each node as it executes!
+- Option B (Task Board): In the left sidebar under Work, click Tasks (/o/\<orgSlug>/tasks). Click + Add task on the Backlog column, enter Title = 'Review webhook retry queue', select Project = Customer Portal v1, select Workflow = Architecture Review Pipeline, and click Create Task. Then click Start on the task card.
+
+## Step 5: Approve the Human Gate and inspect the Run
+
+When execution reaches your Approval node, LangGraph checkpoints the state and pauses the run with status waiting_for_human:
+
+- If you are watching on the Live Canvas, a Live Approval Banner appears at the top of the canvas. Click Approve (or open the Run page).
+- Or go to Runs (/o/\<orgSlug>/runs), click your active run, review the bounded proposal in the Approval Panel, and click Approve.
+- The workflow resumes from the exact checkpoint without re-running the LLM call, traverses the approved edge to the Output node, and marks the run completed!
+- Click any node on the Live Canvas (or inspect the Event Timeline on the Run page) to read the exact inputs, outputs, latency, and token usage.
+
+<Callout title="What to explore next">Now that you have completed a linear pipeline, check out Design visual workflows to learn about Hierarchical Supervisor, Evaluator-Optimizer, and Autonomous Swarm archetypes.</Callout>

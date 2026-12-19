@@ -1,0 +1,85 @@
+---
+title: "Development guide"
+description: "Monorepo layout, environment variable catalog, database migrations and verification test suites."
+source: "docs/development.md"
+status: "Current"
+group: "Reference"
+order: 21
+---
+A complete reference for contributors and self-hosted operators working inside the Multi-Agent Studio monorepo: repository structure, environment variables, database migrations, and test suites.
+
+<Overview items={[{"label":"Package Manager","value":"pnpm@10.17.0"},{"label":"Typecheck","value":"npx tsc --noEmit && pnpm typecheck:tests"},{"label":"Unit & Integration Tests","value":"pnpm test --runInBand"},{"label":"Graphify Update","value":"graphify update ."}]} />
+
+```bash
+pnpm test --runInBand
+npx tsc --noEmit
+pnpm --filter server build
+pnpm --filter web build
+pnpm build:docs
+```
+
+## 1. Monorepo directory structure
+
+Understanding where each boundary lives in the repository:
+
+- packages/types/ — Shared TypeScript contracts (@multi-agent/types) for workflows, archetypes, agents, tools, runs, and memory.
+- src/ — Core runtime engine, LangGraph workflow compiler, agent/tool executors, memory service, security/credential gateway, and standalone Credential Broker (src/broker/).
+- apps/server/ — Hono HTTP execution server, Studio REST/SSE routes, routine scheduler, webhook router, and runtime composition.
+- apps/web/ — Next.js 16 authenticated Studio UI, React Flow visual workflow editor, Kanban task board, and BFF proxy routes.
+- apps/docs/ — Bilingual (English & Persian) Next.js tutorial and documentation site.
+- infrastructure/ — Dockerfiles, Docker Compose stacks, and explicit PostgreSQL migration runners (memory/, studio/, broker/).
+- tests/ — Comprehensive Jest unit, integration, security, persistence, and UI component test suites.
+
+## 2. Key environment variables catalog
+
+Keep apps/server/.env and apps/web/.env.local aligned during local development:
+
+```bash
+# Database & Persistence
+MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
+STUDIO_STORE="postgres"
+
+# Web Auth & BFF (apps/web/.env.local)
+AUTH_SECRET="your-32-char-secret"
+EXECUTION_SERVER_URL="http://localhost:4000"
+NEXT_PUBLIC_ORG_MEMORY_SCOPE="true"
+NEXT_PUBLIC_ORG_DELETION_ENABLED="true"
+
+# LLM Providers (apps/server/.env)
+OPENAI_API_KEY="sk-..."
+ANTHROPIC_API_KEY="sk-ant-..."
+GOOGLE_API_KEY="AIza..."
+
+# CLI Workers (apps/server/.env)
+CLI_WORKER_MODE="local" # or "container"
+CLI_AGENT_ALLOWED_EXECUTABLES="/usr/local/bin/codex,/usr/local/bin/claude"
+
+# Credential Broker (optional locally, required in prod)
+CREDENTIAL_BROKER_URL="https://broker.internal:8484"
+CREDENTIAL_BROKER_TOKEN="service-token"
+CREDENTIAL_BROKER_FAIL_CLOSED="true"
+```
+
+## 3. Running tests and verification suites
+
+Run focused or full test suites before opening a pull request:
+
+```bash
+# Run the full Jest suite
+pnpm test --runInBand
+
+# Run a single test file
+pnpm test -- tests/workflowArchetype.test.ts
+
+# Run PostgreSQL broker persistence tests
+MEMORY_TEST_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory" \
+  pnpm test -- tests/brokerPersistence.test.ts
+
+# Typecheck root, tests, and apps
+npx tsc --noEmit
+pnpm typecheck:tests
+pnpm --filter server build
+pnpm --filter web build
+pnpm build:docs
+git diff --check
+```

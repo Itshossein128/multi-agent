@@ -1,0 +1,58 @@
+---
+title: "Design visual workflows"
+description: "Master all 10 node types, 4 workflow archetypes, step overrides, live canvas runs and workspace packages."
+source: "apps/web/src/components/workflow/WorkflowEditor.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 10
+---
+The Workflow Studio (/o/\<orgSlug>/org) is a full-featured visual graph IDE. Design simple linear pipelines or cyclic multi-agent topologies, configure per-step overrides, validate contracts, and watch runs execute live on the canvas.
+
+<Overview items={[{"label":"Workflow Editor URL","value":"/o/<orgSlug>/org"},{"label":"4 Archetypes","value":"Linear · Supervisor · Evaluator-Optimizer · Swarm"},{"label":"10 Node Types","value":"agent, tool, condition, approval, memory, input, output, parallel_split, parallel_join, subgraph"},{"label":"Shortcuts","value":"Ctrl+S Save · Ctrl+Z Undo · Ctrl+Shift+Z Redo · Del Delete"}]} />
+
+## 1. Choose or convert a Workflow Archetype
+
+When you click New workflow in the top Workflow Switcher bar (or change the Active archetype dropdown in the right Overview panel), you choose one of four execution topologies:
+
+- Linear Pipeline (linear-pipeline): A strict directed acyclic graph (DAG). Cycles are forbidden, ensuring predictable sequential or parallel fan-out/fan-in execution.
+- Hierarchical Supervisor (hierarchical-supervisor): A central Supervisor Hub agent node coordinates specialist worker nodes. Requires selecting a Supervisor hub node, configuring Recursion guards (route key, max iterations 1–10, fallback branch), and setting Max execution steps (1–5000).
+- Evaluator-Optimizer (evaluator-optimizer): Pairs a generator agent node with an evaluator agent node in an iterative refinement loop bounded by a maximum iteration ceiling and an exhaustion fallback route.
+- Autonomous Swarm (autonomous-swarm): Allows peer agent nodes to hand off control dynamically to one another within strict hop and cycle bounds.
+
+<Callout>You can switch a workflow's archetype later without deleting your canvas. If you switch back to Linear Pipeline, supervisor/evaluator/swarm settings are preserved in a dormant state.</Callout>
+
+## 2. All 10 Workflow Node Types explained
+
+Drag nodes from the left Node Palette onto the canvas (or click a palette item to add it):
+
+- Agent: Executes a registered Agent. Supports Step Instructions, per-step Model settings overrides, Active tools mode (Inherit agent tools, No tools for this step, or Subset of agent tools), ReAct tool-calling step limit (1–10), and Session mode (stateless vs. shared with a sessionKey).
+- Tool: Invokes a registered Tool directly as a deterministic graph step.
+- Condition: Routes execution along outgoing conditional edges based on state fields or expressions. Always wire an unknown fallback branch for unresolved values.
+- Approval: Pauses the run (waiting_for_human) with a bounded proposal. Outgoing conditional edges use branch keys approved and rejected.
+- Memory: Reads from or writes to an authorized long-term memory namespace.
+- Input & Output: Define the entry portal and final output projection of the workflow.
+- Parallel Split & Parallel Join: Fan execution out into concurrent branches (parallel_split) and synchronize/merge results back together (parallel_join).
+- Subgraph: Invokes another saved workflow as a nested reusable module with input/output mapping and recursion depth guards.
+
+## 3. Connect edges, configure Node Contracts, and Auto-Arrange
+
+Click any node or edge to open its configuration in the right Properties Panel:
+
+- Normal vs. Conditional edges: Select an edge and set Edge Type to Normal (always traversed) or Conditional (traversed when the source Condition or Approval node emits the matching Branch Key).
+- Node Contracts: At the bottom of any node's properties panel, define input/output contract schemas so mismatches are caught before execution.
+- Toolbar helpers: Use Undo (Ctrl+Z), Redo (Ctrl+Shift+Z), Delete (Del), Zoom In/Out, Fit View, and Auto-Arrange (automatically lays out your graph cleanly).
+
+## 4. Validate and run on the Live Canvas
+
+Test and observe workflows without leaving the editor:
+
+- Click Validate in the toolbar. If any topological or contract errors exist, Studio highlights the count and focuses the first offending node or field.
+- Choose Text or JSON object in the Run input format selector, enter your input in the Run input box, and click Run workflow (Play icon).
+- In Live · Read only mode, nodes animate as they start, complete, fail, or pause for human approval.
+- Click any node during or after a live run to open the Node Execution Inspector and inspect its exact input, output, and events.
+- If a run pauses at an Approval node, use the Live Approval Banner right on the canvas to approve or reject.
+- Use the bottom Live Run Tray to switch runs, or click Exit Live in the toolbar to return to Design mode.
+
+## 5. Export and Import Workspace Packages
+
+In the top Workflow Switcher bar, use Export workspace and Import workspace to download or upload a portable .json package containing your workflows, agents, and tools. Studio validates archetype contracts before importing.

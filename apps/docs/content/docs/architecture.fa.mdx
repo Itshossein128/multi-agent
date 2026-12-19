@@ -1,0 +1,45 @@
+---
+title: "معماری سیستم"
+description: "جداسازی Control Plane در Next.js، سرور اجرای Hono، کامپایلر LangGraph و لایه‌ی پایداری."
+source: "docs/architecture.md"
+status: "Current"
+group: "مدل سیستم"
+order: 5
+---
+معماری Multi-Agent Studio بر پایه‌ی جداسازی سخت‌گیرانه‌ی لایه‌ی کنترلی مرورگر (Next.js) از لایه‌ی سیاست‌گذاری، کامپایل و اجرای گردش‌کار (Hono + LangGraph) بنا شده است.
+
+<Overview items={[{"label":"Control Plane","value":"apps/web (Next.js 16 + Auth.js + BFF)"},{"label":"Execution Server","value":"apps/server (Hono + LangGraph)"},{"label":"ذخیره‌سازی پایدار","value":"PostgreSQL 16 + pgvector + RLS"},{"label":"ایزولاسیون امنیت","value":"Credential Broker + Container Workers"}]} />
+
+```mermaid
+flowchart LR
+  Browser["Browser / Next.js<br/>Control plane و BFF"] --> Hono["سرور اجرای Hono<br/>Auth · RBAC · compile"]
+  Hono --> Runtime["LangGraph runtime<br/>Agents · tools · memory"]
+  Runtime --> PG["PostgreSQL 16 + pgvector<br/>داده‌ی پایدار و RLS"]
+  Runtime --> Broker["Credential Broker<br/>Leaseهای تک‌مصرف کوتاه‌عمر"]
+  Runtime --> Worker["Container worker<br/>اجرای ایزوله‌ی CLI"]
+```
+
+## ۱. لایه‌ی Control Plane و BFF (apps/web)
+
+اپلیکیشن Next.js رابط کاربری احراز هویت‌شده را رندر می‌کند و درخواست‌های مرورگر را از طریق مسیرهای BFF به سرور اجرا می‌فرستد:
+
+- نشست کاربر را با Auth.js اعتبارسنجی کرده و عضویت فعال او در سازمان (/o/[orgSlug]) را بررسی می‌کند.
+- Assertion هویت امضاشده با HMAC را به درخواست‌ها الصاق کرده و به سرور Hono ارسال می‌نماید.
+- هیچ کلید ارائه‌دهنده‌ی مدل یا منطق اجرای ابزار در مرورگر قرار نمی‌گیرد.
+
+## ۲. سرور اجرا و کامپایلر گراف (apps/server و src/)
+
+سرور Hono مرجع نهایی اعتبارسنجی، مجوزدهی و اجرای LangGraph است:
+
+- توپولوژی گراف، قرارداد ورودی/خروجی گره‌ها و قوانین Archetype را پیش از اجرا بررسی می‌کند.
+- ساختار WorkflowDefinition را به یک StateGraph اجرایی در LangGraph کامپایل می‌کند.
+- رویدادهای اجرا را به‌صورت بلادرنگ از طریق SSE به مرورگر استریم می‌کند.
+
+## ۳. زیرسیستم‌های Runtime و پایداری
+
+سرویس‌های تخصصی داخل سرور اجرا عبارت‌اند از:
+
+- AgentRuntime و ToolRuntime برای اجرای امن عامل‌ها و ابزارها.
+- MemoryService مجهز به pgvector برای بازیابی معنایی حافظه‌ی بلندمدت با رعایت مرز مستاجر.
+- RoutineScheduler و TriggerOutbox برای اجرای زمان‌بندی‌ها و وب‌هوک‌ها.
+- BudgetService برای رزرو پیش از اجرای بودجه و ثبت هزینه‌ی واقعی.

@@ -1,0 +1,46 @@
+---
+title: "Tools & human approvals"
+description: "Register reusable tools, test schemas and pause workflows at human approval gates."
+source: "docs/phase-6-tools.md"
+status: "Current"
+group: "Build with Studio"
+order: 12
+---
+Tools give your agents governed access to external APIs, databases, search, and functions. Human Approval Gates ensure high-impact decisions pause cleanly for operator review before execution continues.
+
+<Overview items={[{"label":"Tool Registry","value":"/o/<orgSlug>/org/tools"},{"label":"Tool Detail & Test","value":"/o/<orgSlug>/org/tools/<toolId>"},{"label":"Impact Levels","value":"low · medium · high · critical"},{"label":"Approval Branches","value":"approved · rejected"}]} />
+
+## 1. Register and configure a Tool
+
+Open the Tool Registry (/o/\<orgSlug>/org/tools) or click Tool in the Workflow Editor palette:
+
+- Click Create tool to open its Tool Detail page (/o/\<orgSlug>/org/tools/\<toolId>).
+- Click Edit tool and open the Configuration tab.
+- Set Name, Category, Impact / permission level (low, medium, high, critical), and Description.
+- Provide the Configuration JSON and Metadata JSON (no raw secrets allowed—use server credential aliases).
+- On the Overview tab, inspect the Input Schema and Output Schema contracts.
+
+## 2. Test a Tool in isolation (Test tab)
+
+Before attaching a tool to an agent or workflow, verify its schema and execution behavior:
+
+- On the Tool Detail page, switch to the Test tab.
+- Provide sample JSON arguments matching the tool's inputSchema and run a test invocation.
+- Use the Agents and Workflows tabs to see every agent and workflow currently referencing this tool.
+
+## 3. Attach Tools to Agents vs. Workflow Tool Nodes
+
+Studio supports two ways to invoke a registered tool:
+
+- Agent-driven (ReAct loop): Assign the tool to an Agent in the Agent's Tools tab. On any workflow Agent node, you can further refine Active tools to Inherit agent tools, No tools for this step, or a specific Subset of agent tools.
+- Workflow-driven (Deterministic Tool node): Drag the tool directly onto the workflow canvas as a Tool node so it executes at a fixed point in the graph.
+
+## 4. Design and resolve Human Approval Gates
+
+When an operation has high impact (e.g. deploying code, modifying production records, or approving a budget), place an Approval node in your workflow:
+
+- Add an Approval node from the palette and connect incoming work to it.
+- Draw two outgoing edges from the Approval node, set both to Edge Type = Conditional, and set their Branch Keys to approved and rejected.
+- When a run reaches the Approval node, LangGraph checkpoints the state and transitions the run to waiting_for_human.
+- Operators can review the bounded proposal and click Approve or Reject either in the Run Detail page (/o/\<orgSlug>/runs/\<runId>) or directly in the Live Approval Banner on the workflow canvas.
+- Resuming from an approval gate continues from the saved checkpoint without re-running upstream LLM calls.

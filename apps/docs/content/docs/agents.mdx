@@ -1,0 +1,66 @@
+---
+title: "Create & configure agents"
+description: "Register agents across API, CLI, Local, Process and Webhook backends, set guardrails, heartbeats and test live."
+source: "apps/web/src/components/agents/AgentDetail.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 9
+---
+Agents are reusable worker definitions stored in your organization's Agent Registry. You can back an agent with cloud LLM APIs, local model servers (Ollama / LM Studio), CLI coding agents (Codex, Claude Code, Cursor, Antigravity), allowlisted OS processes, or HTTPS webhooks.
+
+<Overview items={[{"label":"Agent Registry","value":"/o/<orgSlug>/org/agents"},{"label":"Agent Detail & Test","value":"/o/<orgSlug>/org/agents/<agentId>"},{"label":"Supported Backends","value":"API · CLI · Local · Process · Webhook"},{"label":"Detail Tabs","value":"Overview, Config, Backend, Heartbeat, Tools, Memory, Workflows, Executions, Test"}]} />
+
+## 1. Create an agent and inspect Overview
+
+You can create an agent from the Agent Registry (/o/\<orgSlug>/org/agents) by clicking Create agent, or from the left Node Palette in the Workflow Editor by clicking Agent.
+
+- The Overview tab displays the agent's runtime status (idle, running, waiting, failed), backend/model summary, assigned tool count, workflow usage count, memory mode, and system prompt.
+- It also runs an automatic Backend health check against the execution server and displays live diagnostics.
+- Top action buttons let you Duplicate the agent, jump to Test agent, Edit agent, Open in Graph, or Delete the agent.
+
+## 2. Configure general settings and System Prompt (Configuration tab)
+
+Click Edit agent at the top right, then open the Configuration tab:
+
+- Enabled for execution: Uncheck to temporarily disable this agent without removing it from workflows.
+- Name & Description: Give the agent a clear role name (e.g. Security Auditor) and purpose.
+- System prompt: Define the base persona, instructions, and output expectations shared across all workflows that use this agent.
+- Metadata (JSON): Attach custom structured metadata. Studio enforces assertNoCredentials()—never put API keys or secrets in metadata.
+
+## 3. Choose and configure the Execution Backend (Backend tab)
+
+Open the Backend tab (while in Edit mode) to choose one of the 5 supported backend types:
+
+- API: Cloud LLM providers (openai, anthropic, google, etc.). Set Provider, Model, and optional model settings (Temperature, Top P, Max output tokens, Reasoning effort).
+- CLI: Coding CLI agents (codex, claude, cursor/agent, agy). Leave Executable blank to use the provider default binary, or specify an allowlisted path. On Windows, always put the real .exe path in CLI_AGENT_ALLOWED_EXECUTABLES because npm .cmd shims cannot be spawned directly.
+- Local: Local inference servers such as ollama (default http://127.0.0.1:11434) or lmstudio (default http://127.0.0.1:1234). Supports model name, custom Base URL, and temperature/token limits.
+- Process: Runs a server-allowlisted command/binary with line-separated Arguments and an optional Workspace root directory.
+- Webhook: Calls an external HTTPS agent service via POST or PUT, protected by anti-SSRF allowlists and authenticated via a Credential Broker alias.
+
+## 4. Set Execution Policy guardrails (Backend tab)
+
+Below the backend settings on the Backend tab, configure the Execution policy for the agent:
+
+- Filesystem: None, Read, or Read/write.
+- Shell: Disabled, Restricted, or Full.
+- Network: Disabled or Enabled.
+- Workspace root & Allowed commands: Restrict which directory and commands the agent is permitted to access.
+
+<Callout>Execution policy settings act alongside server-owned allowlists. For untrusted code execution, always run CLI workers in Container mode.</Callout>
+
+## 5. Enable Agent Heartbeat & Auto-Wakeup (Heartbeat tab)
+
+Open the Heartbeat tab to configure periodic autonomous check-ins for the agent even when no manual tasks are dispatched:
+
+- Check Enable periodic heartbeat wakeup for this agent.
+- Set Heartbeat Interval (seconds)—minimum 30 seconds, default 300 seconds (5 minutes).
+- Click Save Heartbeat Settings. The panel shows Last Heartbeat and Next Scheduled wakeup times, and includes an English / Persian language toggle.
+
+## 6. Attach Tools, configure Memory, and run a Live Test
+
+Use the remaining tabs on the Agent Detail page to complete your agent setup:
+
+- Tools tab: Check or uncheck registered tools from your Tool Registry to grant the agent ReAct tool-calling capabilities.
+- Memory tab: Enable run memory, select the memory scope (agent, workflow, project, user), and choose the retrieval/storage mode.
+- Workflows & Executions tabs: Inspect every workflow graph that uses this agent and review past runs.
+- Test tab: Enter a sample JSON object (e.g. \{ "input": "Summarize our auth architecture" \}) and click Test agent. Studio executes a real run on the server and streams the output and event timeline live.

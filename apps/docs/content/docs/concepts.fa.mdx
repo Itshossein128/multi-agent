@@ -1,0 +1,45 @@
+---
+title: "مفاهیم اصلی پلتفرم"
+description: "نحوه‌ی ارتباط Organization، Project، Workspace، Agent، Tool، Workflow، Task، Goal و Run."
+source: "docs/architecture.md"
+status: "Current"
+group: "مدل سیستم"
+order: 4
+---
+پیش از کار با بخش‌های پیشرفته‌ی Studio، آشنایی با موجودیت‌های اصلی سیستم و رابطه‌ی آن‌ها باعث می‌شود رفتار تمامی صفحات کاملاً قابل پیش‌بینی باشد.
+
+<Overview items={[{"label":"مرز مالکیت و داده","value":"Organization (tenantId)"},{"label":"ساختار کد و مخازن","value":"Project → Project Workspace"},{"label":"قابلیت‌های قابل استفاده مجدد","value":"Agent Registry و Tool Registry"},{"label":"واحدهای اجرایی","value":"Workflow → Task → Run"}]} />
+
+## ۱. سازمان (Organization) و نقش‌های دسترسی
+
+هر سازمان یک مستاجر (Tenant) مستقل است و تمام مسیرها با پیشوند /o/\<orgSlug>/... بارگذاری می‌شوند. چهار نقش کاربری وجود دارد:
+
+- owner: دسترسی کامل به تمام منابع، مدیریت اعضا، تنظیمات سازمان و حذف سازمان.
+- admin: مدیریت پروفایل سازمان، دعوت و تعلیق اعضا (به‌جز مالک) و حذف حافظه‌های سطح سازمان.
+- member: ساخت و ویرایش پروژه، Workspace، Agent، Tool، Workflow، Task، Routine و Webhook.
+- viewer: دسترسی فقط‌خواندنی برای مشاهده‌ی گراف‌ها، داشبوردها و تاریخچه‌ی اجرا.
+
+## ۲. تفاوت Project، Project Workspace و بسته‌ی JSON استودیو
+
+در Studio مفهوم محیط کاری پروژه از بسته‌ی خروجی گراف‌ها جداست:
+
+- Project (/o/\<orgSlug>/projects): ظرف اصلی نگهدارنده‌ی مخازن کد (Repositories)، تنظیمات پایه و Taskها.
+- Project Workspace (/o/\<orgSlug>/workspaces): محیط کاری زیرمجموعه‌ی یک پروژه که مشخص می‌کند کدام مخازن با چه شاخه‌ای (Branch) و با چه تنظیمات اختصاصی (Settings Overrides) استفاده شوند.
+- Workspace Package در ویرایشگر گراف: فایل JSON قابل Export/Import در بالای صفحه‌ی /o/\<orgSlug>/org که شامل آرایه‌های workflows، agents و tools است.
+
+## ۳. تفاوت رکورد Agent و گره Agent در گراف
+
+شما یک بار Agent را در Agent Registry تعریف می‌کنید و بارها در گراف‌های مختلف به آن ارجاع می‌دهید. در هر گره گراف می‌توانید دستورالعمل همان گام (Step Instructions)، تنظیمات دما/توکن، زیرمجموعه‌ی ابزارهای فعال و حالت نشست (Stateless یا Shared) را بدون تغییر رکورد اصلی سفارشی کنید.
+
+## ۴. الگوهای معماری گردش‌کار (Workflow Archetypes)
+
+هر Workflow دارای یک Archetype است که قوانین توپولوژی و کامپایل آن را مشخص می‌کند:
+
+- Linear Pipeline: گراف جهت‌دار غیرمدور (DAG) بدون حلقه.
+- Hierarchical Supervisor: یک گره Agent به‌عنوان ناظر مرکزی (Supervisor Hub) کار را بین عامل‌های متخصص توزیع کرده و با Recursion Guards جلوی حلقه‌های بی‌نهایت را می‌گیرد.
+- Evaluator-Optimizer: حلقه‌ی بازخورد بین عامل تولیدکننده و عامل ارزیاب تا رسیدن به معیار کیفیت یا سقف تکرار.
+- Autonomous Swarm: تحویل پویا و همتا‌به‌همتا (Peer Handoff) بین عامل‌ها با سقف پرش مشخص.
+
+## ۵. تفاوت Task و Run
+
+Task یک آیتم کاری مدیریتی روی بورد کانبان است (با اولویت، وابستگی و وضعیت). هر بار که یک Task، Routine یا Webhook اجرا می‌شود، یک Run مستقل با Snapshot تغییرناپذیر، تایم‌لاین رویدادها و رکوردهای تایید انسانی ایجاد می‌گردد.

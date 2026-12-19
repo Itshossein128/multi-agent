@@ -1,0 +1,45 @@
+---
+title: "Manage tasks & the Kanban board"
+description: "Create tasks linked to projects and workspaces, set dependencies, filter the Kanban board and control runs."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/tasks/page.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 11
+---
+The Task Board (/o/\<orgSlug>/tasks) turns your workflows and agents into trackable operational work items with priorities, project/workspace links, dependency blocking, and one-click execution controls.
+
+<Overview items={[{"label":"Task Board URL","value":"/o/<orgSlug>/tasks"},{"label":"Quick Dispatch","value":"Top Header → Launch Agent Task"},{"label":"Board Columns","value":"Backlog · In Progress · Review · Done"},{"label":"Deep Link","value":"/o/<orgSlug>/tasks?taskId=<id>"}]} />
+
+## 1. Two ways to create a task
+
+You can create tasks either from the full Task Board or from any screen using the header quick-dispatch modal:
+
+- Full Create Task Modal: On /o/\<orgSlug>/tasks, click + on any column header to open Create Task.
+- Quick Dispatch Modal: Click Launch Agent Task (Sparkles button) in the top application header from anywhere in Studio, type your prompt, and click Dispatch to Pipeline to immediately enqueue a high-priority orchestrator task.
+
+## 2. Configure Project, Workspace, Workflow, and Dependencies
+
+In the Create Task modal, configure how the task should run:
+
+- Title, Description & Priority: Give the work item a clear title, detailed prompt/requirements, and priority (low, medium, high, critical).
+- Project & Project Workspace: Select an existing Project (or click New project to create one inline!). If the selected project has explicit workspaces, pick the target Project Workspace so code changes happen on the right Git branch.
+- Assigned Workflow & Assigned Agent: Choose which Workflow graph (and/or specific Agent) executes this task.
+- Parent Task & Dependencies: Optionally link a parentTaskId or check upstream tasks that must complete before this task is allowed to start.
+
+## 3. Filter, search, and share board views
+
+Use the Task Filter Bar at the top of the board to narrow down large backlogs:
+
+- Filter by text search, Project, Workspace, Assigned Agent, Workflow, Priority, or blocked status.
+- Active filters automatically sync to the browser URL query string (with a 200ms debounce) so you can bookmark or share filtered views with teammates.
+- Click Reset to clear all active filters.
+
+## 4. Start, pause, retry, cancel, and inspect tasks
+
+Each task card and the slide-over Task Detail Panel give you full lifecycle control:
+
+- Start: Validates that dependencies are complete and dispatches a new Run from an immutable snapshot of the workflow and task.
+- Drag-and-Drop / Move: Drag cards between columns. If a task is blocked by unfinished dependencies, Studio prevents the transition and displays the exact blocking task titles.
+- Pause / Resume: Pause an active task or resume it when ready.
+- Waiting for Human: If a task's run hits a Human Approval Gate, resume it by approving or rejecting the gate on the Run page—never start a duplicate run to bypass a pause.
+- Retry, Cancel & Delete: Retry transient failures, cancel an unwanted run, or delete obsolete tasks.

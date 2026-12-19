@@ -1,0 +1,25 @@
+---
+title: "راهنمای توسعه و تست"
+description: "ساختار مونو‌ریپو، کاتالوگ متغیرهای محیطی، مهاجرت دیتابیس و اجرای تست‌های واحد و E2E."
+source: "docs/development.md"
+status: "Current"
+group: "مرجع"
+order: 21
+---
+مرجع ساختار پوشه‌های مونو‌ریپو، متغیرهای محیطی کلیدی و دستورات تست و تایپ‌چک برای توسعه‌دهندگان.
+
+```bash
+pnpm test --runInBand
+npx tsc --noEmit
+pnpm --filter server build
+pnpm --filter web build
+pnpm build:docs
+```
+
+## ۱. ساختار بسته‌ها در مونو‌ریپو
+
+پوشه‌ی packages/types شامل قراردادهای مشترک، src/ شامل موتور کامپایلر و Broker، پوشه‌ی apps/server سرور Hono، پوشه‌ی apps/web رابط Next.js و apps/docs سایت مستندات دوزبانه است.
+
+## ۲. اجرای تست‌ها و بررسی کیفیت کد
+
+پیش از ثبت تغییرات، تست‌های Jest، تایپ‌چک و Build بسته‌ها را اجرا کنید.

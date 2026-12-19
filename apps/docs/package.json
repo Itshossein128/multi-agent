@@ -6,20 +6,29 @@
     "dev": "next dev -p 3070",
     "build": "next build --webpack",
     "start": "next start -p 3070",
-    "lint": "eslint"
+    "lint": "node lint.cjs"
   },
   "dependencies": {
+    "@fumadocs/language": "^0.2.22",
+    "fumadocs-core": "^17.0.2",
+    "fumadocs-mdx": "^16.1.5",
+    "fumadocs-ui": "^17.0.2",
+    "lucide-react": "1.41.0",
+    "mermaid": "^13.0.0",
     "next": "16.3.8",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "lucide-react": "1.41.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/mdx": "^2.0.14",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
+    "tailwindcss": "^4.3.3",
     "typescript": "^5"
   },
   "packageManager": "pnpm@10.17.0"

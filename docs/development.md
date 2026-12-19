@@ -5,6 +5,7 @@
 - Node.js 20 یا جدیدتر
 - pnpm `10.17.0`
 - Docker برای PostgreSQL و در صورت نیاز CLI worker
+- برای سایت مستندات (`apps/docs` / Fumadocs MDX): Node.js 22.15 یا جدیدتر
 
 وابستگی‌های سرور از `apps/server/.env` و وابستگی‌های وب از `apps/web/.env.local` خوانده می‌شوند. secretهای واقعی را commit نکنید.
 

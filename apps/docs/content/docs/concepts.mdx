@@ -1,0 +1,67 @@
+---
+title: "Core concepts"
+description: "How organizations, projects, workspaces, agents, tools, workflows, tasks, goals and runs fit together."
+source: "docs/architecture.md"
+status: "Current"
+group: "Learn the model"
+order: 4
+---
+Multi-Agent Studio is built around a clean set of domain nouns. Understanding how Organizations, Projects, Workspaces, Agents, Tools, Workflows, Tasks, Runs, and Governance entities relate makes every screen in the app intuitive.
+
+<Overview items={[{"label":"Ownership Boundary","value":"Organization (tenantId)"},{"label":"Code & Repo Scope","value":"Project → Project Workspace"},{"label":"Reusable Capabilities","value":"Agent Registry & Tool Registry"},{"label":"Execution Units","value":"Workflow → Task → Run"}]} />
+
+## 1. Organization (Tenant) and Roles
+
+The Organization is the top-level multi-tenant boundary (tenantId). Every URL inside Studio is scoped under /o/\<orgSlug>/... and every database table enforces tenant isolation.
+
+- owner: Full control over the organization, members, billing/budgets, and organization deletion.
+- admin: Can manage organization profile, invite/suspend members (except owners), and delete organization-scoped memories.
+- member: Can create and edit projects, workspaces, agents, tools, workflows, tasks, routines, and webhooks.
+- viewer: Read-only access to inspect workflows, runs, and dashboards.
+
+## 2. Project vs. Project Workspace vs. Studio Package
+
+Studio separates code/repository organization from workflow graph definitions:
+
+- Project (/o/\<orgSlug>/projects): A product initiative or codebase container. Holds project-level settings, attached Git repositories (ProjectRepository), and linked tasks.
+- Project Workspace (/o/\<orgSlug>/workspaces): An isolated working environment under a project (e.g. 'Staging' or 'Feature branch lab'). Each workspace selects which project repositories to include, overrides their Git branches, tracks uncommitted file changes, and can override project JSON settings.
+- Workflow Studio Workspace Package: A portable JSON bundle (\{ version, workflows, agents, tools \}) exported or imported from the Workflow Switcher bar in /o/\<orgSlug>/org.
+
+## 3. Agent vs. Agent Node
+
+An Agent is a reusable record in the Agent Registry (/o/\<orgSlug>/org/agents) that defines the backend (API, CLI, Local, Process, Webhook), model, base system prompt, assigned tools, memory config, execution policy, and optional heartbeat.
+
+- Multiple workflows—and multiple steps within the same workflow—can reference the same base Agent.
+- Each Agent Node on a workflow canvas can define step-specific overrides (Step Instructions, temperature/token overrides, active tool subsets, and stateless vs. shared session mode) without mutating the shared Agent record.
+
+## 4. Tool and Human Approval Gate
+
+Capabilities and human-in-the-loop checkpoints are first-class citizens:
+
+- Tool (/o/\<orgSlug>/org/tools): A server-governed capability with a category, impact level (low, medium, high, critical), and JSON input/output schemas. Assigned either to an Agent (for ReAct tool-calling loops) or placed directly on a workflow canvas as a Tool node.
+- Approval Node: A workflow gate that pauses LangGraph execution (waiting_for_human) with a bounded proposal until an authorized operator approves or rejects it.
+
+## 5. Workflow and Archetype
+
+A Workflow is a directed graph of nodes and edges compiled by the execution server into a LangGraph StateGraph. Every workflow has an Archetype that governs its topology rules:
+
+- Linear Pipeline: Strict directed acyclic graph (DAG) with no cycles.
+- Hierarchical Supervisor: A central Supervisor Hub agent routes work to specialist worker nodes with bounded recursion guards.
+- Evaluator-Optimizer: A generator agent and evaluator agent iterate in a quality loop up to a maximum iteration ceiling.
+- Autonomous Swarm: Peer agents hand off control dynamically within a bounded hop limit.
+
+## 6. Task vs. Run
+
+Tasks represent *what* needs to be done; Runs represent *an execution attempt*:
+
+- Task (/o/\<orgSlug>/tasks): A Kanban work item linked to a project, workspace, workflow, or agent, with priority, dependencies (blockedBy), and status columns (backlog, in_progress, review, done).
+- Run (/o/\<orgSlug>/runs): Created whenever a workflow, task, routine, or webhook executes. Captures an immutable snapshot of the workflow, agents, and tools at start time, plus a real-time stream of RunEvents, approvals, and token/cost metrics.
+
+## 7. Goals, Routines, Webhooks, and Budgets
+
+Autonomous operations wrap around your agents and workflows:
+
+- Goals & Reporting Lines (/o/\<orgSlug>/organization): Organize agents into a CEO → Manager → Member hierarchy, generate CEO strategy proposals, and delegate company goals into tracked tasks.
+- Routines (/o/\<orgSlug>/routines): Cron or interval schedules that trigger workflows or agents automatically.
+- Webhooks (/o/\<orgSlug>/webhooks): HMAC-SHA256 authenticated HTTP endpoints that trigger workflows or agents from GitHub, CI/CD, or external systems.
+- Budgets (/o/\<orgSlug>/budgets): Monthly USD spend caps at the Company, Agent, or Project level that reserve estimated cost before every invocation.

@@ -1,0 +1,40 @@
+---
+title: "مدیریت پروژه‌ها و Project Workspaceها"
+description: "ساخت پروژه، اتصال مخازن Git، تنظیم Branch اختصاصی و مدیریت محیط‌های کاری ایزوله."
+source: "apps/web/src/app/(authenticated)/o/[orgSlug]/projects/[projectId]/page.tsx"
+status: "Current"
+group: "ساخت با Studio"
+order: 8
+---
+پروژه‌ها مخازن کد، تنظیمات و Taskهای مرتبط با یک محصول را گرد هم می‌آورند. با ساخت Project Workspace می‌توانید برای شاخه‌های مختلف Git یا تنظیمات محیطی متفاوت، فضاهای کاری ایزوله زیرمجموعه‌ی هر پروژه تعریف کنید.
+
+<Overview items={[{"label":"لیست پروژه‌ها","value":"/o/<orgSlug>/projects"},{"label":"داشبورد پروژه","value":"/o/<orgSlug>/projects/<projectId>"},{"label":"لیست Workspaceها","value":"/o/<orgSlug>/workspaces"},{"label":"داشبورد Workspace","value":"/o/<orgSlug>/workspaces/<workspaceId>"}]} />
+
+## ۱. ساخت، تغییر نام و بازنشسته‌سازی (Retire) پروژه
+
+از منوی سمت چپ وارد Projects (/o/\<orgSlug>/projects) شوید:
+
+- نام پروژه را وارد کرده و روی Create کلیک کنید (یا هنگام ساخت Task در بورد کانبان، پروژه را به‌صورت درجا بسازید).
+- با دکمه‌ی Rename نام پروژه را ویرایش کنید یا با دکمه‌ی Retire پروژه‌های پایان‌یافته را از لیست فعال خارج نمایید.
+
+## ۲. اتصال مخازن Git در داشبورد پروژه
+
+با کلیک روی نام پروژه وارد داشبورد آن (/o/\<orgSlug>/projects/\<projectId>) شوید:
+
+- در بخش Repositories نام مخزن (Name)، آدرس یا مسیر منبع (Source) و شاخه‌ی پیش‌فرض (Default branch مانند main) را وارد کرده و Attach repository را بزنید.
+- در صورت حذف مخزن (Remove)، اگر هر یک از Workspaceها تغییرات کامیت‌نشده (Uncommitted changes) روی آن مخزن داشته باشند، سیستم هشدار 409 نشان داده و پیش از حذف، تایید شما را می‌گیرد.
+
+## ۳. ساخت Project Workspace با شاخه‌های سفارشی
+
+هر پروژه تا پیش از ساخت Workspace صریح، از یک فضای پیش‌فرض استفاده می‌کند. برای ساخت فضای کاری اختصاصی (مثلاً Staging یا Feature Lab):
+
+- در داشبورد پروژه (بخش Workspaces) یا در صفحه‌ی /o/\<orgSlug>/workspaces نام Workspace را وارد کنید.
+- اگر پروژه مخازن متصل داشته باشد، می‌توانید در همان لحظه‌ی ساخت انتخاب کنید کدام مخازن با چه Branch اختصاصی در این Workspace حضور داشته باشند.
+
+## ۴. مدیریت شاخه‌ها، فایل‌های تغییریافته و Settings Overrides
+
+وارد داشبورد Workspace (/o/\<orgSlug>/workspaces/\<workspaceId>) شوید:
+
+- در بخش Repository membership مخازن مورد نظر را تیک بزنید، نام Branch را تغییر دهید و روی Save repository membership کلیک کنید.
+- وضعیت آمادگی مخزن (ready، branch missing، unavailable)، هشدار تغییرات کامیت‌نشده (uncommitted changes) و لیست دقیق فایل‌های تغییریافته (Changed files) روی کارت هر مخزن نمایش داده می‌شود.
+- در بخش Configuration می‌توانید در فیلد Settings overrides (JSON) تنظیمات به ارث رسیده از پروژه را بازنویسی کنید یا با دکمه‌ی Clear overrides به تنظیمات پروژه برگردید.

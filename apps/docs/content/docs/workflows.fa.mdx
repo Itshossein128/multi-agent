@@ -1,0 +1,45 @@
+---
+title: "طراحی گردش‌کارهای تصویری (Visual Workflows)"
+description: "آموزش کامل ۱۰ نوع گره (Node)، ۴ الگوی معماری (Archetype)، تنظیمات هر گام، اجرای زنده‌ی بوم و بسته‌های JSON."
+source: "apps/web/src/components/workflow/WorkflowEditor.tsx"
+status: "Current"
+group: "ساخت با Studio"
+order: 10
+---
+ویرایشگر گراف (/o/\<orgSlug>/org) محیط بصری طراحی، اعتبارسنجی و مشاهده‌ی زنده‌ی گردش‌کارهاست. در این بخش با ۴ الگوی معماری (Archetypes)، ۱۰ نوع گره، تنظیمات اختصاصی هر گام و اجرای زنده روی بوم آشنا می‌شوید.
+
+<Overview items={[{"label":"آدرس ویرایشگر","value":"/o/<orgSlug>/org"},{"label":"۴ الگوی معماری","value":"Linear · Supervisor · Evaluator-Optimizer · Swarm"},{"label":"۱۰ نوع گره","value":"agent, tool, condition, approval, memory, input, output, parallel_split, parallel_join, subgraph"},{"label":"میانبرهای صفحه‌کلید","value":"Ctrl+S ذخیره · Ctrl+Z بازگشت · Ctrl+Shift+Z تکرار · Del حذف"}]} />
+
+## ۱. چهار الگوی معماری گردش‌کار (Workflow Archetypes)
+
+هنگام ساخت گردش‌کار جدید (New workflow) یا از پنل Overview سمت راست، می‌توانید الگوی اجرای گراف را انتخاب یا تبدیل کنید:
+
+- Linear Pipeline: اجرای خطی یا موازی بدون حلقه (DAG).
+- Hierarchical Supervisor: یک گره Agent به‌عنوان ناظر مرکزی (Supervisor Hub) انتخاب می‌شود و با تنظیم Recursion guards (کلید مسیر، حداکثر تکرار ۱ تا ۱۰ و شاخه‌ی Fallback) و سقف گام‌های اجرا (۱ تا ۵۰۰۰) کار را مدیریت می‌کند.
+- Evaluator-Optimizer: چرخه‌ی تولید و بازبینی بین دو عامل (تولیدکننده و ارزیاب) تا رسیدن به کیفیت مطلوب یا سقف تکرار.
+- Autonomous Swarm: همکاری پویا و انتقال کنترل بین عامل‌های همتا با محدودیت تعداد پرش.
+
+## ۲. ده نوع گره (Node Types) و تنظیمات اختصاصی گام Agent
+
+گره‌ها را از پالت سمت چپ روی بوم بکشید یا با کلیک اضافه کنید:
+
+- Agent: اجرای یک عامل ثبت‌شده. در پنل سمت راست می‌توانید فقط برای همین گره Step Instructions، بازنویسی تنظیمات مدل (Model settings overrides)، حالت ابزارهای فعال (Inherit، Empty یا Subset) و حالت نشست (Stateless یا Shared با کلید نشست) تعریف کنید.
+- Tool: فراخوانی مستقیم یک ابزار در نقطه مشخصی از گراف.
+- Condition: مسیردهی شرطی بر اساس خروجی یا وضعیت همراه با شاخه‌ی پیش‌فرض unknown.
+- Approval: توقف اجرا برای دریافت تایید یا رد انسانی (شاخه‌های شرطی approved و rejected).
+- Memory: خواندن یا نوشتن در فضای نام حافظه‌ی بلندمدت.
+- Input و Output: نقاط ورودی و خروجی گراف.
+- Parallel Split و Parallel Join: انشعاب اجرای موازی و ادغام مجدد نتایج.
+- Subgraph: فراخوانی یک گردش‌کار ذخیره‌شده‌ی دیگر به‌عنوان زیرگراف.
+
+## ۳. اعتبارسنجی (Validate) و اجرای زنده روی بوم (Live Canvas)
+
+از نوار ابزار بالای بوم برای چیدمان خودکار (Auto-Arrange)، اعتبارسنجی و اجرای فوری استفاده کنید:
+
+- دکمه‌ی Validate توپولوژی و قراردادها را بررسی کرده و در صورت وجود خطا، مستقیماً روی اولین گره یا فیلد دارای مشکل فوکوس می‌کند.
+- فرمت ورودی را روی Text یا JSON object بگذارید، متن ورودی را بنویسید و دکمه‌ی Run workflow را بزنید.
+- در حالت Live، وضعیت اجرای هر گره روی بوم نمایش داده می‌شود، با کلیک روی هر گره بازرس اجرا (Node Execution Inspector) باز می‌شود و تاییدهای انسانی را می‌توانید از نوار بالای بوم انجام دهید.
+
+## ۴. خروجی و ورودی گرفتن از بسته‌ی Workspace (Export / Import)
+
+با دکمه‌های Export workspace و Import workspace در نوار بالای ویرایشگر، می‌توانید کل مجموعه‌ی گردش‌کارها، Agentها و Toolهای خود را در قالب یک فایل JSON استاندارد ذخیره یا بارگذاری کنید.

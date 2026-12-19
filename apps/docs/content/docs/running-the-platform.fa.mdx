@@ -1,0 +1,118 @@
+---
+title: "راه‌های اجرای پلتفرم"
+description: "تمامی روش‌های پشتیبانی‌شده برای اجرای Studio، موتور CLI، ورکرها، Broker و سرویس‌های جانبی."
+source: "docs/development.md"
+status: "Current"
+group: "شروع کنید"
+order: 2
+---
+Multi-Agent Studio از چندین حالت اجرا پشتیبانی می‌کند: استک کامل محلی، اجرای تکی هر سرویس، اجرای کامپایل‌شده شبیه Production، سرویس مستقل Credential Broker، ورکرهای کانتینری و موتور CLI کلاسیک.
+
+<Overview items={[{"label":"اجرای پیشنهادی توسعه","value":"pnpm dev"},{"label":"اجرای بدون سایت Docs","value":"pnpm dev:all"},{"label":"Credential Broker مستقل","value":"پورت 8484 (src/broker/server.ts)"},{"label":"موتور CLI ریشه","value":"pnpm dev:cli -- start \"...\""}]} />
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## ۱. استک کامل محلی Studio (پیشنهادی)
+
+تایپ‌های مشترک را می‌سازد و وب (3060)، سرور اجرا (4000) و سایت مستندات (3070) را با هم اجرا می‌کند.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev
+```
+
+## ۲. اجرای Studio بدون اپ مستندات
+
+زمانی که تنها به رابط کاربری محصول و سرور API نیاز دارید:
+
+```bash
+pnpm db:dev:up
+pnpm db:migrate
+pnpm dev:all
+```
+
+## ۳. اجرای جداگانه‌ی هر سرویس در زمان توسعه
+
+برای تمرکز و دیباگ روی یک بسته به شکل مجزا:
+
+- pnpm build:types — کامپایل تایپ‌های مشترک (@multi-agent/types).
+- pnpm dev:web — اجرای رابط وب روی پورت 3060.
+- pnpm dev:server — اجرای سرور Hono روی پورت 4000.
+- pnpm dev:docs — اجرای سایت مستندات روی پورت 3070.
+
+```bash
+pnpm build:types
+pnpm dev:server
+pnpm dev:web
+pnpm dev:docs
+```
+
+## ۴. اجرای کامپایل‌شده (شبیه Production)
+
+ابتدا هر بسته را build گرفته و سپس فرآیند کامپایل‌شده را اجرا کنید:
+
+```bash
+pnpm --filter server build && pnpm --filter server start
+pnpm --filter web build && pnpm --filter web start
+pnpm build:docs && pnpm start:docs
+```
+
+## ۵. مدیریت چرخه‌ی عمر دیتابیس
+
+شروع، مهاجرت، مقداردهی اولیه (Seed) و ریست دیتابیس PostgreSQL محلی:
+
+```bash
+pnpm db:dev:up
+pnpm db:migrate
+pnpm db:seed:dev
+# برای ریست کامل یا توقف:
+pnpm db:reset
+pnpm db:dev:down
+```
+
+## ۶. اجرای سرویس مستقل Credential Broker
+
+این سرویس به شکل پیش‌فرض روی پورت 8484 اجرا می‌شود و با pnpm dev بالا نمی‌آید. در محیط Production اتصال Vault، گواهی‌های mTLS و دیتابیس الزامی است.
+
+```bash
+CREDENTIAL_BROKER_SERVICE_TOKENS=dev:local-dev-token \
+CREDENTIAL_BROKER_PORT=8484 \
+npx ts-node src/broker/server.ts
+
+# اجرای مهاجرت جداول پایدار Broker:
+CREDENTIAL_BROKER_DATABASE_URL=postgresql://... node infrastructure/broker/migrate.cjs
+```
+
+## ۷. موتور CLI ریشه و Docker Compose کلاسیک
+
+برای اجرای مستقیم گراف Orchestrator از خط فرمان (مستقل از رابط وب Studio) یا بالا آوردن استک قدیمی شامل Langfuse و LangFlow:
+
+```bash
+pnpm dev:cli -- start "Build a hello-world API"
+# یا با Docker Compose کلاسیک:
+docker compose -f infrastructure/docker/docker-compose.yml up
+```
+
+## ۸. ساخت ایمیج CLI Worker و اسکریپت‌های ارزیابی
+
+برای ساخت و تست ایمیج کانتینر ورکر و اجرای بنچمارک‌های حافظه و بار:
+
+```bash
+pnpm worker:image:build
+pnpm worker:image:smoke
+pnpm worker:e2e:multi-agent-workflow
+pnpm credentials:login-codex
+
+pnpm memory:backfill-embeddings
+pnpm memory:eval
+pnpm memory:benchmark
+pnpm verification:load
+pnpm --filter web test:e2e
+```

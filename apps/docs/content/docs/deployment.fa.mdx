@@ -1,0 +1,17 @@
+---
+title: "چک‌لیست استقرار Production"
+description: "چک‌لیست گام‌به‌گام انتقال از محیط توسعه‌ی محلی به استقرار امن Production."
+source: "docs/production-saas-readiness-gaps.md"
+status: "Reference"
+group: "مرجع"
+order: 22
+---
+گام‌های ضروری برای انتقال امن Multi-Agent Studio از محیط توسعه به محیط عملیاتی.
+
+## ۱. دیتابیس، مهاجرت‌ها و بک‌آپ
+
+اسکریپت‌های مهاجرت memory، studio و broker را در گام انتشار اجرا کنید و از فعال بودن STUDIO_STORE=postgres و تست بازگردانی بک‌آپ مطمئن شوید.
+
+## ۲. استقرار Credential Broker، Vault و Container Worker
+
+در محیط Production متغیر CREDENTIAL_BROKER_FAIL_CLOSED=true، گواهی‌های mTLS، اتصال HashiCorp Vault و ایمیج پین‌شده‌ی کانتینر ورکر (@sha256) را تنظیم و راستی‌آزمایی کنید.
