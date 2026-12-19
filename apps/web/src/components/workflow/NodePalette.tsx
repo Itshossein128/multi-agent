@@ -231,7 +231,7 @@ export function NodePalette({ className }: { className?: string }) {
     <aside
       aria-label="Node palette"
       className={cn(
-        "flex w-full lg:w-64 flex-shrink-0 flex-col gap-3 overflow-y-auto border-r border-zinc-800/80 bg-zinc-950/60 p-2.5",
+        "flex min-h-0 w-full lg:w-64 flex-shrink-0 flex-col gap-3 overflow-y-auto border-r border-zinc-800/80 bg-zinc-950/60 p-2.5",
         className,
       )}
     >

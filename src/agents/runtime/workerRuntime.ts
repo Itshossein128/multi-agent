@@ -26,6 +26,8 @@ export interface WorkerSpec {
   executable: string;
   args: string[];
   cwd: string;
+  /** Set by the executor after matching a host grant to the authenticated agent. */
+  workspaceGrant?: string;
   env?: Record<string, string | undefined>;
   timeoutMs: number;
   maxOutputBytes: number;
@@ -167,7 +169,9 @@ export class LocalProcessWorkerRuntime implements WorkerRuntime {
       return !rel.startsWith("..") && !path.isAbsolute(rel);
     });
 
-    if (!workspaceAllowed) throw new Error(`CLI workspace "${resolvedCwd}" is not allowed by the server runtime.`);
+    if (!workspaceAllowed && (!spec.workspaceGrant || path.relative(spec.workspaceGrant, resolvedCwd))) {
+      throw new Error(`CLI workspace "${resolvedCwd}" is not allowed by the server runtime.`);
+    }
 
     const executableIsPath = path.isAbsolute(spec.executable) || spec.executable.includes("/") || spec.executable.includes("\\");
     const executableAllowed = executableIsPath

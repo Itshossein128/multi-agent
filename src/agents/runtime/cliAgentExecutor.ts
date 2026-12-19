@@ -9,6 +9,7 @@ import { ContainerWorkerRuntime, LocalProcessWorkerRuntime, containerWorkerPolic
 import { NO_WORKER_CREDENTIALS, type WorkerCredentialResolver, type WorkerLaunchSecrets } from "./workerCredentials";
 import { defaultCliExecutable } from "./cliProviderDefaults";
 import { configuredAgentTimeout } from "./agentTimeout";
+import { resolveCodexWorkspaceGrant } from "./executionPolicy";
 import { CliThinkingParser, chunkThinkingText, noneThinkingLog, type ThinkingLogPayload } from "./thinkingText";
 import {
   appendCodexMcpConfigArgs,
@@ -140,6 +141,18 @@ export class CliAgentExecutor implements AgentExecutor {
     if (input.agent.backend.type !== "cli") throw new AgentExecutionFailedError("CliAgentExecutor requires a CLI backend.");
     let backend = input.agent.backend;
     const policy = input.agent.executionPolicy!;
+    const workspaceGrant = this.runtimePolicy.workerMode === "local"
+      ? resolveCodexWorkspaceGrant(input.agent, input.credentialPrincipal)
+      : undefined;
+    if (workspaceGrant) {
+      backend = { ...backend, args: [
+        "--sandbox", "workspace-write",
+        "-c", "sandbox_workspace_write.writable_roots=[]",
+        "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+        "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+        "-c", "sandbox_workspace_write.network_access=false",
+      ] };
+    }
     if (this.restrictedLocalAgy) {
       if (backend.provider !== "agy" || policy.filesystem !== "read" || policy.shell !== "restricted" || !policy.network) {
         throw new AgentExecutionFailedError("Local Antigravity requires a read-only workspace, restricted shell and network access.");
@@ -182,7 +195,7 @@ export class CliAgentExecutor implements AgentExecutor {
       ? sessionCommandArgs(backend, this.runtimePolicy.workerMode, resumingSession?.sessionId)
       : { args: commandArgs(backend, this.runtimePolicy.workerMode), provisionalSessionId: undefined };
 
-    const resolvedTools = (input.resolvedTools ?? []).filter((tool) => tool.enabled !== false);
+    const resolvedTools = workspaceGrant ? [] : (input.resolvedTools ?? []).filter((tool) => tool.enabled !== false);
     const visibleTools = await input.toolRuntime?.discoverStudioTools?.(resolvedTools, {
       runId: input.runId, nodeId: input.nodeId, agentId: input.agent.id, credentialPrincipal: input.credentialPrincipal,
       authorizedToolIds: resolvedTools.map((tool) => tool.id),
@@ -270,6 +283,7 @@ export class CliAgentExecutor implements AgentExecutor {
         executable: spawnExecutable,
         args,
         cwd: policy.workspaceRoot!,
+        ...(workspaceGrant ? { workspaceGrant } : {}),
         timeoutMs: configuredAgentTimeout(),
         maxOutputBytes: this.runtimePolicy.maxOutputBytes,
         workspaceAccess: policy.filesystem === "read-write" ? "read-write" : "read-only",

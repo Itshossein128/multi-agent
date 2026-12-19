@@ -12,7 +12,7 @@ import {
 } from "../src/security";
 import type { AgentRecord } from "@multi-agent/types";
 import type { WorkerSpec } from "../src/agents/runtime/workerRuntime";
-import { assertExecutionPolicy, ExecutionPolicyError } from "../src/agents/runtime/executionPolicy";
+import { assertExecutionPolicy, ExecutionPolicyError, resolveCodexWorkspaceGrant } from "../src/agents/runtime/executionPolicy";
 
 describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () => {
   const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "studio-sandbox-policy-"));
@@ -105,6 +105,29 @@ describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () =
 
   describe("Subprocess & Worker Runtime Confinement (T023)", () => {
     const barrier = new SandboxExecutionBarrier(sandboxRoot, [hostRepoPath]);
+
+    test("an external workspace grant binds the local Codex writer to an exact path and authenticated owner", () => {
+      const workspaceRoot = fs.realpathSync.native(fixtureRoot);
+      const agent = {
+        id: "authorized-agent",
+        ownerId: "owner",
+        tenantId: "tenant",
+        backend: { type: "cli", provider: "codex" },
+        executionPolicy: { shell: "restricted", filesystem: "read-write", workspaceRoot },
+      } as AgentRecord;
+      const principal = { tenantId: "tenant", principalId: "owner" };
+      const env = { CLI_CODEX_WORKSPACE_GRANT: JSON.stringify({ ...principal, agentId: agent.id, workspaceRoot }) };
+      expect(resolveCodexWorkspaceGrant(agent, principal, env)).toBe(workspaceRoot);
+      expect(resolveCodexWorkspaceGrant({ ...agent, id: "another-agent" }, principal, env)).toBeUndefined();
+      expect(resolveCodexWorkspaceGrant(agent, { ...principal, principalId: "another-owner" }, env)).toBeUndefined();
+      expect(resolveCodexWorkspaceGrant(agent, { ...principal, tenantId: "another-tenant" }, env)).toBeUndefined();
+      expect(resolveCodexWorkspaceGrant(agent, undefined, env)).toBeUndefined();
+      expect(resolveCodexWorkspaceGrant(agent, principal, { ...env, CLI_WORKER_MODE: "container" })).toBeUndefined();
+      expect(resolveCodexWorkspaceGrant({
+        ...agent,
+        executionPolicy: { ...agent.executionPolicy, workspaceRoot: hostRepoPath },
+      }, principal, env)).toBeUndefined();
+    });
 
     test("applySandboxWorkerBarrier permits execution within sandbox root", () => {
       const validSpec: WorkerSpec = {

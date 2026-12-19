@@ -753,6 +753,7 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
         minZoom={0.15}
         maxZoom={2.5}
         fitView
+        fitViewOptions={{ nodes: rfNodes.slice(0, 3), padding: 0.3, maxZoom: 1 }}
       >
         <Background variant={BackgroundVariant.Dots} color="var(--color-zinc-800)" gap={18} size={1.2} />
         <Controls

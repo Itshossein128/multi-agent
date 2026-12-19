@@ -62,7 +62,7 @@ export class AgentRuntime {
       throw new Error(errors.join(" "));
     }
     try {
-      assertExecutionPolicy(agent);
+      assertExecutionPolicy(agent, input.credentialPrincipal);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       yield { type: "agent.failed", timestamp: nowIso(), agentId: agent.id, nodeId: input.nodeId, runId: input.runId, payload: { error: message } };

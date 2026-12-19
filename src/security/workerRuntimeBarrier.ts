@@ -20,6 +20,16 @@ export function applySandboxWorkerBarrier(
 ): WorkerSpec {
   const cwd = spec.cwd ? path.resolve(spec.cwd) : barrier.canonicalSandboxRoot;
 
+  if (spec.workspaceGrant && !path.relative(cwd, spec.workspaceGrant)) {
+    barrier = new SandboxExecutionBarrier({
+      canonicalSandboxRoot: spec.workspaceGrant,
+      allowedRoots: [spec.workspaceGrant],
+      forbiddenHostPaths: [...barrier.forbiddenPaths],
+      allowedExecutables: [...barrier.allowedExecutables],
+      processTimeoutMs: barrier.processTimeoutMs,
+    });
+  }
+
   // 1. Assert cwd is allowed and within sandbox root
   barrier.assertExecutionAllowed(cwd, spec.executable);
 

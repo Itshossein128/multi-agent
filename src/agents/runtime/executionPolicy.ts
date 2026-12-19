@@ -2,10 +2,37 @@ import path from "node:path";
 import type { AgentRecord } from "@multi-agent/types";
 import { defaultCliExecutable } from "./cliProviderDefaults";
 import { SandboxExecutionBarrier } from "../../security/sandboxExecutionBarrier";
+import type { TrustedCredentialPrincipal } from "./workerCredentials";
 
 function deliverySandboxBarrier(): SandboxExecutionBarrier {
   const root = process.env.SANDBOX_CANONICAL_ROOT?.trim();
   return root ? new SandboxExecutionBarrier({ canonicalSandboxRoot: root }) : new SandboxExecutionBarrier();
+}
+
+/** Host-configured workspace for one authenticated local Codex writer, with no subtree grants. */
+export function resolveCodexWorkspaceGrant(
+  agent: AgentRecord,
+  principal: TrustedCredentialPrincipal | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const serializedGrant = env.CLI_CODEX_WORKSPACE_GRANT;
+  const policy = agent.executionPolicy;
+  if (!serializedGrant || !principal || (env.CLI_WORKER_MODE?.trim() || "local") !== "local" ||
+      agent.backend.type !== "cli" || agent.backend.provider !== "codex" || agent.backend.executable ||
+      policy?.filesystem !== "read-write" || policy.shell !== "restricted" || !policy.workspaceRoot) return;
+
+  try {
+    const grant = JSON.parse(serializedGrant);
+    if (grant.agentId !== agent.id || grant.tenantId !== principal.tenantId || grant.tenantId !== agent.tenantId ||
+        grant.principalId !== principal.principalId || grant.principalId !== agent.ownerId ||
+        typeof grant.workspaceRoot !== "string" || !path.isAbsolute(grant.workspaceRoot) ||
+        !path.isAbsolute(policy.workspaceRoot) || path.relative(grant.workspaceRoot, policy.workspaceRoot)) return;
+
+    const canonical = SandboxExecutionBarrier.canonicalizePath(grant.workspaceRoot);
+    if (!path.relative(grant.workspaceRoot, canonical)) return canonical;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Thrown before an executor is selected when persisted policy disallows a run. */
@@ -76,7 +103,7 @@ export function withResolvedWorkspaceRoot(
  * opt-in: it needs a workspace plus an explicit shell permission. This avoids
  * treating an omitted policy as unrestricted local process access.
  */
-export function assertExecutionPolicy(agent: AgentRecord): void {
+export function assertExecutionPolicy(agent: AgentRecord, principal?: TrustedCredentialPrincipal): void {
   const { backend, executionPolicy: policy } = agent;
 
   const workspaceRoot = (backend.type === "process" ? backend.workspaceRoot : undefined) || policy?.workspaceRoot;
@@ -110,7 +137,9 @@ export function assertExecutionPolicy(agent: AgentRecord): void {
   if (!policy.workspaceRoot || !path.isAbsolute(policy.workspaceRoot)) {
     throw new ExecutionPolicyError(`Agent "${agent.name}" must provide an absolute workspaceRoot inside the sandbox.`);
   }
-  deliverySandboxBarrier().assertWorkspaceConfinement(policy.workspaceRoot);
+  if (!resolveCodexWorkspaceGrant(agent, principal)) {
+    deliverySandboxBarrier().assertWorkspaceConfinement(policy.workspaceRoot);
+  }
   if (policy.shell === "restricted") {
     const executable = backend.executable || defaultCliExecutable(backend.provider);
     const command = path.basename(executable);
