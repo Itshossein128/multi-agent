@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Maximize,
   Maximize2,
+  Network,
   Play,
   Redo2,
   Save,
@@ -110,6 +111,8 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
   const redo = useWorkflowStore((s) => s.redo);
   const removeSelection = useWorkflowStore((s) => s.removeSelection);
   const autoArrangeNodes = useWorkflowStore((s) => s.autoArrangeNodes);
+  const showDataflowOverlay = useWorkflowStore((s) => s.showDataflowOverlay);
+  const toggleDataflowOverlay = useWorkflowStore((s) => s.toggleDataflowOverlay);
   const nodeCount = useWorkflowStore((s) => s.definition.nodes.length);
 
   const effectiveInputMode: WorkflowRunInputMode =
@@ -224,6 +227,24 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
         >
           {live ? "Live · Read only" : "Design"}
         </span>
+
+        <button
+          type="button"
+          data-testid="toggle-dataflow-overlay"
+          aria-pressed={showDataflowOverlay}
+          aria-label="Toggle Dataflow & State overlay"
+          title="Toggle Dataflow & State overlay (Shift+D)"
+          onClick={toggleDataflowOverlay}
+          className={cn(
+            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-pointer",
+            showDataflowOverlay
+              ? "border-sky-500/60 bg-sky-950/60 text-sky-200 shadow-sm"
+              : "border-zinc-800/90 bg-zinc-900/60 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100",
+          )}
+        >
+          <Network className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Dataflow &amp; State</span>
+        </button>
       </div>
       <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
         {live && session && <Button size="sm" variant="outline" onClick={session.exitLive}>Exit Live</Button>}

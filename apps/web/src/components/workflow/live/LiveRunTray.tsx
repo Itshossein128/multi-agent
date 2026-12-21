@@ -23,6 +23,8 @@ import { RunDeliveryBadge, RunDeliveryOutcomeBanner } from "@/components/runs/Ru
 import { getRunDeliveryOutcome, isAttentionDeliveryOutcome } from "@/lib/runDeliveryOutcome";
 import { cn } from "@/lib/utils";
 import type { LiveTrayEventFilter } from "./liveCanvas.types";
+import type { RunEvent } from "@multi-agent/types";
+import { ForkLineageBadge } from "@/components/runs/ForkLineageBadge";
 
 export const STUDIO_INSPECT_NODE_EVENT = "studio:inspect-node";
 
@@ -31,6 +33,7 @@ export interface LiveRunTrayProps {
   definition?: WorkflowDefinition | null;
   onRetarget: (runId: string) => Promise<void> | void;
   onInspectNode?: (nodeId: string) => void;
+  onJumpToEvent?: (event: RunEvent) => void;
 }
 
 const controlClass = "rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-50";
@@ -63,7 +66,7 @@ export function LiveRunTray(props: LiveRunTrayProps) {
   return <RunTray key={props.runId} {...props} />;
 }
 
-function RunTray({ runId, definition, onRetarget, onInspectNode }: LiveRunTrayProps) {
+function RunTray({ runId, definition, onRetarget, onInspectNode, onJumpToEvent }: LiveRunTrayProps) {
   const orgUrl = useOrgPath();
   const run = useRunStore(state => state.run?.id === runId ? state.run : null);
   const events = useRunStore(state => state.events);
@@ -184,6 +187,7 @@ function RunTray({ runId, definition, onRetarget, onInspectNode }: LiveRunTrayPr
       <span className="max-w-48 truncate text-xs text-zinc-400" title={runId}>Run {runId}</span>
       <span role="status" className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs font-semibold">{run ? model.status : "Loading run…"}</span>
       {deliveryOutcome && hasAttentionDelivery && <RunDeliveryBadge outcome={deliveryOutcome} />}
+      {run && <ForkLineageBadge run={run} />}
       {typeof run?.metadata?.resumedFromCheckpointId === "string" && (
         <span
           className="rounded border border-emerald-700/60 bg-emerald-950/40 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
@@ -306,7 +310,10 @@ function RunTray({ runId, definition, onRetarget, onInspectNode }: LiveRunTrayPr
               {subject.inspectNodeId ? (
                 <button
                   type="button"
-                  onClick={() => handleInspectNode(subject.inspectNodeId!)}
+                  onClick={() => {
+                    onJumpToEvent?.(event);
+                    handleInspectNode(subject.inspectNodeId!);
+                  }}
                   title={`Inspect ${subject.label}`}
                   className="flex w-full cursor-pointer flex-wrap gap-x-3 rounded px-2 py-1 text-left transition-colors hover:bg-zinc-800/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-400"
                 >

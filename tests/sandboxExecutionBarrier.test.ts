@@ -116,7 +116,7 @@ describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () =
         executionPolicy: { shell: "restricted", filesystem: "read-write", workspaceRoot },
       } as AgentRecord;
       const principal = { tenantId: "tenant", principalId: "owner" };
-      const env = { CLI_CODEX_WORKSPACE_GRANT: JSON.stringify({ ...principal, agentId: agent.id, workspaceRoot }) };
+      const env: NodeJS.ProcessEnv = { NODE_ENV: "test", CLI_CODEX_WORKSPACE_GRANT: JSON.stringify({ ...principal, agentId: agent.id, workspaceRoot }) };
       expect(resolveCodexWorkspaceGrant(agent, principal, env)).toBe(workspaceRoot);
       expect(resolveCodexWorkspaceGrant({ ...agent, id: "another-agent" }, principal, env)).toBeUndefined();
       expect(resolveCodexWorkspaceGrant(agent, { ...principal, principalId: "another-owner" }, env)).toBeUndefined();

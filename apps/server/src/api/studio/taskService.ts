@@ -696,7 +696,7 @@ export class TaskService {
         try {
           const fresh = await this.store.getTask(task.id, principal);
           if (fresh && fresh.runId === runId) {
-            await this.saveReconciled(fresh, principal);
+            await this.get(task.id, principal);
           }
         } catch {
           // ignore background sync failure
@@ -1098,7 +1098,7 @@ export class TaskService {
         try {
           const fresh = await this.store.getTask(task.id, principal);
           if (fresh && fresh.runId === followUpRunId) {
-            await this.saveReconciled(fresh, principal);
+            await this.get(task.id, principal);
           }
         } catch {
           // ignore

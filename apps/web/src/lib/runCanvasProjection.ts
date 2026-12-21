@@ -1,6 +1,7 @@
 import { parseResultEnvelope, type RunEvent } from "@multi-agent/types";
 import type {
   CanvasNodeLiveStatus,
+  NodeExecutionAttemptView,
   NodeExecutionView,
   NodeLiveTelemetry,
   NodeLlmUsageSummary,
@@ -86,7 +87,7 @@ function ensureTelemetry(map: Map<string, TelemetryAccumulator>, nodeId: string)
   return acc;
 }
 
-export const projectRunCanvas: RunCanvasProjectionApi["projectRunCanvas"] = ({ events, run, approvals = [] }) => {
+export const projectRunCanvas: RunCanvasProjectionApi["projectRunCanvas"] = ({ events, run, approvals = [], isHistorical = false }) => {
   const nodeStatus = new Map<string, CanvasNodeLiveStatus>();
   const nodeLifecycle = new Set<string>();
   const traversedEdgeIds = new Set<string>();
@@ -272,18 +273,24 @@ export const projectRunCanvas: RunCanvasProjectionApi["projectRunCanvas"] = ({ e
     }
   }
 
-  if (run?.status === "waiting_for_human" && run.currentNodeId)
+  if (!isHistorical && run?.status === "waiting_for_human" && run.currentNodeId)
     nodeStatus.set(run.currentNodeId, "waiting_human");
-  for (const approval of approvals)
-    if (approval.status === "requested") {
-      nodeStatus.set(approval.nodeId, "waiting_human");
-      waitingApprovalNodeIds.add(approval.nodeId);
-    }
+  if (!isHistorical) {
+    for (const approval of approvals)
+      if (approval.status === "requested") {
+        nodeStatus.set(approval.nodeId, "waiting_human");
+        waitingApprovalNodeIds.add(approval.nodeId);
+      }
+  }
   for (const [id, status] of nodeStatus)
     if (status === "waiting_human")
       waitingApprovalNodeIds.add(id);
 
-  const runActive = run ? ACTIVE_RUN_STATUSES.has(run.status) : !hasTerminalRunEvent;
+  const runActive = isHistorical
+    ? !hasTerminalRunEvent
+    : run
+      ? ACTIVE_RUN_STATUSES.has(run.status)
+      : !hasTerminalRunEvent;
 
   const nodeTelemetry = new Map<string, NodeLiveTelemetry>();
   for (const [id, acc] of telemetryAccByNode) {
@@ -367,7 +374,7 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
   const scopedEvents = events.map(event => event.nodeId ? event : { ...event, nodeId });
   const view: NodeExecutionView = {
     nodeId, liveStatus: projectRunCanvas({ ...input, events: scopedEvents }).nodeStatus.get(nodeId) ?? "idle",
-    attemptCount: 0, streamText: "", thoughtsText: "", thinkingAttempts: [], toolCalls: [], events,
+    attemptCount: 0, attempts: [], streamText: "", thoughtsText: "", thinkingAttempts: [], toolCalls: [], events,
     approval: input.approvals?.find(approval => approval.nodeId === nodeId && approval.status === "requested"),
     input: node?.type === "input" ? input.run?.input : undefined,
   };
@@ -477,5 +484,234 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
     const duration = Date.parse(view.completedAt) - Date.parse(view.startedAt);
     if (Number.isFinite(duration)) view.durationMs = Math.max(0, duration);
   }
+  view.attempts = partitionNodeAttempts(nodeId, events, input, node, recordStopped);
+  view.activeAttemptNumber = view.attempts.at(-1)?.attempt;
+  if (view.input === undefined) {
+    const reconstructed = view.attempts.at(-1)?.input ?? reconstructRecordedInput(nodeId, input.events, node, input.run?.input);
+    if (reconstructed !== undefined) view.input = reconstructed;
+  }
   return view;
 };
+
+function lastValueBefore(events: readonly RunEvent[], sequence: number): unknown {
+  let lastValue: unknown;
+  for (const event of [...events].sort((a, b) => a.sequence - b.sequence)) {
+    if (event.sequence >= sequence) break;
+    if (event.type !== "log") continue;
+    const data = record(event.payload.data);
+    const values = record(data.values);
+    if (values.lastValue !== undefined) lastValue = values.lastValue;
+    else if (event.payload.lastValue !== undefined) lastValue = event.payload.lastValue;
+  }
+  return lastValue;
+}
+
+function reconstructRecordedInput(
+  nodeId: string,
+  events: readonly RunEvent[],
+  node: import("@multi-agent/types").WorkflowNode | undefined,
+  runInput: unknown,
+  beforeSequence?: number,
+): unknown {
+  const ordered = [...events].sort((a, b) => a.sequence - b.sequence);
+  const start = [...ordered].reverse().find((event) =>
+    (event.nodeId === nodeId || event.payload.nodeId === nodeId)
+    && (event.type === "node.started" || event.type === "node.retrying")
+    && (beforeSequence === undefined || event.sequence <= beforeSequence),
+  );
+  if (!start) return node?.type === "input" ? runInput : undefined;
+  const reconstructed = lastValueBefore(ordered, start.sequence);
+  if (reconstructed !== undefined) return reconstructed;
+  return node?.type === "input" ? runInput : undefined;
+}
+
+function isAttemptBoundary(event: RunEvent, hasOpenAttempt: boolean): boolean {
+  if (event.type === "node.started" || event.type === "node.retrying") return true;
+  return event.type === "node.loop_iteration" && !hasOpenAttempt;
+}
+
+function partitionNodeAttempts(
+  nodeId: string,
+  events: RunEvent[],
+  input: import("../components/workflow/live/liveCanvas.types").RunCanvasProjectionInput,
+  node: import("@multi-agent/types").WorkflowNode | undefined,
+  recordStopped: boolean,
+): NodeExecutionAttemptView[] {
+  const buckets: RunEvent[][] = [];
+  let open = false;
+  for (const event of events) {
+    if (isAttemptBoundary(event, open) || buckets.length === 0) {
+      buckets.push([]);
+      open = true;
+    }
+    buckets[buckets.length - 1]!.push(event);
+    if (event.type === "node.completed" || event.type === "node.failed" || event.type === "node.loop_limit_reached") {
+      open = false;
+    }
+  }
+  return buckets
+    .filter((bucket) => bucket.length > 0)
+    .map((bucket, index) => {
+      const attemptNumber = index + 1;
+      const scopedThinking = projectThinkingAttempts(bucket, input.run?.status, recordStopped).at(-1);
+      const thinkingAttempt = scopedThinking ? { ...scopedThinking, attempt: attemptNumber } : undefined;
+      const isolated = buildAttemptView(nodeId, bucket, input, node, attemptNumber, thinkingAttempt);
+      const start = bucket[0]!;
+      const end = bucket[bucket.length - 1]!;
+      const startEventIndex = Math.max(0, input.events.findIndex((event) => event.id === start.id));
+      const endEventIndex = Math.max(startEventIndex, input.events.findIndex((event) => event.id === end.id));
+      return {
+        ...isolated,
+        startEventIndex,
+        endEventIndex,
+        startSequence: start.sequence,
+        endSequence: end.sequence,
+      };
+    });
+}
+
+function buildAttemptView(
+  nodeId: string,
+  events: RunEvent[],
+  input: import("../components/workflow/live/liveCanvas.types").RunCanvasProjectionInput,
+  node: import("@multi-agent/types").WorkflowNode | undefined,
+  attempt: number,
+  thinkingAttempt: import("../components/workflow/live/liveCanvas.types").ThinkingAttemptView | undefined,
+): Omit<NodeExecutionAttemptView, "startEventIndex" | "endEventIndex" | "startSequence" | "endSequence"> {
+  const scopedEvents = events.map((event) => (event.nodeId ? event : { ...event, nodeId }));
+  const status = projectRunCanvas({ ...input, events: scopedEvents, isHistorical: input.isHistorical }).nodeStatus.get(nodeId) ?? "idle";
+  let streamText = "";
+  let startedAt: string | undefined;
+  let completedAt: string | undefined;
+  let stepIndex: number | undefined;
+  let attemptInput: unknown = node?.type === "input" ? input.run?.input : undefined;
+  let result: NodeExecutionAttemptView["result"];
+  let error: string | undefined;
+  let contractViolation: unknown;
+  let routingBranch: string | undefined;
+  const tools = new Map<string, NodeToolCallView>();
+  const toolEventIds = new Map<string, string>();
+  let promptTokensTotal = 0;
+  let hasPromptTokens = false;
+  let completionTokensTotal = 0;
+  let hasCompletionTokens = false;
+  let totalTokensTotal = 0;
+  let hasTotalTokens = false;
+  let llmDurationTotal = 0;
+  let hasLlmDuration = false;
+  let llmModel: string | undefined;
+
+  for (const event of events) {
+    const payload = event.payload;
+    if ((event.type === "node.started" || event.type === "agent.started" || event.type === "tool.started") && !startedAt) {
+      startedAt = event.timestamp;
+    }
+    if (payload.input !== undefined && !event.type.startsWith("tool.")) attemptInput = payload.input;
+    if (event.type === "node.started" && typeof payload.step === "number") stepIndex = payload.step;
+  }
+  if (attemptInput === undefined) {
+    const startSequence = events.find((event) => event.type === "node.started" || event.type === "node.retrying")?.sequence;
+    const reconstructed = reconstructRecordedInput(nodeId, input.events, node, input.run?.input, startSequence);
+    if (reconstructed !== undefined) attemptInput = reconstructed;
+  }
+  for (const event of events) {
+    const payload = event.payload;
+    if (event.type === "node.completed" || (event.type === "node.failed" && payload.terminal !== false)) completedAt = event.timestamp;
+    if (event.type.endsWith("failed") || event.type === "node.loop_limit_reached") {
+      error = typeof payload.error === "string" ? payload.error : text(record(payload.error).message) || "Execution failed";
+      if (payload.contractViolation !== undefined) contractViolation = payload.contractViolation;
+      else if (payload.code || payload.diagnostics) contractViolation = { code: payload.code, diagnostics: payload.diagnostics };
+    }
+    if (event.type === "edge.traversed" && typeof payload.branchKey === "string") routingBranch = payload.branchKey;
+    if (typeof payload.branch === "string" && payload.branch.trim()) routingBranch = payload.branch.trim();
+    if (event.type === "llm.completed") {
+      const usage = extractUsageNumbers(payload.usage);
+      if (usage.promptTokens !== undefined) {
+        promptTokensTotal += usage.promptTokens;
+        hasPromptTokens = true;
+      }
+      if (usage.completionTokens !== undefined) {
+        completionTokensTotal += usage.completionTokens;
+        hasCompletionTokens = true;
+      }
+      if (usage.totalTokens !== undefined) {
+        totalTokensTotal += usage.totalTokens;
+        hasTotalTokens = true;
+      }
+      const duration = finiteNumber(payload.durationMs);
+      if (duration !== undefined) {
+        llmDurationTotal += duration;
+        hasLlmDuration = true;
+      }
+      if (typeof payload.model === "string" && payload.model.trim()) llmModel = payload.model.trim();
+    }
+    if (event.type.startsWith("tool.")) {
+      const explicitId = typeof payload.toolCallId === "string" ? payload.toolCallId : typeof payload.callId === "string" ? payload.callId : undefined;
+      const toolId = event.toolId ?? (typeof payload.toolId === "string" ? payload.toolId : undefined);
+      const parentCall = event.parentEventId ? toolEventIds.get(event.parentEventId) : undefined;
+      const active = [...tools.values()].reverse().find((call) => call.status === "running" && call.toolId === toolId);
+      const id = explicitId ?? parentCall ?? (event.type !== "tool.started" ? active?.id : undefined) ?? event.id;
+      const call = tools.get(id) ?? { id, toolId, status: "unknown" as const };
+      if (payload.arguments !== undefined || payload.input !== undefined) call.arguments = payload.arguments !== undefined ? payload.arguments : payload.input;
+      if (event.type === "tool.started") {
+        call.status = "running";
+        call.startedAt = event.timestamp;
+      }
+      if (event.type === "tool.completed" || event.type === "tool.failed") {
+        call.status = event.type === "tool.completed" ? "completed" : "failed";
+        call.completedAt = event.timestamp;
+        call.result = payload.result !== undefined ? payload.result : payload.output;
+        if (typeof payload.error === "string") call.error = payload.error;
+      }
+      tools.set(id, call);
+      toolEventIds.set(event.id, id);
+    } else {
+      const state = record(payload.state);
+      const candidate = payload.result ?? payload.envelope ?? payload.outcome ?? record(payload.nodeOutcomes)[nodeId] ?? record(state.nodeOutcomes)[nodeId];
+      const parsed = parseResultEnvelope(candidate);
+      if (parsed.kind === "valid") result = parsed.envelope;
+      else if (parsed.kind === "malformed") contractViolation = parsed.diagnostics;
+    }
+    if (event.type === "log" || event.type.startsWith("agent.") || event.type.startsWith("llm.")) {
+      const content = text(payload.delta ?? payload.chunk ?? payload.content ?? payload.text ?? payload.output);
+      if (event.type.endsWith("completed")) {
+        if (content) streamText = content;
+      } else streamText += content;
+    }
+  }
+
+  const durationMs =
+    startedAt && completedAt
+      ? Math.max(0, Date.parse(completedAt) - Date.parse(startedAt))
+      : undefined;
+  const llmUsage =
+    hasPromptTokens || hasCompletionTokens || hasTotalTokens || hasLlmDuration || llmModel
+      ? {
+          ...(hasPromptTokens ? { promptTokens: promptTokensTotal } : {}),
+          ...(hasCompletionTokens ? { completionTokens: completionTokensTotal } : {}),
+          ...(hasTotalTokens ? { totalTokens: totalTokensTotal } : {}),
+          ...(llmModel ? { model: llmModel } : {}),
+          ...(hasLlmDuration ? { durationMs: llmDurationTotal } : {}),
+        }
+      : undefined;
+
+  return {
+    attempt,
+    status,
+    ...(stepIndex !== undefined ? { stepIndex } : {}),
+    ...(startedAt ? { startedAt } : {}),
+    ...(completedAt ? { completedAt } : {}),
+    ...(durationMs !== undefined && Number.isFinite(durationMs) ? { durationMs } : {}),
+    ...(attemptInput !== undefined ? { input: attemptInput } : {}),
+    streamText,
+    ...(thinkingAttempt ? { thinkingAttempt } : {}),
+    toolCalls: [...tools.values()],
+    ...(routingBranch ? { routingBranch } : {}),
+    ...(llmUsage ? { llmUsage } : {}),
+    ...(result ? { result } : {}),
+    ...(error ? { error } : {}),
+    ...(contractViolation !== undefined ? { contractViolation } : {}),
+    approval: input.approvals?.find((approval) => approval.nodeId === nodeId && approval.status === "requested"),
+    events,
+  };
+}

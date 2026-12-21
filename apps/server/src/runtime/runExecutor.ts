@@ -19,6 +19,10 @@ import {
   type RunCreateRequest,
   type RunEvent,
   type WorkflowDefinition,
+  type ForkRunRequest,
+  type ForkRunResponse,
+  type RunCheckpointsResponse,
+  extractRunForkLineage,
 } from "@multi-agent/types";
 import {
   BranchRoutingError,
@@ -42,7 +46,9 @@ import type { RequestPrincipal } from "../auth/principal";
 import { ApprovalManager, type PausedContext } from "./approvalManager";
 import { GraphRunner } from "./graphRunner";
 import { extractStructuredResultEnvelope } from "./execUtils";
-import { cloneCheckpointForRetry } from "./checkpointResume";
+import { cloneCheckpointForRetry, cloneCheckpointForFork, assertCheckpointForkable, ForkCheckpointError, listForkableCheckpoints } from "./checkpointResume";
+import { boundJsonValue, boundedBytesFromEnvironment } from "../../../../src/runtime/boundedValue";
+import { redact } from "../adapters/langGraphEventAdapter";
 import type { DurableMemoryJob, EnqueueMemoryJob } from "../../../../src/memory/infrastructure";
 import { asyncLocalOrganizationScopeRunner, type OrganizationScopeRunner } from "../../../../src/studio/infrastructure/organizationJobScope";
 import type { StudioPrincipal, StudioStore, StudioTask } from "../../../../src/studio/contracts";
@@ -346,7 +352,24 @@ export class RunExecutor {
     }
   }
 
-  start(request: RunCreateRequest, memoryAccess?: MemoryAccessContext, principal?: RequestPrincipal) {
+  getStepTrialDeps() {
+    return {
+      store: this.store,
+      studioStore: this.studioStore,
+      agentRuntime: this.agentRuntime,
+      toolRuntime: this.toolRuntime,
+      workflowMemory: this.workflowMemory,
+    };
+  }
+
+  private resolveDurableCheckpointer(runId?: string): BaseCheckpointSaver | false {
+    if (this.checkpointer === false) return false;
+    if (runId && this.checkpointers.has(runId)) return this.checkpointers.get(runId)!;
+    if (typeof this.checkpointer === "object" && this.checkpointer) return this.checkpointer;
+    return this.fallbackCheckpointer;
+  }
+
+  start(request: RunCreateRequest, memoryAccess?: MemoryAccessContext, principal?: RequestPrincipal, options?: { deferExecution?: boolean }) {
     const issues = validateWorkflow(request.workflow, request.agents, this.guardrails, request.tools);
     const errors = issues.filter(issue => issue.level === "error");
     if (errors.length) throw new ContractViolationError("WORKFLOW_CONFIGURATION_INVALID", errors.map(issue => `${issue.code}: ${issue.message}`).join(" "));
@@ -397,7 +420,25 @@ export class RunExecutor {
     // dispatch itself is performed by a trusted background worker.
     const userOwnedDispatch = Boolean(trustedDispatch && principal?.principalKind === "user");
     const initiatorKind = userOwnedDispatch ? "user" : trustedDispatch?.kind ?? deriveRunInitiatorKind({ principalKind: principal?.principalKind });
-    const run: Run = { id, workflowId: request.workflow.id, taskId: request.taskId, status: "queued", startedAt: stamp, input: request.input ?? {}, metadata: request.metadata ?? {}, ownerId, tenantId, initiatorKind, serverInitiated: !userOwnedDispatch && Boolean(trustedDispatch || principal?.principalKind === "service") };
+    const lineage = extractRunForkLineage({ metadata: request.metadata ?? {} });
+    const run: Run = {
+      id,
+      workflowId: request.workflow.id,
+      taskId: request.taskId,
+      status: "queued",
+      startedAt: stamp,
+      input: request.input ?? {},
+      metadata: request.metadata ?? {},
+      ownerId,
+      tenantId,
+      initiatorKind,
+      serverInitiated: !userOwnedDispatch && Boolean(trustedDispatch || principal?.principalKind === "service"),
+      ...(lineage ? {
+        forkedFromRunId: lineage.forkedFromRunId,
+        forkedFromCheckpointId: lineage.forkedFromCheckpointId,
+        forkedAtNodeId: lineage.forkedAtNodeId,
+      } : {}),
+    };
     this.store.create(
       run,
       memoryOwnerId && memoryOwnerTenantId ? { principalId: memoryOwnerId, tenantId: memoryOwnerTenantId } : undefined,
@@ -410,7 +451,7 @@ export class RunExecutor {
     this.store.append(id, { id: uid("event"), runId: id, type: "run.started", timestamp: stamp, sequence: 0, payload: { workflowId: request.workflow.id } });
     this.branchControllers.set(id, new Map());
     this.pendingRequests.set(id, { request, memoryAccess, principal });
-    this.pumpQueue();
+    if (!options?.deferExecution) this.pumpQueue();
     return id;
   }
 
@@ -473,6 +514,178 @@ export class RunExecutor {
       metadata,
       taskId: entry.run.taskId,
     }, memoryAccess, entry.run.ownerId && entry.run.tenantId ? { userId: entry.run.ownerId, tenantId: entry.run.tenantId } : undefined);
+  }
+
+  async listCheckpoints(
+    runId: string,
+    liveWorkflow?: WorkflowDefinition,
+  ): Promise<RunCheckpointsResponse> {
+    const entry = this.store.get(runId);
+    if (!entry) throw new Error("Run not found");
+    const snapshotWorkflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
+    const workflow = liveWorkflow ?? snapshotWorkflow;
+    if (!workflow) {
+      return { runId, forkEligible: false, ineligibleReason: "workflow_missing", checkpoints: [] };
+    }
+    const forkEligible = ["completed", "failed", "cancelled"].includes(entry.run.status);
+    const checkpointer = this.resolveDurableCheckpointer(runId);
+    if (!checkpointer) {
+      return { runId, forkEligible: false, ineligibleReason: "checkpointer_unavailable", checkpoints: [] };
+    }
+    if (!forkEligible) {
+      return { runId, forkEligible: false, ineligibleReason: "run_active", checkpoints: [] };
+    }
+    const agents = this.store.getAgentSnapshot?.(runId) ?? entry.agentsSnapshot ?? [];
+    const tools = this.store.getToolSnapshot?.(runId) ?? entry.toolsSnapshot;
+    let compiled;
+    try {
+      compiled = compileWorkflow(workflow, agents, {
+        runId,
+        runtime: this.agentRuntime,
+        toolRuntime: this.toolRuntime,
+        checkpointer,
+        workflowId: workflow.id,
+        tools,
+        workflowMemory: this.workflowMemory,
+      });
+    } catch {
+      if (!snapshotWorkflow) {
+        return { runId, forkEligible: true, checkpoints: [] };
+      }
+      compiled = compileWorkflow(snapshotWorkflow, agents, {
+        runId,
+        runtime: this.agentRuntime,
+        toolRuntime: this.toolRuntime,
+        checkpointer,
+        workflowId: snapshotWorkflow.id,
+        tools,
+        workflowMemory: this.workflowMemory,
+      });
+    }
+    const maxBytes = boundedBytesFromEnvironment(process.env.RUN_MAX_PAYLOAD_BYTES, 256 * 1024);
+    const checkpoints = await listForkableCheckpoints({
+      checkpointer,
+      sourceRunId: runId,
+      liveWorkflow: workflow,
+      snapshotWorkflow,
+      compiledGraph: compiled.graph,
+      redactPreview: (value) => boundJsonValue(redact(value), maxBytes),
+    });
+    return { runId, forkEligible: true, checkpoints };
+  }
+
+  async fork(
+    runId: string,
+    request: ForkRunRequest,
+    overrides: {
+      workflow: WorkflowDefinition;
+      agents: AgentRecord[];
+      tools?: import("@multi-agent/types").ToolRecord[];
+    },
+    memoryAccess?: MemoryAccessContext,
+    principal?: RequestPrincipal,
+  ): Promise<ForkRunResponse> {
+    const entry = this.store.get(runId);
+    if (!entry) throw new Error("Run not found");
+    if (!["completed", "failed", "cancelled"].includes(entry.run.status)) {
+      throw new ForkCheckpointError("RUN_NOT_FORKABLE_STATUS", "Only completed, failed, or cancelled runs can be forked.", {
+        reason: "RUN_NOT_FORKABLE_STATUS",
+      });
+    }
+    assertMemoryAccessMatchesRun(entry.run, memoryAccess);
+    if (this.organizationAccess) await this.organizationAccess.assertRunActive(entry.run);
+    if (!request?.nodeId) throw new ForkCheckpointError("CHECKPOINT_MISSING", "nodeId is required.", {
+      reason: "CHECKPOINT_MISSING",
+      recoveryActions: ["restart_from_start", "test_this_step"],
+    });
+    const listed = await this.listCheckpoints(runId, overrides.workflow);
+    if (!listed.forkEligible) {
+      throw new ForkCheckpointError("CHECKPOINT_MISSING", "This run is not eligible for checkpoint forking.", {
+        reason: listed.ineligibleReason ?? "CHECKPOINT_MISSING",
+        recoveryActions: ["restart_from_start", "test_this_step"],
+      });
+    }
+    const match = request.checkpointId
+      ? listed.checkpoints.find((item) => item.checkpointId === request.checkpointId)
+      : listed.checkpoints.filter((item) => item.nodeId === request.nodeId && (request.attempt ? item.attempt === request.attempt : true)).at(-1);
+    if (!match) {
+      throw new ForkCheckpointError("CHECKPOINT_MISSING", "No persisted checkpoint was found for this step.", {
+        reason: "CHECKPOINT_MISSING",
+        recoveryActions: ["restart_from_start", "test_this_step"],
+      });
+    }
+    if (!match.compatible) {
+      throw new ForkCheckpointError("WORKFLOW_TOPOLOGY_CHANGED", match.incompatibilityMessage ?? "The workflow topology changed around this fork boundary.", {
+        reason: match.incompatibilityReason ?? "workflow_topology_changed",
+        recoveryActions: ["restart_from_start", "test_this_step"],
+      });
+    }
+    const snapshotWorkflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
+    const checkpointer = this.resolveDurableCheckpointer(runId);
+    if (!checkpointer) {
+      throw new ForkCheckpointError("CHECKPOINT_EXPIRED", "Checkpoint storage is unavailable for this run.", {
+        reason: "CHECKPOINT_EXPIRED",
+        recoveryActions: ["restart_from_start", "test_this_step"],
+      });
+    }
+    let inspect;
+    try {
+      inspect = compileWorkflow(overrides.workflow, overrides.agents, {
+        runId,
+        runtime: this.agentRuntime,
+        toolRuntime: this.toolRuntime,
+        checkpointer,
+        workflowId: overrides.workflow.id,
+        tools: overrides.tools,
+        workflowMemory: this.workflowMemory,
+      });
+    } catch (error) {
+      throw new ForkCheckpointError("WORKFLOW_TOPOLOGY_CHANGED", error instanceof Error ? error.message : "The workflow topology changed around this fork boundary.", {
+        reason: "workflow_topology_changed",
+        recoveryActions: ["restart_from_start", "test_this_step"],
+      });
+    }
+    await assertCheckpointForkable({
+      checkpointer,
+      sourceRunId: runId,
+      checkpointId: match.checkpointId,
+      nodeId: request.nodeId,
+      attempt: request.attempt,
+      liveWorkflow: overrides.workflow,
+      snapshotWorkflow,
+      compiledGraph: inspect.graph,
+      entryPayloadOverride: request.entryPayloadOverride,
+    });
+
+    const lineage = {
+      forkedFromRunId: runId,
+      forkedFromCheckpointId: match.checkpointId,
+      forkedAtNodeId: match.nodeId,
+      forkedAtNodeLabel: match.nodeLabel,
+      forkedAtAttempt: match.attempt,
+      hasEntryOverride: request.entryPayloadOverride !== undefined,
+    };
+    const childRunId = this.start({
+      workflow: overrides.workflow,
+      agents: overrides.agents,
+      tools: overrides.tools,
+      input: entry.run.input ?? {},
+      taskId: entry.run.taskId,
+      metadata: {
+        ...lineage,
+        forkCheckpointId: match.checkpointId,
+        forkNodeId: match.nodeId,
+        forkAttempt: match.attempt,
+        ...(request.entryPayloadOverride !== undefined ? { forkEntryPayloadOverride: request.entryPayloadOverride } : {}),
+      },
+    }, memoryAccess, principal ?? (entry.run.ownerId && entry.run.tenantId ? { userId: entry.run.ownerId, tenantId: entry.run.tenantId } : undefined), { deferExecution: true });
+    this.pumpQueue();
+    return {
+      runId: childRunId,
+      lineage,
+      preservedNodeIds: match.completedNodeIds,
+      resumedAtNodes: [match.nodeId],
+    };
   }
 
   /** Mark a run interrupted by restart as failed and run the optional episode hook. */
@@ -1066,10 +1279,95 @@ export class RunExecutor {
         typeof request.metadata?.retriedFromRunId === "string"
           ? request.metadata.retriedFromRunId
           : undefined;
+      const forkedFromRunId =
+        typeof request.metadata?.forkedFromRunId === "string"
+          ? request.metadata.forkedFromRunId
+          : undefined;
       const retryMode = request.metadata?.retryMode === "restart" ? "restart" : "resume";
       let graphInput: unknown = { input: request.input ?? {}, output: {}, memory: {}, workingMemory: {} };
 
-      if (retriedFromRunId && retryMode !== "restart" && checkpointer && typeof checkpointer === "object") {
+      if (forkedFromRunId && checkpointer && typeof checkpointer === "object") {
+        const snapshotWorkflow = this.store.getWorkflowSnapshot?.(forkedFromRunId) ?? this.store.get(forkedFromRunId)?.workflowSnapshot;
+        const resume = await cloneCheckpointForFork({
+          checkpointer,
+          sourceRunId: forkedFromRunId,
+          targetRunId: runId,
+          checkpointId: typeof request.metadata?.forkedFromCheckpointId === "string" ? request.metadata.forkedFromCheckpointId : undefined,
+          nodeId: typeof request.metadata?.forkedAtNodeId === "string" ? request.metadata.forkedAtNodeId : "",
+          attempt: typeof request.metadata?.forkedAtAttempt === "number" ? request.metadata.forkedAtAttempt : undefined,
+          liveWorkflow: request.workflow,
+          snapshotWorkflow,
+          compiledGraph: compiled.graph,
+          entryPayloadOverride: request.metadata?.forkEntryPayloadOverride,
+        });
+        stepBudget.count = resume.priorStepCount;
+        graphInput = null;
+        const stamp = nowIso();
+        const currentMeta = this.store.get(runId)?.run.metadata ?? request.metadata ?? {};
+        this.store.update(runId, {
+          metadata: {
+            ...currentMeta,
+            resumedFromCheckpointId: resume.checkpointId,
+            resumedAtNodes: resume.nextNodes,
+            resumedFromStep: resume.priorStepCount,
+          },
+        });
+        this.store.append(runId, {
+          id: uid("event"),
+          runId,
+          type: "run.resumed",
+          nodeId: resume.nextNodes[0],
+          timestamp: stamp,
+          sequence: 0,
+          payload: {
+            forkedFromRunId,
+            checkpointId: resume.checkpointId,
+            resumedAtNodes: resume.nextNodes,
+            preservedNodeCount: Object.keys(resume.completedNodeOutcomes).length,
+          },
+        });
+        const completedSet = new Set(Object.keys(resume.completedNodeOutcomes));
+        const nextSet = new Set(resume.nextNodes);
+        for (const [nodeId, outcome] of Object.entries(resume.completedNodeOutcomes)) {
+          this.store.append(runId, {
+            id: uid("event"),
+            runId,
+            type: "node.completed",
+            nodeId,
+            timestamp: stamp,
+            sequence: 0,
+            payload: {
+              resumedFromCheckpoint: true,
+              forkedFromRunId,
+              outcome,
+            },
+          });
+        }
+        const seenEdges = new Set<string>();
+        const sourceEvents = this.store.events(forkedFromRunId);
+        for (const event of sourceEvents) {
+          if (event.type !== "edge.traversed") continue;
+          const edgeId = typeof event.payload.edgeId === "string" ? event.payload.edgeId : undefined;
+          const source = typeof event.payload.source === "string" ? event.payload.source : event.nodeId;
+          const target = typeof event.payload.target === "string" ? event.payload.target : undefined;
+          if (!edgeId || !source || !target || seenEdges.has(edgeId)) continue;
+          if (completedSet.has(source) && (completedSet.has(target) || nextSet.has(target))) {
+            seenEdges.add(edgeId);
+            this.store.append(runId, {
+              id: uid("event"),
+              runId,
+              type: "edge.traversed",
+              nodeId: source,
+              timestamp: stamp,
+              sequence: 0,
+              payload: {
+                ...event.payload,
+                resumedFromCheckpoint: true,
+              },
+            });
+          }
+        }
+      } else if (retriedFromRunId && retryMode !== "restart" && checkpointer && typeof checkpointer === "object") {
         const resume = await cloneCheckpointForRetry({
           checkpointer,
           sourceRunId: retriedFromRunId,

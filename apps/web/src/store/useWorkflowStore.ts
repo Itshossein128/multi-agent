@@ -32,6 +32,17 @@ import { cloneDefinition, resolveNodePosition } from "./workflowDefinition";
 import { edgeSemanticsFromSourceHandle } from "@/lib/workflow/canvasRoutingHandles";
 import { computeAutoArrangePositions } from "@/components/workflow/layout/autoArrange";
 
+const DATAFLOW_OVERLAY_STORAGE_KEY = "studio:dataflow-overlay";
+
+function persistDataflowOverlay(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(DATAFLOW_OVERLAY_STORAGE_KEY, enabled ? "true" : "false");
+  } catch {
+    // Ignore storage quota/privacy mode failures.
+  }
+}
+
 /** Imperative helpers registered by the canvas (React Flow instance). */
 export interface FlowHelpers {
   getCanvasCenter: () => WorkflowPosition;
@@ -60,6 +71,7 @@ interface WorkflowStoreState {
   canUndo: boolean;
   canRedo: boolean;
   flowHelpers: FlowHelpers | null;
+  showDataflowOverlay: boolean;
 
   // lifecycle
   loadWorkflow: (workflowId?: string) => Promise<void>;
@@ -121,6 +133,11 @@ interface WorkflowStoreState {
   selectEdgeOnly: (edgeId: string | null) => void;
   focusIssue: (issue: WorkflowIssue) => void;
   clearSelection: () => void;
+
+  // read-only canvas projection preferences (never mutates definition or history)
+  hydrateDataflowOverlay: () => void;
+  toggleDataflowOverlay: () => void;
+  setDataflowOverlay: (enabled: boolean) => void;
 }
 
 export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
@@ -183,6 +200,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     canUndo: false,
     canRedo: false,
     flowHelpers: null,
+    showDataflowOverlay: false,
 
     loadWorkflow: async (workflowId) => {
       const sequence = ++loadSequence;
@@ -832,5 +850,29 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     },
 
     clearSelection: () => set({ selectedNodeIds: [], selectedEdgeIds: [] }),
+
+    hydrateDataflowOverlay: () => {
+      if (typeof window === "undefined") return;
+      try {
+        const stored = window.sessionStorage.getItem(DATAFLOW_OVERLAY_STORAGE_KEY);
+        if (stored === "true" || stored === "false") {
+          set({ showDataflowOverlay: stored === "true" });
+        }
+      } catch {
+        // Ignore storage errors.
+      }
+    },
+
+    toggleDataflowOverlay: () => {
+      const next = !get().showDataflowOverlay;
+      persistDataflowOverlay(next);
+      set({ showDataflowOverlay: next });
+    },
+
+    setDataflowOverlay: (enabled) => {
+      const next = Boolean(enabled);
+      persistDataflowOverlay(next);
+      set({ showDataflowOverlay: next });
+    },
   };
 });

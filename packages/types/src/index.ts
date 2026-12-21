@@ -16,6 +16,10 @@ export * from "./archetype";
 export * from "./topologyIssueCodes";
 export * from "./supervisorOutcome";
 export * from "./agentConversations";
+export * from "./dataflowProjection";
+export * from "./edgeContractDiagnostics";
+export * from "./agentContextPreview";
+export * from "./replayPlaygroundFork";
 import type { ToolRecord } from "./toolConfiguration";
 import type { NodeContract, NodeResultEnvelope } from "./nodeContract";
 import type { WorkflowArchetypeCategory, WorkflowArchetypeConfig } from "./archetype";
@@ -1442,6 +1446,10 @@ export interface Run {
   executionOwnerId?: string;
   executionLeaseExpiresAt?: string;
   executionHeartbeatAt?: string;
+  /** Present on checkpoint-forked child runs; projected from metadata. */
+  forkedFromRunId?: string;
+  forkedFromCheckpointId?: string;
+  forkedAtNodeId?: string;
 }
 
 export interface RunCreateRequest {

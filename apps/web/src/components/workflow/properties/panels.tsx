@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo } from "react";
-import { resolveWorkflowArchetype } from "@multi-agent/types";
+import { evaluateWorkflowEdgeContracts, resolveWorkflowArchetype } from "@multi-agent/types";
 import { useOptionalOrg } from "@/components/organization/OrgProvider";
 import {
   AlertTriangle,
@@ -60,6 +60,7 @@ import {
   SupervisorExecutionLimitsForm,
   SupervisorHubPicker,
 } from "./ArchetypeForms";
+import { EdgeContractSection } from "./EdgeContractSection";
 
 export function NodeProperties({ node }: { node: WorkflowNode }) {
   const agents = useWorkflowStore((s) => s.agents);
@@ -123,6 +124,19 @@ export function NodeProperties({ node }: { node: WorkflowNode }) {
         </div>
       </PanelSection>
 
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          className="rounded border border-indigo-500/40 bg-indigo-950/40 px-2 py-1 text-[11px] font-medium text-indigo-100 hover:bg-indigo-900/50"
+          onClick={() => window.dispatchEvent(new CustomEvent("studio:test-step", { detail: { nodeId: node.id } }))}
+        >
+          Test This Step
+        </button>
+        {(node.type === "parallel_split" || node.type === "parallel_join") && (
+          <p className="text-[11px] text-amber-200">Structural fan-out/join steps cannot be tested independently. Test steps inside a branch instead.</p>
+        )}
+      </div>
+
       {nodeIssues.length > 0 && (
         <div
           role="alert"
@@ -169,6 +183,16 @@ export function EdgeProperties({ edge }: { edge: WorkflowEdge }) {
 
   const sourceNode = definition.nodes.find((n) => n.id === edge.source);
   const targetNode = definition.nodes.find((n) => n.id === edge.target);
+  const edgeContractDiagnostic = useMemo(
+    () => evaluateWorkflowEdgeContracts(definition).byEdgeId[edge.id],
+    [definition, edge.id],
+  );
+  const contractSourceNode = edgeContractDiagnostic
+    ? definition.nodes.find((n) => n.id === edgeContractDiagnostic.contractSourceNodeId)
+    : undefined;
+  const contractSourceLabel = contractSourceNode
+    ? nodeTitle(contractSourceNode, agents, tools)
+    : undefined;
   const sourceMeta = sourceNode ? NODE_TYPE_META[sourceNode.type] : undefined;
   const targetMeta = targetNode ? NODE_TYPE_META[targetNode.type] : undefined;
   const sourceIsCondition = sourceNode?.type === "condition";
@@ -310,6 +334,11 @@ export function EdgeProperties({ edge }: { edge: WorkflowEdge }) {
           onChange={(metadata) => updateEdge(edge.id, { metadata })}
         />
       </PanelSection>
+
+      <EdgeContractSection
+        diagnostic={edgeContractDiagnostic}
+        contractSourceLabel={contractSourceLabel}
+      />
     </div>
   );
 }

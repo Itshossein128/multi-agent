@@ -1,5 +1,6 @@
 "use client";
 
+import "@xyflow/react/dist/style.css";
 import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import {
@@ -26,13 +27,20 @@ import {
   XCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { RunEvent, RunStatus, WorkflowDefinition } from "@multi-agent/types";
+import type { AgentRecord, RunCheckpointEntry, RunCheckpointsResponse, RunEvent, RunStatus, ToolRecord, WorkflowDefinition } from "@multi-agent/types";
 import { useOrgPath } from "@/components/organization/OrgProvider";
 import { useRunStore } from "@/store/useRunStore";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { runService } from "@/services/runService";
 import { Button } from "@/components/ui/button";
 import { ExecutionTimeline } from "@/components/runs/ExecutionTimeline";
+import { RunExecutionGraph } from "@/components/runs/RunExecutionGraph";
+import { ForkLineageBadge } from "@/components/runs/ForkLineageBadge";
+import { TimeTravelScrubber } from "@/components/workflow/live/TimeTravelScrubber";
+import { useRunReplayController } from "@/components/workflow/live/useRunReplayController";
+import { NodeExecutionInspector } from "@/components/workflow/live/NodeExecutionInspector";
+import { ForkFromCheckpointDialog } from "@/components/workflow/live/ForkFromCheckpointDialog";
+import { StepPlaygroundDrawer } from "@/components/workflow/playground/StepPlaygroundDrawer";
 import { RunThinkingSection } from "@/components/runs/RunThinkingSection";
 import { LiveApprovalBanner } from "@/components/workflow/live/LiveApprovalBanner";
 import { ReadableContent } from "@/components/runs/ReadableContent";
@@ -274,11 +282,19 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
   const status = useRunStore((state) => state.streamStatus);
   const loadError = useRunStore((state) => state.error);
   const [definition, setDefinition] = useState<WorkflowDefinition | undefined>();
+  const [agents, setAgents] = useState<AgentRecord[]>([]);
+  const [tools, setTools] = useState<ToolRecord[]>([]);
   const [loadingRun, setLoadingRun] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [controlError, setControlError] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<"id" | "error" | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [graphMode, setGraphMode] = useState<"graph" | "list">("graph");
+  const [showDataflowOverlay, setShowDataflowOverlay] = useState(false);
+  const [checkpoints, setCheckpoints] = useState<RunCheckpointsResponse | null>(null);
+  const [forkTarget, setForkTarget] = useState<{ nodeId: string; attempt: number; checkpoint?: RunCheckpointEntry } | null>(null);
+  const [playgroundNodeId, setPlaygroundNodeId] = useState<string | null>(null);
+  const replay = useRunReplayController({ events, run, approvals });
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancellingRun, setCancellingRun] = useState(false);
   const [activeUserExchangesCount, setActiveUserExchangesCount] = useState(0);
@@ -315,7 +331,10 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
 
     void runService.getRunDefinition(runId)
       .then((snapshot) => {
-        if (active) setDefinition(snapshot.workflow);
+        if (!active) return;
+        setDefinition(snapshot.workflow);
+        setAgents(snapshot.agents ?? []);
+        setTools(snapshot.tools ?? []);
       })
       .catch(() => {
         if (!active) return;
@@ -333,33 +352,37 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
     };
   }, [runId, load, attach]);
 
+  useEffect(() => {
+    void Promise.resolve(runService.getRunCheckpoints?.(runId)).then((value) => { if (value) setCheckpoints(value); }).catch(() => setCheckpoints(null));
+  }, [runId, run?.status]);
+
   const nodeStatus = useMemo(() => {
     const map = new Map<string, RunEvent["type"]>();
-    // Avoid copying/sorting if events are already monotonically ordered
-    let isSorted = true;
-    for (let i = 1; i < events.length; i++) {
-      if (events[i]!.sequence < events[i - 1]!.sequence) {
-        isSorted = false;
+    const source = replay.prefixEvents;
+    let prefixSorted = true;
+    for (let i = 1; i < source.length; i++) {
+      if (source[i]!.sequence < source[i - 1]!.sequence) {
+        prefixSorted = false;
         break;
       }
     }
-    const ordered = isSorted ? events : [...events].sort((a, b) => a.sequence - b.sequence);
+    const ordered = prefixSorted ? source : [...source].sort((a, b) => a.sequence - b.sequence);
     for (const event of ordered) {
       if (event.nodeId && NODE_LIFECYCLE_EVENTS.has(event.type)) {
         map.set(event.nodeId, event.type);
       }
     }
     return map;
-  }, [events]);
+  }, [replay.prefixEvents]);
 
   const traversedEdges = useMemo(
     () =>
       new Set(
-        events
+        replay.prefixEvents
           .filter((event) => event.type === "edge.traversed" && typeof event.payload.edgeId === "string")
           .map((event) => String(event.payload.edgeId)),
       ),
-    [events],
+    [replay.prefixEvents],
   );
 
   const nodeStats = useMemo(() => {
@@ -467,6 +490,7 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
             {deliveryOutcome && hasAttentionDelivery && (
               <RunDeliveryBadge outcome={deliveryOutcome} />
             )}
+            {run && <ForkLineageBadge run={run} />}
             <p
               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest ${
                 hasAttentionDelivery && currentStatus === "completed"
@@ -838,31 +862,98 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
         }}
       />
 
-      <RunThinkingSection events={events} run={run} definition={definition} />
+      <RunThinkingSection events={replay.prefixEvents as RunEvent[]} run={run} definition={definition} />
+
+      <TimeTravelScrubber controller={replay} runActive={runActive} />
 
       {/* Balanced 2-column execution & timeline layout */}
-      <div className="grid min-h-0 flex-1 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="relative grid min-h-0 flex-1 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <section className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/30 p-4">
-          <RuntimeGraph
-            definition={definition}
-            nodeStatus={nodeStatus}
-            traversedEdges={traversedEdges}
-            runActive={runActive}
-            selectedNodeId={selectedNodeId}
-            onSelectNode={(nodeId) => setSelectedNodeId((prev) => (prev === nodeId ? null : nodeId))}
-          />
+          <div className="mb-3 flex items-center gap-2" role="tablist" aria-label="Run graph view">
+            <button type="button" role="tab" aria-selected={graphMode === "graph"} className={`rounded px-2 py-1 text-xs ${graphMode === "graph" ? "bg-indigo-600 text-white" : "border border-zinc-700 text-zinc-300"}`} onClick={() => setGraphMode("graph")}>Graph</button>
+            <button type="button" role="tab" aria-selected={graphMode === "list"} className={`rounded px-2 py-1 text-xs ${graphMode === "list" ? "bg-indigo-600 text-white" : "border border-zinc-700 text-zinc-300"}`} onClick={() => setGraphMode("list")}>List</button>
+          </div>
+          {graphMode === "graph" && definition ? (
+            <RunExecutionGraph
+              definition={definition}
+              agents={agents}
+              tools={tools}
+              projection={replay.projection}
+              selectedNodeId={selectedNodeId}
+              activeReplayNodeId={replay.activeNodeId}
+              activeReplayEdgeId={replay.activeEdgeId}
+              showDataflowOverlay={showDataflowOverlay}
+              onToggleDataflowOverlay={() => setShowDataflowOverlay((value) => !value)}
+              onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+            />
+          ) : (
+            <RuntimeGraph
+              definition={definition}
+              nodeStatus={nodeStatus}
+              traversedEdges={traversedEdges}
+              runActive={runActive}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={(nodeId) => setSelectedNodeId((prev) => (prev === nodeId ? null : nodeId))}
+            />
+          )}
         </section>
         <section className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/30 p-4">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
             Event timeline
           </h2>
           <ExecutionTimeline
-            events={events}
+            events={[...replay.prefixEvents]}
             emptyMessage="Waiting for execution events…"
             nodeFilter={selectedNodeId}
             onClearNodeFilter={() => setSelectedNodeId(null)}
+            activeEventId={replay.activeEvent?.id ?? null}
+            onJumpToEvent={replay.jumpToEvent}
           />
         </section>
+        {selectedNodeId && definition && (
+          <NodeExecutionInspector
+            nodeId={selectedNodeId}
+            node={definition.nodes.find((node) => node.id === selectedNodeId)}
+            onClose={() => setSelectedNodeId(null)}
+            eventsOverride={replay.prefixEvents}
+            onJumpToSequence={replay.jumpToSequence}
+            checkpoints={checkpoints?.checkpoints}
+            forkEligible={Boolean(checkpoints?.forkEligible)}
+            onOpenFork={(nodeId, attempt, checkpoint) => setForkTarget({ nodeId, attempt, checkpoint })}
+          />
+        )}
+        {run && forkTarget && definition?.nodes.find((node) => node.id === forkTarget.nodeId) && (
+          <ForkFromCheckpointDialog
+            open
+            run={run}
+            node={definition.nodes.find((node) => node.id === forkTarget.nodeId)!}
+            attempt={forkTarget.attempt}
+            checkpoint={forkTarget.checkpoint}
+            onClose={() => setForkTarget(null)}
+            onForked={(response) => {
+              setForkTarget(null);
+              router.push(orgUrl(`/runs/${encodeURIComponent(response.runId)}`));
+            }}
+            onRestartFromStart={() => {
+              setForkTarget(null);
+              void runService.retryRun(runId, "restart").then((created) => router.push(orgUrl(`/runs/${encodeURIComponent(created.runId)}`)));
+            }}
+            onTestThisStep={(nodeId) => {
+              setForkTarget(null);
+              setPlaygroundNodeId(nodeId);
+            }}
+          />
+        )}
+        {playgroundNodeId && definition?.nodes.find((node) => node.id === playgroundNodeId) && (
+          <StepPlaygroundDrawer
+            open
+            workflowId={definition.id}
+            node={definition.nodes.find((node) => node.id === playgroundNodeId)!}
+            isWorkflowDirty={false}
+            onSaveWorkflow={async () => undefined}
+            onClose={() => setPlaygroundNodeId(null)}
+          />
+        )}
       </div>
     </PageContainer>
   );

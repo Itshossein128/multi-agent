@@ -1,4 +1,4 @@
-import type { AgentRecord, ApprovalDecision, ApprovalRequest, ClarificationPackage, ClarificationSubmitResponse, Run, RunEvent, RunCreateRequest, RunCreateResponse, RunStatus, WorkflowDefinition } from "@multi-agent/types";
+import type { AgentRecord, ApprovalDecision, ApprovalRequest, ClarificationPackage, ClarificationSubmitResponse, ForkRunRequest, ForkRunResponse, Run, RunCheckpointsResponse, RunEvent, RunCreateRequest, RunCreateResponse, RunStatus, StepTrialRecentInputResponse, StepTrialRequest, StepTrialResponse, WorkflowDefinition } from "@multi-agent/types";
 import { executionApiBase, scopedApiPath } from "@/lib/orgRoute";
 import { requestJson } from "./requestJson";
 
@@ -56,6 +56,26 @@ export const runService = {
       `/runs/${encodeURIComponent(runId)}/retry`,
       mode ? { method: "POST", body: JSON.stringify({ mode }) } : { method: "POST" },
     );
+  },
+  getStepTrialRecentInput(workflowId: string, nodeId: string) {
+    const params = new URLSearchParams({ workflowId, nodeId });
+    return request<StepTrialRecentInputResponse>(`/runs/step-trial/recent-input?${params.toString()}`);
+  },
+  runStepTrial(requestBody: StepTrialRequest, signal?: AbortSignal) {
+    return request<StepTrialResponse>("/runs/step-trial", {
+      method: "POST",
+      body: JSON.stringify(requestBody),
+      signal,
+    });
+  },
+  getRunCheckpoints(runId: string) {
+    return request<RunCheckpointsResponse>(`/runs/${encodeURIComponent(runId)}/checkpoints`);
+  },
+  forkRun(runId: string, requestBody: ForkRunRequest) {
+    return request<ForkRunResponse>(`/runs/${encodeURIComponent(runId)}/fork`, {
+      method: "POST",
+      body: JSON.stringify(requestBody),
+    });
   },
   eventsUrl(runId: string, afterSequence = 0) { return `${executionApiBase()}/runs/${encodeURIComponent(runId)}/events?sequence=${afterSequence}`; },
   getApprovals(runId: string) { return request<ApprovalRequest[]>(`/runs/${encodeURIComponent(runId)}/approvals`); },

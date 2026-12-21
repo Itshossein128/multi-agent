@@ -8,7 +8,11 @@ const scopes = new Set(["company", "agent", "project"]);
 export class BudgetService {
   constructor(private readonly budgets: BudgetStore, private readonly studio: StudioStore) {}
   async overview(principal: RequestPrincipal) {
-    const [budgets, alerts] = await Promise.all([this.budgets.list(principal.tenantId), this.budgets.alerts(principal.tenantId)]);
+    // Sequential reads: request handling already holds one organization-scoped
+    // PostgreSQL client, and concurrent nested withOrganization savepoints on
+    // that client are not safe.
+    const budgets = await this.budgets.list(principal.tenantId);
+    const alerts = await this.budgets.alerts(principal.tenantId);
     return { budgets, alerts };
   }
   async configure(body: { scope?: unknown; scopeId?: unknown; limitUsd?: unknown; thresholdPercent?: unknown }, principal: RequestPrincipal) {

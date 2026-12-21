@@ -197,6 +197,10 @@ export const useRunStore = create<RunStoreState>((set, get) => {
     },
     selectEvent: (selectedEventId) => set({ selectedEventId }),
     clear: () => {
+      const current = get();
+      if (!current.runId && !current.run && current.events.length === 0 && current.approvals.length === 0 && !current.error && current.streamStatus === "idle") {
+        return;
+      }
       ++generation;
       set({
         runId: null,

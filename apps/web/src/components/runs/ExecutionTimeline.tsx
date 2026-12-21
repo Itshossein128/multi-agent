@@ -631,11 +631,15 @@ export function ExecutionTimeline({
   emptyMessage = "No execution events yet.",
   nodeFilter,
   onClearNodeFilter,
+  activeEventId,
+  onJumpToEvent,
 }: {
   events: RunEvent[];
   emptyMessage?: string;
   nodeFilter?: string | null;
   onClearNodeFilter?: () => void;
+  activeEventId?: string | null;
+  onJumpToEvent?: (event: RunEvent) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailView, setDetailView] = useState<DetailView>("readable");
@@ -688,9 +692,10 @@ export function ExecutionTimeline({
   const hiddenLogCount = Math.max(0, visible.length - displayedLogEvents.length);
 
   const effectiveSelectedId =
-    selectedId && indexById.has(selectedId)
+    (activeEventId && indexById.has(activeEventId) ? activeEventId : null) ??
+    (selectedId && indexById.has(selectedId)
       ? selectedId
-      : visible.at(-1)?.id ?? scopedOrdered.at(-1)?.id ?? null;
+      : visible.at(-1)?.id ?? scopedOrdered.at(-1)?.id ?? null);
   const selected = effectiveSelectedId ? ordered[indexById.get(effectiveSelectedId) ?? -1] : undefined;
   const nodeOutcomeLookup = useMemo(() => buildNodeOutcomeLookup(ordered), [ordered]);
   const normalized = useMemo(
@@ -749,7 +754,7 @@ export function ExecutionTimeline({
   };
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-3" aria-label="Execution timeline">
       {!events.length && <p className="text-sm text-zinc-400">{emptyMessage}</p>}
       {events.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -863,8 +868,9 @@ export function ExecutionTimeline({
                 <div
                   key={span.id}
                   data-testid={`trace-span-${span.nodeId ?? span.id}`}
+                  aria-current={activeEventId === span.representativeEvent.id ? "step" : undefined}
                   className={`rounded-xl border transition-colors ${
-                    isSpanSelected
+                    isSpanSelected || activeEventId === span.representativeEvent.id
                       ? "border-indigo-500/60 bg-indigo-950/20"
                       : "border-zinc-800 bg-zinc-950/70"
                   }`}
@@ -892,7 +898,10 @@ export function ExecutionTimeline({
                         <SpanStatusIcon status={span.status} />
                         <button
                           type="button"
-                          onClick={() => setSelectedId(span.representativeEvent.id)}
+                          onClick={() => {
+                            setSelectedId(span.representativeEvent.id);
+                            onJumpToEvent?.(span.representativeEvent);
+                          }}
                           className="min-w-0 truncate text-left text-xs font-semibold text-zinc-100 hover:text-indigo-200 cursor-pointer"
                         >
                           {span.label}
@@ -1072,7 +1081,6 @@ export function ExecutionTimeline({
           ref={listRef}
           onScroll={onScroll}
           className="max-h-80 space-y-2 overflow-y-auto overflow-x-hidden pr-1"
-          aria-label="Execution timeline"
           data-testid="event-log-view"
         >
           {hiddenLogCount > 0 && (
@@ -1095,7 +1103,11 @@ export function ExecutionTimeline({
                 <button
                   type="button"
                   aria-pressed={event.id === effectiveSelectedId}
-                  onClick={() => setSelectedId(event.id)}
+                  aria-current={activeEventId === event.id ? "step" : undefined}
+                  onClick={() => {
+                    setSelectedId(event.id);
+                    onJumpToEvent?.(event);
+                  }}
                   className="w-full min-w-0 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 text-left text-xs transition-colors hover:border-indigo-500/50 focus-visible:outline-2 focus-visible:outline-indigo-400 aria-pressed:border-indigo-500/70 aria-pressed:bg-indigo-950/25 cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">

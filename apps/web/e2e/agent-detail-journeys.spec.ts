@@ -14,6 +14,12 @@ function credentials(prefix: string) {
   return { email: `${prefix}-${unique}@example.test`, password: "Detail-Page-E2E-Password!" };
 }
 
+function orgSlug(page: Page) {
+  const slug = new URL(page.url()).pathname.match(/^\/o\/([^/]+)/)?.[1];
+  if (!slug) throw new Error(`Organization slug missing from ${page.url()}`);
+  return slug;
+}
+
 async function register(page: Page, prefix: string) {
   const account = credentials(prefix);
   await page.goto("/register");
@@ -22,14 +28,19 @@ async function register(page: Page, prefix: string) {
   await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByLabel("Confirm Password").fill(account.password);
   await page.getByRole("button", { name: "Sign up" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/onboarding\/organization/);
+  await page.getByLabel(/Organization name/).fill(`Detail ${prefix} ${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await expect(page).toHaveURL(/\/o\//);
   return account;
 }
 
 /** Authenticated Studio fetch usable from page.evaluate. */
 function studioRequest<T>(page: Page, path: string, init?: RequestInit): Promise<T> {
   return page.evaluate(async ([path, init]): Promise<T> => {
-    const response = await fetch(`/api/execution/studio${path}`, {
+    const slug = location.pathname.match(/^\/o\/([^/]+)/)?.[1];
+    const base = slug ? `/api/o/${slug}/execution/studio` : "/api/execution/studio";
+    const response = await fetch(`${base}${path}`, {
       ...(init ?? {}),
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     });
@@ -40,7 +51,7 @@ function studioRequest<T>(page: Page, path: string, init?: RequestInit): Promise
 }
 
 async function createAgentViaUi(page: Page, name: string) {
-  await page.goto("/org/agents");
+  await page.goto(`/o/${orgSlug(page)}/org/agents`);
   await page.getByRole("button", { name: "Create agent" }).click();
   await expect(page).toHaveURL(/\/org\/agents\/agent-/);
   await page.getByRole("button", { name: "Edit agent" }).click();
@@ -77,7 +88,7 @@ test("a failed Save surfaces the server error and keeps the draft editable", asy
   await createAgentViaUi(page, "Failed save agent");
 
   // Make every Studio PATCH fail at the browser boundary.
-  await page.route("**/api/execution/studio/agents/*", async (route) => {
+  await page.route("**/api/o/*/execution/studio/agents/*", async (route) => {
     if (route.request().method() === "PATCH") {
       await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Injected save failure" }) });
       return;
@@ -137,12 +148,14 @@ test("repeated workflow usages are listed separately and Open in Graph focuses t
     const node = (id: string, type: string, x: number, config: Record<string, unknown>) => ({ id, type, position: { x, y: 0 }, config });
     const edge = (id: string, source: string, target: string) => ({ id, source, target, kind: "normal", label: "", branchKey: "" });
     const create = async <T>(path: string, body: unknown): Promise<T> => {
-      const response = await fetch(`/api/execution/studio${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const slug = location.pathname.match(/^\/o\/([^/]+)/)?.[1];
+      const response = await fetch(`/api/o/${slug}/execution/studio${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!response.ok) throw new Error(`${path}: ${response.status}`);
       return response.json() as Promise<T>;
     };
     const workflowA = await create<{ id: string; updatedAt: string }>(`/workflows`, { name: "Usage workflow one" });
-    await fetch(`/api/execution/studio/workflows/${workflowA.id}`, {
+    const slug = location.pathname.match(/^\/o\/([^/]+)/)?.[1];
+    await fetch(`/api/o/${slug}/execution/studio/workflows/${workflowA.id}`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...workflowA,
@@ -162,16 +175,14 @@ test("repeated workflow usages are listed separately and Open in Graph focuses t
     }).then(async (response) => { if (!response.ok) throw new Error(`PUT workflow: ${response.status}`); });
   }, agentId);
 
-  await page.goto(`/org/agents/${agentId}`);
+  await page.goto(`/o/${orgSlug(page)}/org/agents/${agentId}`);
   await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await expect(page.getByText("1 saved workflows · 2 node instances.")).toBeVisible();
   await expect(page.getByText("Node: agent-usage-a1")).toBeVisible();
   await expect(page.getByText("Node: agent-usage-a2")).toBeVisible();
 
-  // The header also has an "Open in Graph" section shortcut; usage rows are the
-  // buttons after it.
-  await expect(page.getByRole("button", { name: "Open in Graph" })).toHaveCount(3);
-  await page.getByRole("button", { name: "Open in Graph" }).nth(1).click();
+  await expect(page.getByRole("button", { name: "Open in Graph" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Open in Graph" }).first().click();
   await expect(page).toHaveURL(new RegExp(`workflowId=.+&focusNode=agent-usage-a1`));
   await page.goto(page.url());
   await expect(page.getByPlaceholder("Workflow name")).toHaveValue("Usage workflow one");
@@ -188,7 +199,7 @@ test("deleting a saved-workflow-referenced agent is blocked with instructions", 
     .then(async (workflow) => {
       const node = (id: string, type: string, x: number, config: Record<string, unknown>) => ({ id, type, position: { x, y: 0 }, config });
       const edge = (id: string, source: string, target: string) => ({ id, source, target, kind: "normal", label: "", branchKey: "" });
-      const response = await page.request.put(`/api/execution/studio/workflows/${workflow.id}`, {
+      const response = await page.request.put(`/api/o/${orgSlug(page)}/execution/studio/workflows/${workflow.id}`, {
         data: {
           ...workflow,
           nodes: [
@@ -205,7 +216,7 @@ test("deleting a saved-workflow-referenced agent is blocked with instructions", 
       if (!response.ok()) throw new Error(`PUT workflow: ${response.status()}`);
     });
 
-  await page.goto(`/org/agents/${agentId}`);
+  await page.goto(`/o/${orgSlug(page)}/org/agents/${agentId}`);
   // The Delete button opens a confirm dialog before calling the API; register
   // the handler before clicking so the dialog is accepted, not auto-dismissed.
   page.once("dialog", (dialog) => dialog.accept());
@@ -225,20 +236,21 @@ test("execution history shows recorded details and event specifics", async ({ pa
   // origin below is outside the server allowlist, so AgentRuntime rejects it
   // immediately with a recorded agent.failed event. No network call, no provider.
   await page.evaluate(async (agentId) => {
-    const patch = await fetch(`/api/execution/studio/agents/${agentId}`, {
+    const slug = location.pathname.match(/^\/o\/([^/]+)/)?.[1];
+    const patch = await fetch(`/api/o/${slug}/execution/studio/agents/${agentId}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ backend: { type: "local", provider: "ollama", model: "deterministic-history-model", baseUrl: "http://127.0.0.1:9" } }),
     });
     if (!patch.ok) throw new Error(`PATCH agent: ${patch.status}`);
-    const agent = await fetch(`/api/execution/studio/agents/${agentId}`).then((response) => response.json());
-    const started = await fetch("/api/execution/runs/agent-test", {
+    const agent = await fetch(`/api/o/${slug}/execution/studio/agents/${agentId}`).then((response) => response.json());
+    const started = await fetch(`/api/o/${slug}/execution/runs/agent-test`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agent, input: { input: "history journey" } }),
     });
     if (!started.ok) throw new Error(`agent-test: ${started.status} ${await started.text()}`);
   }, agentId);
 
-  await page.goto(`/org/agents/${agentId}`);
+  await page.goto(`/o/${orgSlug(page)}/org/agents/${agentId}`);
   await page.getByRole("button", { name: "Executions", exact: true }).click();
   // The standalone test appears in normal agent execution history.
   await expect(page.getByRole("button", { name: /run-/ }).first()).toBeVisible();
@@ -247,12 +259,12 @@ test("execution history shows recorded details and event specifics", async ({ pa
   await expect(page.getByText("Recorded provider")).toBeVisible();
   await expect(page.getByText("Recorded model")).toBeVisible();
   await expect(page.getByText("Nodes")).toBeVisible();
-  // Event detail panel exposes the recorded failure specifics. The timeline
-  // labels types with " · " separators (agent.failed → "agent · failed").
-  const failedEvent = page.getByLabel("Execution timeline").getByRole("button").filter({ hasText: /agent · failed/i }).first();
+  const timeline = page.getByLabel("Execution timeline");
+  await expect(timeline).toBeVisible();
+  await timeline.getByRole("button", { name: "Event Log" }).click();
+  const failedEvent = timeline.getByRole("button").filter({ hasText: /Agent Failed|agent · failed/i }).first();
   await expect(failedEvent).toBeVisible();
   await failedEvent.click();
-  await expect(page.getByRole("heading", { name: "agent.failed" })).toBeVisible();
   await expect(page.getByLabel("Event detail")).toContainText(/allowlist|not allowed/i);
 });
 
@@ -263,9 +275,10 @@ test("Test Agent cancellation and retry work on deterministic local runs", async
 
   // Configure the saved agent as a deterministic local-model agent.
   await page.evaluate(async (agentId) => {
-    const agent = await fetch(`/api/execution/studio/agents/${agentId}`)
+    const slug = location.pathname.match(/^\/o\/([^/]+)/)?.[1];
+    const agent = await fetch(`/api/o/${slug}/execution/studio/agents/${agentId}`)
       .then((response) => response.json() as Promise<{ backend: { type: string; provider: string; model: string } }>);
-    const response = await fetch(`/api/execution/studio/agents/${agentId}`, {
+    const response = await fetch(`/api/o/${slug}/execution/studio/agents/${agentId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ backend: { type: "local", provider: "ollama", model: "deterministic-test-model", baseUrl: "http://127.0.0.1:9" } }),
@@ -274,7 +287,7 @@ test("Test Agent cancellation and retry work on deterministic local runs", async
     void agent;
   }, agentId);
 
-  await page.goto(`/org/agents/${agentId}`);
+  await page.goto(`/o/${orgSlug(page)}/org/agents/${agentId}`);
   await page.getByRole("button", { name: "Test agent" }).first().click();
   await page.getByRole("button", { name: "Test agent" }).last().click();
   await expect(page.getByRole("status").filter({ hasText: /^Run: / })).toBeVisible({ timeout: 30_000 });

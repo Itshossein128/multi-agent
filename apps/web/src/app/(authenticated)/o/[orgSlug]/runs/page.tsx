@@ -28,6 +28,7 @@ import {
   isAttentionDeliveryOutcome,
 } from "@/lib/runDeliveryOutcome";
 import { RunDeliveryBadge } from "@/components/runs/RunDeliveryOutcomeBanner";
+import { ForkLineageBadge } from "@/components/runs/ForkLineageBadge";
 
 const STATUSES: Array<RunStatus | ""> = [
   "",
@@ -351,6 +352,7 @@ function RunsHistoryContent() {
                       <span className="rounded border border-zinc-800 bg-zinc-950/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                         {run.id}
                       </span>
+                      <ForkLineageBadge run={run} />
                     </div>
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
                       <span>{formatDateTime(run.startedAt)}</span>

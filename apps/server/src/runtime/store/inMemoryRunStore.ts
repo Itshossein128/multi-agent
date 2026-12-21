@@ -1,4 +1,4 @@
-import type { AgentRecord, ApprovalRequest, Run, RunEvent, RunStatus, WorkflowDefinition } from "@multi-agent/types";
+import { projectRunForkLineage, type AgentRecord, type ApprovalRequest, type Run, type RunEvent, type RunStatus, type WorkflowDefinition } from "@multi-agent/types";
 import { redact } from "../../adapters/langGraphEventAdapter";
 import { boundJsonValue, boundedBytesFromEnvironment } from "../../../../../src/runtime/boundedValue";
 import type { RequestPrincipal } from "../../auth/principal";
@@ -154,7 +154,7 @@ export class InMemoryRunStore implements RunStoreContract {
   }
 
   private sanitizeRun(run: Run): Run {
-    return createBoundedRun(run, this.maxEventPayloadBytes, this.maxRunPayloadBytes);
+    return projectRunForkLineage(createBoundedRun(run, this.maxEventPayloadBytes, this.maxRunPayloadBytes));
   }
 
   events(runId: string, after = 0) {

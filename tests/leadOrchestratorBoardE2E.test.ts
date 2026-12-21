@@ -17,11 +17,13 @@ describe("Lead Orchestrator's saved Studio board tool", () => {
 
     expect(await call("query_tasks", { status: "ready" })).toMatchObject({ success: true, data: { tasks: [{ id: task.id }] } });
     expect(await call("assign_task", { taskId: task.id, assignedAgent: reviewer.agent.id })).toMatchObject({ success: true });
+    fixture.runtime.releaseStudioStep(lead.context);
     expect(await call("get_task", { taskId: task.id })).toMatchObject({ success: true });
     expect(await call("update_task_status", { taskId: task.id, newStatus: "in_progress" })).toMatchObject({ success: true });
     expect(await call("add_task_comment", {
       taskId: task.id, content: "Review kicked off", authorRole: "agent", authorAgentId: reviewer.agent.id,
     })).toMatchObject({ success: true, data: { comment: { authorId: lead.agent.id } } });
+    fixture.runtime.releaseStudioStep(lead.context);
     expect(await call("get_task", { taskId: task.id })).toMatchObject({ success: true });
     expect(await call("update_task_status", { taskId: task.id, newStatus: "in_review" })).toMatchObject({ success: true });
     expect(await fixture.tasks.get(task.id, personA)).toMatchObject({ status: "waiting_for_human", assignedAgent: reviewer.agent.id, runId: null });

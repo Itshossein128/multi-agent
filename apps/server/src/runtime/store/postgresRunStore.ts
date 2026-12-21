@@ -1,4 +1,4 @@
-import type { AgentRecord, ApprovalRequest, Run, RunEvent, RunStatus, WorkflowDefinition } from "@multi-agent/types";
+import { projectRunForkLineage, type AgentRecord, type ApprovalRequest, type Run, type RunEvent, type RunStatus, type WorkflowDefinition } from "@multi-agent/types";
 import type { PgPool } from "../../../../../src/memory/infrastructure";
 import type { RequestPrincipal } from "../../auth/principal";
 import type { MemoryAccessContext } from "../../../../../src/memory/contracts";
@@ -302,6 +302,7 @@ export class PostgresRunStore implements RunStoreContract {
         executionLeaseExpiresAt: row.execution_lease_expires_at ? asIso(row.execution_lease_expires_at) : undefined,
         executionHeartbeatAt: row.execution_heartbeat_at ? asIso(row.execution_heartbeat_at) : undefined,
       };
+      Object.assign(run, projectRunForkLineage(run));
       const owner =
         row.owner_id && row.tenant_id
           ? { principalId: String(row.owner_id), tenantId: String(row.tenant_id) }

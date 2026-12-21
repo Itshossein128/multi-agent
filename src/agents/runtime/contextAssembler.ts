@@ -1,4 +1,4 @@
-import type { AgentRecord } from "@multi-agent/types";
+import { estimateTokensUtf8, type AgentRecord } from "@multi-agent/types";
 import { serializeHandoffForContext, type AgentHandoff } from "./handoff";
 import type { MemoryAccessContext } from "../../memory/contracts";
 import { DefaultMemoryContextFormatter } from "../../memory/application/memoryContextFormatter";
@@ -116,9 +116,7 @@ export interface TokenEstimator {
 /** UTF-8 byte count as a conservative token upper bound. Safe, deterministic, no dependencies. */
 export class Utf8ByteEstimator implements TokenEstimator {
   estimate(value: unknown): number {
-    if (value === undefined || value === null) return 0;
-    const text = typeof value === "string" ? value : JSON.stringify(value);
-    return Math.ceil(Buffer.byteLength(text, "utf8") * 0.25); // bytes → ~tokens heuristic
+    return estimateTokensUtf8(value);
   }
 }
 

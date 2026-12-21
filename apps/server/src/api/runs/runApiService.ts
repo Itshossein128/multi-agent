@@ -1,4 +1,4 @@
-import { assertNoCredentials, createResultEnvelope, extractDeliveryOutcome, migrateAgentRecord, nowIso, validateAgent, type ApprovalDecision, type AgentRecord, type AgentTestRequest, type RunCreateRequest, type RunStatus, type WorkflowDefinition } from "@multi-agent/types";
+import { assertNoCredentials, createResultEnvelope, extractDeliveryOutcome, migrateAgentRecord, nowIso, validateAgent, type ApprovalDecision, type AgentRecord, type AgentTestRequest, type ForkRunRequest, type RunCreateRequest, type RunStatus, type StepTrialRequest, type WorkflowDefinition } from "@multi-agent/types";
 import type { StudioStore } from "../../../../../src/studio/contracts";
 import { type MemoryAccessResolver, deriveMemoryAccessFromPrincipal } from "../../memory/access";
 import type { RequestPrincipal } from "../../auth/principal";
@@ -6,7 +6,10 @@ import type { PrincipalResolver } from "../../auth/authorization";
 import type { RunExecutor } from "../../runtime/runExecutor";
 import { replayRunEvents } from "../../runtime/replay";
 import { redact } from "../../adapters/langGraphEventAdapter";
-import { ApiError } from "../shared/http";
+import { ApiError, CodedApiError } from "../shared/http";
+import { executeStepTrial, getRecentStepInput } from "../../runtime/stepTrialService";
+import { ForkCheckpointError } from "../../runtime/checkpointResume";
+import { boundJsonValue, boundedBytesFromEnvironment } from "../../../../../src/runtime/boundedValue";
 import { buildClarificationPackage, fingerprintAnswers, recoverPendingApprovalClarification, validateClarificationAnswers } from "../clarification";
 import { assertApprovalDecisionAuthorized, extractGateAuthorization } from "./approvalAuthorization";
 
@@ -104,6 +107,13 @@ export class RunApiService {
       ? await Promise.all(requestedAgents.map(async (id) => (await this.authoritativeAgent(id, principal))!))
       : body.agents.map(migrateAgentRecord);
     assertNoCredentials({ workflow: body.workflow, agents: body.agents, tools: body.tools ?? [] });
+    if (body.metadata && typeof body.metadata === "object") {
+      const metadata = { ...body.metadata };
+      for (const key of ["forkedFromRunId", "forkedFromCheckpointId", "forkedAtNodeId", "forkedAtNodeLabel", "forkedAtAttempt", "hasEntryOverride", "forkCheckpointId", "forkNodeId", "forkAttempt", "forkEntryPayloadOverride"]) {
+        delete metadata[key];
+      }
+      body = { ...body, metadata };
+    }
     const needsMemory = this.hasLongTermMemory(agents);
     let access = needsMemory ? await this.resolveMemoryAccess(request) : null;
     const isBearerMemoryToken = Boolean(request.headers.get("Authorization")?.startsWith("Bearer "));
@@ -501,6 +511,160 @@ export class RunApiService {
       decision,
       claimedReviewerRole,
     });
+  }
+
+  async getStepTrialRecentInput(workflowId: string, nodeId: string, principal?: RequestPrincipal) {
+    if (!principal) throw new ApiError(401, "Authentication required.");
+    const result = await getRecentStepInput(this.executor.getStepTrialDeps(), workflowId, nodeId, principal);
+    const maxBytes = boundedBytesFromEnvironment(process.env.RUN_MAX_PAYLOAD_BYTES, 256 * 1024);
+    return boundJsonValue(redact(result), maxBytes);
+  }
+
+  async executeStepTrial(body: StepTrialRequest, request: Request, principal?: RequestPrincipal) {
+    if (!principal) throw new ApiError(401, "Authentication required.");
+    if (principal.permissions && !principal.permissions.includes("runs.execute")) {
+      throw new ApiError(403, "Permission denied");
+    }
+    let access = null as Awaited<ReturnType<MemoryAccessResolver>> | null;
+    if (this.studioStore && body?.workflowId) {
+      const workflow = await this.studioStore.getWorkflow(body.workflowId, principal);
+      const agentIds = workflow
+        ? [...new Set(workflow.nodes.flatMap((node) => {
+            const cfg = node.config as { agentId?: string | null; targetAgentId?: string | null };
+            return [cfg.agentId ?? cfg.targetAgentId].filter((id): id is string => Boolean(id));
+          }))]
+        : [];
+      const agents = [];
+      for (const id of agentIds) {
+        const agent = await this.studioStore.getAgent(id, principal);
+        if (agent) agents.push(agent);
+      }
+      if (this.hasLongTermMemory(agents)) {
+        access = await this.resolveMemoryAccess(request);
+        const isBearerMemoryToken = Boolean(request.headers.get("Authorization")?.startsWith("Bearer "));
+        if (principal && !isBearerMemoryToken) {
+          access = access
+            ? this.mergeDerivedNamespaces(access, deriveMemoryAccessFromPrincipal(principal, { workflowId: body.workflowId }))
+            : deriveMemoryAccessFromPrincipal(principal, { workflowId: body.workflowId });
+        }
+      }
+    }
+    const result = await executeStepTrial(this.executor.getStepTrialDeps() as never, body, principal, {
+      memoryAccess: access ?? undefined,
+      signal: request.signal,
+    });
+    const maxBytes = boundedBytesFromEnvironment(process.env.RUN_MAX_PAYLOAD_BYTES, 256 * 1024);
+    return boundJsonValue(redact(result), maxBytes);
+  }
+
+  async listCheckpoints(runId: string, principal?: RequestPrincipal) {
+    if (!principal) throw new ApiError(401, "Authentication required.");
+    const entry = this.requireRun(runId);
+    if (!this.canAccess(principal, runId, true)) throw new ApiError(404, "Run not found");
+    let liveWorkflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
+    if (this.studioStore && entry.run.workflowId) {
+      liveWorkflow = await this.studioStore.getWorkflow(entry.run.workflowId, principal) ?? liveWorkflow;
+    }
+    if (!liveWorkflow) {
+      return { runId, forkEligible: false, ineligibleReason: "workflow_missing" as const, checkpoints: [] };
+    }
+    try {
+      const result = await this.executor.listCheckpoints(runId, liveWorkflow);
+      const maxBytes = boundedBytesFromEnvironment(process.env.RUN_MAX_PAYLOAD_BYTES, 256 * 1024);
+      return boundJsonValue(redact(result), maxBytes);
+    } catch {
+      return { runId, forkEligible: ["completed", "failed", "cancelled"].includes(entry.run.status), checkpoints: [] };
+    }
+  }
+
+  async fork(runId: string, body: ForkRunRequest, request: Request, principal?: RequestPrincipal) {
+    if (!principal) throw new ApiError(401, "Authentication required.");
+    if (principal.permissions && !principal.permissions.includes("runs.execute")) {
+      throw new ApiError(403, "Permission denied");
+    }
+    const entry = this.requireRun(runId);
+    if (!this.canAccess(principal, runId, false)) throw new ApiError(404, "Run not found");
+    if (!["completed", "failed", "cancelled"].includes(entry.run.status)) {
+      throw new CodedApiError(409, "Only completed, failed, or cancelled runs can be forked.", "RUN_NOT_FORKABLE_STATUS", {
+        reason: "RUN_NOT_FORKABLE_STATUS",
+      });
+    }
+    if (this.studioStore) {
+      try {
+        await this.executor.assertRunAccess(runId, principal.tenantId);
+      } catch (error) {
+        throw new ApiError(403, error instanceof Error ? error.message : "Organization access denied.");
+      }
+    }
+    const snapshotWorkflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
+    const snapshotAgents = this.store.getAgentSnapshot?.(runId) ?? entry.agentsSnapshot ?? [];
+    const snapshotTools = this.store.getToolSnapshot?.(runId) ?? entry.toolsSnapshot;
+    let workflow = snapshotWorkflow;
+    let agents = snapshotAgents;
+    let tools = snapshotTools;
+    if (this.studioStore && entry.run.workflowId) {
+      const liveWorkflow = await this.studioStore.getWorkflow(entry.run.workflowId, principal);
+      if (!liveWorkflow) throw new ApiError(404, "Workflow not found.");
+      workflow = liveWorkflow;
+      const referencedIds = [
+        ...new Set(
+          liveWorkflow.nodes
+            .filter((node) => node.type === "agent" || node.type === "dynamic_fanout")
+            .map((node) => {
+              const cfg = node.config as { agentId?: string | null; targetAgentId?: string | null };
+              return cfg.agentId ?? cfg.targetAgentId;
+            })
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const snapshotById = new Map(snapshotAgents.map((agent) => [agent.id, agent]));
+      const refreshedAgents: AgentRecord[] = [];
+      for (const id of referencedIds) {
+        const liveAgent = await this.studioStore.getAgent(id, principal);
+        if (liveAgent) refreshedAgents.push(liveAgent);
+        else if (snapshotById.has(id)) refreshedAgents.push(snapshotById.get(id)!);
+      }
+      if (refreshedAgents.length > 0 || referencedIds.length === 0) agents = refreshedAgents;
+      tools = await this.studioStore.listTools(principal);
+    }
+    if (!workflow || !agents) throw new ApiError(404, "Run definition snapshot is not available for fork");
+    if (body?.entryPayloadOverride !== undefined) {
+      try {
+        assertNoCredentials(body.entryPayloadOverride);
+      } catch (error) {
+        throw new CodedApiError(400, error instanceof Error ? error.message : "Entry payload override contains credentials.", "FORK_ENTRY_CONTRACT_VIOLATION");
+      }
+    }
+    const needsMemory = this.hasLongTermMemory(agents);
+    let access = needsMemory ? await this.resolveMemoryAccess(request) : null;
+    const isBearerMemoryToken = Boolean(request.headers.get("Authorization")?.startsWith("Bearer "));
+    if (needsMemory && principal && !isBearerMemoryToken) {
+      access = access
+        ? this.mergeDerivedNamespaces(access, deriveMemoryAccessFromPrincipal(principal, { workflowId: workflow.id }))
+        : deriveMemoryAccessFromPrincipal(principal, { workflowId: workflow.id });
+    }
+    if (needsMemory && !access) throw new ApiError(401, "Authenticated memory access is required to fork this run.");
+    try {
+      const response = await this.executor.fork(
+        runId,
+        body,
+        { workflow, agents, tools },
+        access ?? undefined,
+        principal,
+      );
+      await this.store.waitForPersistence?.(response.runId);
+      const maxBytes = boundedBytesFromEnvironment(process.env.RUN_MAX_PAYLOAD_BYTES, 256 * 1024);
+      return boundJsonValue(redact(response), maxBytes);
+    } catch (error) {
+      if (error instanceof ForkCheckpointError) {
+        const status = error.code === "FORK_ENTRY_CONTRACT_VIOLATION" ? 400 : 409;
+        throw new CodedApiError(status, error.message, error.code, {
+          ...(error.details ?? {}),
+          recoveryActions: error.details?.recoveryActions ?? (error.code === "FORK_ENTRY_CONTRACT_VIOLATION" ? undefined : ["restart_from_start", "test_this_step"]),
+        });
+      }
+      throw error;
+    }
   }
 
   private requireRun(runId: string) {

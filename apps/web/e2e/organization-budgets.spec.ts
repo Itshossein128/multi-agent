@@ -7,14 +7,18 @@ test("organization goals and budgets work through the authenticated browser prox
   await page.getByLabel("Password", { exact: true }).fill("Organization-Budget-E2E-Password!");
   await page.getByLabel("Confirm Password").fill("Organization-Budget-E2E-Password!");
   await page.getByRole("button", { name: "Sign up" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/onboarding\/organization/);
+  await page.getByLabel(/Organization name/).fill(`Budget ${suffix}`);
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await expect(page).toHaveURL(/\/o\//);
+  const slug = new URL(page.url()).pathname.split("/")[2]!;
 
-  await page.goto("/org/agents");
+  await page.goto(`/o/${slug}/org/agents`);
   await page.getByRole("button", { name: "Create agent" }).click();
   await expect(page).toHaveURL(/\/org\/agents\/agent-/);
   const agentId = page.url().split("/").pop()!;
 
-  await page.goto("/organization");
+  await page.goto(`/o/${slug}/organization`);
   await expect(page.getByRole("heading", { name: "Organization and goals" })).toBeVisible();
   await page.getByLabel(/role$/).selectOption("ceo");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -26,7 +30,7 @@ test("organization goals and budgets work through the authenticated browser prox
   await page.reload();
   await expect(page.getByRole("article").filter({ hasText: "Launch plan" })).toBeVisible();
 
-  await page.goto("/budgets");
+  await page.goto(`/o/${slug}/budgets`);
   await expect(page.getByRole("heading", { name: "Cost budgets" })).toBeVisible();
   await page.getByLabel("Monthly USD").fill("10");
   await page.getByRole("button", { name: "Save budget" }).click();
@@ -35,9 +39,10 @@ test("organization goals and budgets work through the authenticated browser prox
   await expect(page.getByText("$0.00 spent · $0.00 reserved / $10.00")).toBeVisible();
 
   const result = await page.evaluate(async (agentId) => {
+    const slug = location.pathname.match(/^\/o\/([^/]+)/)?.[1];
     const [organization, budgets] = await Promise.all([
-      fetch("/api/execution/studio/organization"),
-      fetch("/api/execution/studio/budgets"),
+      fetch(`/api/o/${slug}/execution/studio/organization`),
+      fetch(`/api/o/${slug}/execution/studio/budgets`),
     ]);
     const org = await organization.json();
     const budget = await budgets.json();

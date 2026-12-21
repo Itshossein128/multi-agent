@@ -3,6 +3,7 @@
 import React from "react";
 import { Handle, NodeProps, NodeTypes, Position } from "@xyflow/react";
 import {
+  AlertTriangle,
   Bot,
   Boxes,
   Circle,
@@ -15,6 +16,7 @@ import {
   GitBranch,
   GitFork,
   GitMerge,
+  Link2,
   LogIn,
   LogOut,
   Plug,
@@ -36,6 +38,8 @@ import {
   agentBackendLabel,
   getMcpServerAlias,
   getMcpToolName,
+  type MemoryNodeIndicator,
+  type NodeSessionIndicator,
 } from "@/lib/workflow/types";
 import { cn } from "@/lib/utils";
 import { APPROVAL_HANDLE_AFFORDANCES } from "@/lib/workflow/canvasRoutingHandles";
@@ -50,6 +54,10 @@ export interface WorkflowNodeData extends Record<string, unknown>, LiveWorkflowN
   isToolDropTarget?: boolean;
   issueCount: number;
   issueTitle?: string;
+  overlaySession?: NodeSessionIndicator;
+  overlayMemory?: MemoryNodeIndicator;
+  overlayBrokenRefCount?: number;
+  overlayDimmed?: boolean;
 }
 
 function useNodeData(props: NodeProps): WorkflowNodeData {
@@ -88,6 +96,8 @@ interface NodeShellProps extends LiveWorkflowNodeDataFields {
   subtitle: string;
   issueTitle?: string;
   isToolDropTarget?: boolean;
+  overlayBrokenRefCount?: number;
+  overlayDimmed?: boolean;
   showTarget?: boolean;
   showSource?: boolean;
   children?: React.ReactNode;
@@ -102,6 +112,9 @@ function NodeShell({
   issueCount,
   issueTitle,
   isToolDropTarget,
+  overlayBrokenRefCount,
+  overlayDimmed,
+  isReplayActive,
   icon,
   title,
   subtitle,
@@ -113,6 +126,7 @@ function NodeShell({
   return (
     <div
       data-live-status={waitingApproval ? "waiting_human" : liveStatus}
+      data-overlay-dimmed={overlayDimmed ? "true" : undefined}
       title={issueTitle || undefined}
       data-issue-code={issueTitle?.includes("LINEAR_PIPELINE_CYCLE_FORBIDDEN") ? "LINEAR_PIPELINE_CYCLE_FORBIDDEN" : undefined}
       className={cn(
@@ -120,8 +134,11 @@ function NodeShell({
         selected ? cn(meta.borderSelected, "shadow-indigo-500/10") : meta.border,
         issueCount > 0 && "border-red-500/70 ring-1 ring-red-500/40",
         isToolDropTarget && "ring-2 ring-amber-400 border-amber-400",
-        liveStatus && liveClasses[waitingApproval ? "waiting_human" : liveStatus]
+        overlayDimmed && "opacity-40",
+        liveStatus && liveClasses[waitingApproval ? "waiting_human" : liveStatus],
+        isReplayActive && "ring-2 ring-sky-300 border-sky-300"
       )}
+      data-replay-active={isReplayActive ? "true" : undefined}
     >
       {showTarget && <Handle type="target" position={Position.Top} id="in" className={HANDLE_CLASS} />}
       <div className="flex items-center gap-2">
@@ -143,6 +160,15 @@ function NodeShell({
         )}
       </div>
       {children}
+      {typeof overlayBrokenRefCount === "number" && overlayBrokenRefCount > 0 && (
+        <div
+          data-testid="node-overlay-broken-ref-badge"
+          className="mt-1.5 flex items-center gap-1 rounded border border-rose-500/60 bg-rose-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200"
+        >
+          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>Broken upstream ref ({overlayBrokenRefCount})</span>
+        </div>
+      )}
       <LiveStatusBadge liveStatus={liveStatus} liveErrorCode={liveErrorCode} waitingApproval={waitingApproval} />
       {showSource && (
         <Handle type="source" position={Position.Bottom} id="out" className={HANDLE_CLASS} />
@@ -255,6 +281,7 @@ function AgentNodeComponent(props: NodeProps) {
     liveTokens,
     liveDurationMs,
     liveLoopIteration,
+    overlaySession,
   } = data;
   const config = node.config as AgentNodeConfig;
   const linked = Boolean(config.agentId && agent);
@@ -318,6 +345,31 @@ function AgentNodeComponent(props: NodeProps) {
               title={sessionBadgeLabel}
             >
               {sessionBadgeLabel}
+            </span>
+          )}
+          {overlaySession && (
+            <span
+              data-testid="node-overlay-session-badge"
+              data-session-singleton={overlaySession.mode === "shared" ? String(Boolean(overlaySession.isSingleton)) : undefined}
+              className={cn(
+                "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-semibold",
+                overlaySession.mode === "shared"
+                  ? "border-violet-500/60 bg-violet-950/60 text-violet-200"
+                  : "border-indigo-500/50 bg-indigo-950/50 text-indigo-200",
+              )}
+            >
+              {overlaySession.mode === "shared" ? (
+                <Link2 className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Repeat className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {overlaySession.mode === "shared"
+                  ? overlaySession.isSingleton
+                    ? `Shared (solo): ${overlaySession.sessionKey}`
+                    : `Group: ${overlaySession.sessionKey}`
+                  : "Node session"}
+              </span>
             </span>
           )}
         </div>
@@ -543,11 +595,12 @@ function ApprovalNodeComponent(props: NodeProps) {
 }
 
 function MemoryNodeComponent(props: NodeProps) {
-  const { node, issueCount, issueTitle } = useNodeData(props);
+  const data = useNodeData(props);
+  const { node, issueCount, issueTitle, overlayMemory } = data;
   const config = node.config as MemoryNodeConfig;
   return (
     <NodeShell
-      {...useNodeData(props)}
+      {...data}
       selected={Boolean(props.selected)}
       node={node}
       issueCount={issueCount}
@@ -555,7 +608,26 @@ function MemoryNodeComponent(props: NodeProps) {
       icon={<Database className="h-4 w-4" />}
       title={config.key || "Memory"}
       subtitle={`${config.memoryType.replace("_", " ")} · ${config.mode.replace("_", " ")}`}
-    />
+    >
+      {overlayMemory && (
+        <div
+          data-testid="node-overlay-memory-badge"
+          className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-zinc-800/80 pt-1.5 text-[10px]"
+        >
+          <span className="inline-flex min-w-0 items-center gap-1 rounded border border-amber-500/50 bg-amber-950/50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-amber-200">
+            <Database className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {overlayMemory.memoryType}:{overlayMemory.key}
+            </span>
+          </span>
+          {overlayMemory.coupledCount > 0 && (
+            <span className="shrink-0 text-[9px] text-amber-300">
+              {overlayMemory.coupledCount} peer{overlayMemory.coupledCount === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+      )}
+    </NodeShell>
   );
 }
 
@@ -567,6 +639,7 @@ function ConditionNodeComponent(props: NodeProps) {
   return (
     <div
       data-live-status={liveData.waitingApproval ? "waiting_human" : liveData.liveStatus}
+      data-overlay-dimmed={liveData.overlayDimmed ? "true" : undefined}
       title={issueTitle || undefined}
       data-issue-code={issueTitle?.includes("LINEAR_PIPELINE_CYCLE_FORBIDDEN") ? "LINEAR_PIPELINE_CYCLE_FORBIDDEN" : undefined}
       className={cn(
@@ -575,8 +648,11 @@ function ConditionNodeComponent(props: NodeProps) {
           ? cn(NODE_TYPE_META.condition.borderSelected, "shadow-indigo-500/10")
           : NODE_TYPE_META.condition.border,
         issueCount > 0 && "border-red-500/70 ring-1 ring-red-500/40",
-        liveData.liveStatus && liveClasses[liveData.waitingApproval ? "waiting_human" : liveData.liveStatus]
+        liveData.overlayDimmed && "opacity-40",
+        liveData.liveStatus && liveClasses[liveData.waitingApproval ? "waiting_human" : liveData.liveStatus],
+        liveData.isReplayActive && "ring-2 ring-sky-300 border-sky-300"
       )}
+      data-replay-active={liveData.isReplayActive ? "true" : undefined}
     >
       <Handle type="target" position={Position.Top} id="in" className={HANDLE_CLASS} />
       <div className="flex items-center gap-2">

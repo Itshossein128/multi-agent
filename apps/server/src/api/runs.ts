@@ -1,6 +1,6 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import type { AgentTestRequest, RunCreateRequest, RunStatus } from "@multi-agent/types";
+import type { AgentTestRequest, ForkRunRequest, RunCreateRequest, RunStatus, StepTrialRequest } from "@multi-agent/types";
 import type { StudioStore } from "../../../../src/studio/contracts";
 import { RunExecutor } from "../runtime/runExecutor";
 import type { MemoryAccessResolver } from "../memory/access";
@@ -31,9 +31,11 @@ export function createRunsRouter(
   app.onError(respondWithApiError);
 
   app.post("/agent-test", async (c) => c.json({ runId: await service.startAgentTest(await c.req.json<AgentTestRequest>(), c.req.raw, c.get("principal")) }, 202));
+  app.get("/step-trial/recent-input", async (c) => c.json(await service.getStepTrialRecentInput(c.req.query("workflowId") || "", c.req.query("nodeId") || "", c.get("principal"))));
+  app.post("/step-trial", async (c) => c.json(await service.executeStepTrial(await c.req.json<StepTrialRequest>(), c.req.raw, c.get("principal"))));
   const authorizeRun: MiddlewareHandler<{ Variables: RunVariables }> = async (c, next) => {
     const runId = c.req.param("runId")!;
-    if (runId === "agent-test") return next();
+    if (runId === "agent-test" || runId === "step-trial") return next();
     const path = c.req.path;
     const conversationRoute = /\/conversations(?:\/|$)/.test(path);
     const readOnly =
@@ -49,6 +51,8 @@ export function createRunsRouter(
   app.get("/", (c) => c.json(service.list({ agentId: c.req.query("agentId") || undefined, workflowId: c.req.query("workflowId") || undefined,
     taskId: c.req.query("taskId") || undefined, status: c.req.query("status") as RunStatus | undefined, from: c.req.query("from") || undefined, to: c.req.query("to") || undefined }, c.get("principal"))));
   app.post("/", async (c) => c.json({ runId: await service.startRun(await c.req.json<Partial<RunCreateRequest>>(), c.req.raw, c.get("principal")) }, 202));
+  app.get("/:runId/checkpoints", async (c) => c.json(await service.listCheckpoints(c.req.param("runId"), c.get("principal"))));
+  app.post("/:runId/fork", async (c) => c.json(await service.fork(c.req.param("runId"), await c.req.json<ForkRunRequest>().catch(() => ({ nodeId: "" })), c.req.raw, c.get("principal")), 202));
   app.get("/:runId/definition", (c) => c.json(service.definition(c.req.param("runId"))));
   app.get("/:runId/approvals", async (c) => c.json(await service.approvals(c.req.param("runId"), c.get("principal"))));
   app.post("/:runId/approvals/:approvalId/resolve", async (c) => {

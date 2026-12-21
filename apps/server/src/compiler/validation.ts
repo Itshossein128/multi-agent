@@ -1,5 +1,5 @@
 import type { AgentRecord, ToolCategory, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
-import { agentHasConfiguredModel, isWorkflowArchetypeValid, resolveWorkflowArchetype, validateAgent, validateTool, validateRawNodeContract } from "@multi-agent/types";
+import { agentHasConfiguredModel, evaluateWorkflowEdgeContracts, isWorkflowArchetypeValid, resolveWorkflowArchetype, validateAgent, validateTool, validateRawNodeContract } from "@multi-agent/types";
 import { NODE_VALIDATORS, type ValidationContext } from "./nodeValidators";
 import { validateExpandedTopology } from "./topologyValidation";
 
@@ -178,6 +178,10 @@ export function validateWorkflow(definition: WorkflowDefinition, agents: AgentRe
   const cycleNodes = detectCycles(definition, nodes, add);
   validateArchetype(definition, nodes, cycleNodes, add);
   validateExpandedTopology(definition, nodes, cycleNodes, add, limits);
+  const edgeContracts = evaluateWorkflowEdgeContracts(definition);
+  for (const finding of edgeContracts.issues) {
+    add(finding.severity, finding.code, finding.message, finding.targetNodeId, finding.edgeId);
+  }
   return issues;
 }
 

@@ -118,16 +118,19 @@ test("curate and recall three memory kinds without code", async ({ page }) => {
   await page.getByRole("button", { name: "Create agent" }).first().click();
   await expect(page.getByRole("button", { name: "Edit agent", exact: true })).toBeVisible();
   await page.goto(`/o/${org}/org/memory`);
+  await expect(page.getByRole("heading", { name: "Memory explorer" })).toBeVisible();
   const scope = page.getByLabel("Namespace scope");
   const add = page.getByRole("button", { name: "Add memory" });
   const dialog = page.getByRole("dialog");
   const save = dialog.getByRole("button", { name: "Save memory" });
+  await expect(add).toBeEnabled();
   for (const [kind, content, field, value] of [
     ["semantic", "مقصد ارسال سفارش‌ها شیراز است", "Subject", "پيگيري كالا"],
     ["episodic", "The shipment arrived ahead of schedule", "Lesson", "Allow extra transit time"],
     ["procedural", "Check the shipping address before dispatch", "Steps", "Check the postal code"],
   ]) {
     await add.click();
+    await expect(dialog).toBeVisible();
     await dialog.getByLabel("Memory kind").selectOption(kind);
     await dialog.getByLabel("Memory content").fill(content);
     await dialog.getByLabel(field, { exact: true }).fill(value);

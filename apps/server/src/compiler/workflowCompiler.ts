@@ -346,7 +346,7 @@ export function compileWorkflow(
           release();
           throw new WorkflowStepLimitError(guardrails.maxWorkflowSteps);
         }
-        emit("node.started", { nodeType: node.type, attempt, maxAttempts: retry.maxAttempts, step });
+        emit("node.started", { nodeType: node.type, attempt, maxAttempts: retry.maxAttempts, step, input: nodeInput });
         try {
           // Boundary 1: validate the node's input before it executes.
           enforceNodeInput(node, contract, node.type === "input" ? state.input : nodeInput);

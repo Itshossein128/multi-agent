@@ -16,6 +16,8 @@ import type {
   WorkflowNode,
 } from "@multi-agent/types";
 
+export type ReplaySpeed = 0.5 | 1 | 2 | 4;
+
 /** Studio editor operator mode (FR-001). */
 export type EditorMode = "design" | "live";
 
@@ -49,6 +51,8 @@ export interface RunCanvasProjectionInput {
   events: readonly RunEvent[];
   run?: Run | null;
   approvals?: readonly ApprovalRequest[];
+  /** When true, waiting_human / runActive are derived strictly from prefix events. */
+  isHistorical?: boolean;
 }
 
 /** Topology Live chrome hints (feature 014 FR-016). */
@@ -124,6 +128,31 @@ export interface ThinkingAttemptView {
   recordIncomplete: boolean;
 }
 
+/** One invocation of a node within a run (1-indexed). */
+export interface NodeExecutionAttemptView {
+  attempt: number;
+  status: CanvasNodeLiveStatus;
+  startEventIndex: number;
+  endEventIndex: number;
+  startSequence: number;
+  endSequence: number;
+  stepIndex?: number;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+  input?: unknown;
+  streamText: string;
+  thinkingAttempt?: ThinkingAttemptView;
+  toolCalls: NodeToolCallView[];
+  routingBranch?: string;
+  llmUsage?: NodeLlmUsageSummary;
+  result?: NodeResultEnvelope;
+  error?: string;
+  contractViolation?: unknown;
+  approval?: ApprovalRequest;
+  events: RunEvent[];
+}
+
 /** Slide-over inspector model (FR-008 / FR-009). */
 export interface NodeExecutionView {
   nodeId: string;
@@ -131,6 +160,8 @@ export interface NodeExecutionView {
   input?: unknown;
   stepIndex?: number;
   attemptCount: number;
+  attempts: NodeExecutionAttemptView[];
+  activeAttemptNumber?: number;
   startedAt?: string;
   completedAt?: string;
   durationMs?: number;
@@ -177,12 +208,37 @@ export interface LiveWorkflowNodeDataFields {
   liveParallelSummary?: { total: number; completed: number; failed: number };
   liveFanoutSummary?: { total: number; completed: number; failed: number };
   liveSubgraphDepth?: number;
+  isReplayActive?: boolean;
 }
 
 /** Extended edge presentation while Live. */
 export interface LiveWorkflowEdgeDataFields {
   traversed?: boolean;
   liveAnimated?: boolean;
+  isReplayActive?: boolean;
+}
+
+export interface RunReplayController {
+  cursor: number;
+  totalEvents: number;
+  isFollowingLive: boolean;
+  isHistorical: boolean;
+  isPlaying: boolean;
+  playbackSpeed: ReplaySpeed;
+  prefixEvents: readonly RunEvent[];
+  projection: RunCanvasProjection;
+  activeEvent: RunEvent | null;
+  activeNodeId: string | null;
+  activeEdgeId: string | null;
+  setCursor: (next: number) => void;
+  stepPrev: () => void;
+  stepNext: () => void;
+  jumpToStart: () => void;
+  jumpToEndOrLive: () => void;
+  togglePlay: () => void;
+  setPlaybackSpeed: (speed: ReplaySpeed) => void;
+  jumpToEvent: (event: RunEvent) => void;
+  jumpToSequence: (sequence: number) => void;
 }
 
 /**

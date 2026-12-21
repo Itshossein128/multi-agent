@@ -24,6 +24,7 @@ import {
 } from "./types";
 import {
   DEFAULT_MAX_CONCURRENT_BRANCHES,
+  evaluateWorkflowEdgeContracts,
   isWorkflowArchetypeValid,
   resolveWorkflowArchetype,
   validateAgent,
@@ -412,6 +413,16 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
   const cycleNodes = archetypeCycleNodes(def, nodesById);
   issues.push(...validateArchetype(def, nodesById, cycleNodes));
   issues.push(...validateExpandedTopologyClient(def, nodesById, cycleNodes));
+
+  // -- Static edge contract & Condition routing parity ---------------------
+  const edgeContracts = evaluateWorkflowEdgeContracts(def);
+  for (const finding of edgeContracts.issues) {
+    issues.push(
+      finding.severity === "error"
+        ? error(finding.message, { nodeId: finding.targetNodeId, edgeId: finding.edgeId }, finding.code)
+        : warning(finding.message, { nodeId: finding.targetNodeId, edgeId: finding.edgeId }, finding.code),
+    );
+  }
 
   // -- Cycles -----------------------------------------------------------------
   const exitCapableTypes = new Set(["condition", "approval"]);

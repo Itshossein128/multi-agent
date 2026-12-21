@@ -6,6 +6,7 @@
  */
 
 import { SchemaEditor } from "./SchemaEditor";
+import { AgentContextPreviewDrawer } from "./AgentContextPreviewDrawer";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Braces, ChevronDown, ChevronRight, FileText, Layers, Plug, Sparkles, Trash2, Wrench } from "lucide-react";
@@ -590,6 +591,8 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
           </fieldset>
         </>
       )}
+
+      <AgentContextPreviewDrawer node={node} />
     </div>
   );
 }

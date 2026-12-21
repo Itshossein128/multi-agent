@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ReactFlowProvider } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -20,6 +20,16 @@ import { LiveRunTray } from "./live/LiveRunTray";
 import { NodeExecutionInspector } from "./live/NodeExecutionInspector";
 import { WorkflowSwitcher } from "./WorkflowSwitcher";
 import { cn } from "@/lib/utils";
+import { useRunStore } from "@/store/useRunStore";
+import { useRunReplayController } from "./live/useRunReplayController";
+import { TimeTravelScrubber } from "./live/TimeTravelScrubber";
+import { StepPlaygroundDrawer } from "./playground/StepPlaygroundDrawer";
+import { ForkFromCheckpointDialog } from "./live/ForkFromCheckpointDialog";
+import { ForkLineageBadge } from "@/components/runs/ForkLineageBadge";
+import { runService } from "@/services/runService";
+import type { RunCheckpointEntry, RunCheckpointsResponse } from "@multi-agent/types";
+
+export const STUDIO_TEST_STEP_EVENT = "studio:test-step";
 
 type MobileEditorPanel = "canvas" | "palette" | "properties";
 
@@ -93,6 +103,45 @@ function WorkflowEditorContent() {
   const undo = useWorkflowStore((s) => s.undo);
   const redo = useWorkflowStore((s) => s.redo);
   const clearSelection = useWorkflowStore((s) => s.clearSelection);
+  const hydrateDataflowOverlay = useWorkflowStore((s) => s.hydrateDataflowOverlay);
+  const toggleDataflowOverlay = useWorkflowStore((s) => s.toggleDataflowOverlay);
+  const isDirty = useWorkflowStore((s) => s.isDirty);
+  const run = useRunStore((s) => s.run);
+  const events = useRunStore((s) => s.events);
+  const approvals = useRunStore((s) => s.approvals);
+  const replay = useRunReplayController({ events, run, approvals });
+  const [playgroundNodeId, setPlaygroundNodeId] = useState<string | null>(null);
+  const [checkpoints, setCheckpoints] = useState<RunCheckpointsResponse | null>(null);
+  const [forkTarget, setForkTarget] = useState<{ nodeId: string; attempt: number; checkpoint?: RunCheckpointEntry } | null>(null);
+  const playgroundNode = useMemo(
+    () => (playgroundNodeId ? (liveDefinition ?? definition).nodes.find((node) => node.id === playgroundNodeId) : undefined),
+    [playgroundNodeId, liveDefinition, definition],
+  );
+  const forkNode = useMemo(
+    () => (forkTarget ? (liveDefinition ?? definition).nodes.find((node) => node.id === forkTarget.nodeId) : undefined),
+    [forkTarget, liveDefinition, definition],
+  );
+
+  useEffect(() => {
+    hydrateDataflowOverlay();
+  }, [hydrateDataflowOverlay]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const nodeId = (event as CustomEvent<{ nodeId?: string }>).detail?.nodeId;
+      if (typeof nodeId === "string") setPlaygroundNodeId(nodeId);
+    };
+    window.addEventListener(STUDIO_TEST_STEP_EVENT, handler);
+    return () => window.removeEventListener(STUDIO_TEST_STEP_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    if (!live || !session.attachedRunId) {
+      setCheckpoints(null);
+      return;
+    }
+    void Promise.resolve(runService.getRunCheckpoints?.(session.attachedRunId)).then((value) => { if (value) setCheckpoints(value); }).catch(() => setCheckpoints(null));
+  }, [live, session.attachedRunId, run?.status]);
 
   // Initial load
   useEffect(() => {
@@ -125,11 +174,17 @@ function WorkflowEditorContent() {
     return () => cancelAnimationFrame(frame);
   }, [loadState, flowHelpers, definition, requestedNodeId, requestedWorkflowId, live, liveDefinition, selectInspectNode]);
 
-  // Global keyboard shortcuts (Ctrl/Cmd+S save, Ctrl/Cmd+Z undo, Shift+Z redo)
+  // Global keyboard shortcuts (Shift+D overlay toggle in all modes; Ctrl/Cmd+S/Z/Y in Design mode)
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (live || isEditableTarget(event.target)) return;
+      if (isEditableTarget(event.target)) return;
       const mod = event.ctrlKey || event.metaKey;
+      if (event.shiftKey && !mod && !event.altKey && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        toggleDataflowOverlay();
+        return;
+      }
+      if (live) return;
       if (mod && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void saveWorkflow();
@@ -155,13 +210,22 @@ function WorkflowEditorContent() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [live, saveWorkflow, undo, redo, clearSelection]);
+  }, [live, saveWorkflow, undo, redo, clearSelection, toggleDataflowOverlay]);
 
   return (
     <ReactFlowProvider>
       <div className="flex min-h-0 flex-1 flex-col">
         {!live && <WorkflowSwitcher />}
         <EditorToolbar session={session} />
+        {live && session.attachedRunId && (
+          <div className="space-y-2 border-b border-zinc-800 px-3 py-2">
+            {run && <ForkLineageBadge run={run} />}
+            <TimeTravelScrubber
+              controller={replay}
+              runActive={Boolean(run && ["queued", "running", "waiting_for_human"].includes(run.status))}
+            />
+          </div>
+        )}
         {session.error && <p role="alert" className="bg-red-950 p-3 text-sm text-red-200">{session.error}</p>}
         {saveError && <p role="alert" className="bg-red-950 p-3 text-sm text-red-200">{saveError}</p>}
         {focusError && <p role="status" className="bg-amber-950 p-3 text-sm text-amber-200">{focusError}</p>}
@@ -215,9 +279,60 @@ function WorkflowEditorContent() {
                   !live && mobilePanel !== "canvas" ? "hidden lg:block" : "block",
                 )}
               >
-                <FlowCanvas live={live} liveDefinition={liveDefinition} onInspectNode={selectInspectNode} />
+                <FlowCanvas
+                  live={live}
+                  liveDefinition={liveDefinition}
+                  selectedInspectNodeId={session.selectedInspectNodeId}
+                  onInspectNode={selectInspectNode}
+                  replayProjection={live ? replay.projection : null}
+                  activeReplayNodeId={live ? replay.activeNodeId : null}
+                  activeReplayEdgeId={live ? replay.activeEdgeId : null}
+                />
                 {live && session.attachedRunId && <LiveApprovalBanner key={session.attachedRunId} runId={session.attachedRunId} onInspectNode={selectInspectNode} onAttachRun={session.enterLive} />}
-                {live && session.selectedInspectNodeId && <NodeExecutionInspector nodeId={session.selectedInspectNodeId} node={(liveDefinition ?? definition).nodes.find(node => node.id === session.selectedInspectNodeId)} onClose={closeInspector} />}
+                {live && session.selectedInspectNodeId && (
+                  <NodeExecutionInspector
+                    nodeId={session.selectedInspectNodeId}
+                    node={(liveDefinition ?? definition).nodes.find(node => node.id === session.selectedInspectNodeId)}
+                    onClose={closeInspector}
+                    eventsOverride={replay.prefixEvents}
+                    onJumpToSequence={replay.jumpToSequence}
+                    checkpoints={checkpoints?.checkpoints}
+                    forkEligible={Boolean(checkpoints?.forkEligible)}
+                    onOpenFork={(nodeId, attempt, checkpoint) => setForkTarget({ nodeId, attempt, checkpoint })}
+                  />
+                )}
+                {playgroundNode && (
+                  <StepPlaygroundDrawer
+                    open={Boolean(playgroundNode)}
+                    workflowId={definition.id}
+                    node={playgroundNode}
+                    isWorkflowDirty={isDirty}
+                    onSaveWorkflow={saveWorkflow}
+                    onClose={() => setPlaygroundNodeId(null)}
+                  />
+                )}
+                {run && forkNode && forkTarget && (
+                  <ForkFromCheckpointDialog
+                    open
+                    run={run}
+                    node={forkNode}
+                    attempt={forkTarget.attempt}
+                    checkpoint={forkTarget.checkpoint}
+                    onClose={() => setForkTarget(null)}
+                    onForked={(response) => {
+                      setForkTarget(null);
+                      void session.enterLive(response.runId);
+                    }}
+                    onRestartFromStart={() => {
+                      setForkTarget(null);
+                      if (session.attachedRunId) void runService.retryRun(session.attachedRunId, "restart");
+                    }}
+                    onTestThisStep={(nodeId) => {
+                      setForkTarget(null);
+                      setPlaygroundNodeId(nodeId);
+                    }}
+                  />
+                )}
               </div>
               {!live && (
                 <PropertiesPanel
@@ -225,7 +340,7 @@ function WorkflowEditorContent() {
                 />
               )}
             </div>
-            {live && session.attachedRunId ? <LiveRunTray runId={session.attachedRunId} definition={liveDefinition ?? definition} onRetarget={session.enterLive} /> : <StatusBar />}
+            {live && session.attachedRunId ? <LiveRunTray runId={session.attachedRunId} definition={liveDefinition ?? definition} onRetarget={session.enterLive} onJumpToEvent={replay.jumpToEvent} /> : <StatusBar />}
           </>
         )}
       </div>

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { createAgentRecord, createEdge, createEmptyDefinition, createNode, nowIso } from "@multi-agent/types";
 import { compileWorkflow } from "../apps/server/src/compiler/workflowCompiler";
 import { createRunsRouter } from "../apps/server/src/api/runs";
@@ -282,7 +284,12 @@ test("container CLI diagnostics validate image and inner command without requiri
     process.env.OPENAI_API_KEY = "dummy-diagnostic-secret";
 
     const store = new InMemoryStudioStore();
-    const agent = createAgentRecord({ backend: { type: "cli", provider: "codex", executable: "/usr/local/bin/codex" } });
+    const workspaceRoot = path.resolve("workspaces", "sandbox", "phase45-cli-diagnostics");
+    fs.mkdirSync(workspaceRoot, { recursive: true });
+    const agent = createAgentRecord({
+      backend: { type: "cli", provider: "codex", executable: "/usr/local/bin/codex" },
+      executionPolicy: { shell: "full", filesystem: "read-write", workspaceRoot },
+    });
     await store.saveAgent({ ...agent, ownerId: "phase45-user", tenantId: "phase45-tenant" }, await principal());
     const app = createStudioRouter(store, principal);
     const response = await app.request(`http://localhost/agents/${agent.id}/diagnostics`);

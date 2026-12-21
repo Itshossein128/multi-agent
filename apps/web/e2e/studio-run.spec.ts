@@ -75,7 +75,7 @@ test("run, inspect, approve, reload, bookmark and exit preserve the canvas exper
   await page.reload();
   await expect(tray.getByRole("status").filter({ hasText: /^completed$/ })).toBeVisible();
   await page.goto(`/o/${slug}/runs/${encodeURIComponent(runId)}`);
-  await expect(page.getByRole("heading", { name: "Workflow execution" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Graph" })).toBeVisible();
   await expect(page.getByLabel("Execution timeline")).toBeVisible();
   await page.getByRole("link", { name: "Open on canvas", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe(`/o/${slug}/org`);

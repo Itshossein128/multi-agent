@@ -13,6 +13,7 @@ import {
   Node,
   NodeChange,
   OnSelectionChangeFunc,
+  Panel,
   ReactFlow,
   ReactFlowInstance,
   useReactFlow,
@@ -25,15 +26,18 @@ import {
   createNode,
   isWorkflowNodeType,
 } from "@/lib/workflow/types";
-import { validateWorkflow } from "@/lib/workflow/validation";
+import { validateWorkflow, nodeLabel } from "@/lib/workflow/validation";
 import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { workflowNodeTypes } from "@/components/workflow/nodes/WorkflowNodes";
 import { workflowEdgeTypes } from "@/components/workflow/edges/WorkflowEdge";
 import { computeAutoArrangePositions } from "@/components/workflow/layout/autoArrange";
+import { DataflowOverlayLayer } from "@/components/workflow/overlay/DataflowOverlayLayer";
+import { DataflowLegend } from "@/components/workflow/overlay/DataflowLegend";
+import { evaluateWorkflowEdgeContracts, projectWorkflowDataflow } from "@multi-agent/types";
 
 import { useCanvasStatusSnapshot } from "./live/useCanvasStatusSnapshot";
 import { projectRunCanvas, edgeLiveStyle } from "@/lib/runCanvasProjection";
-import type { CanvasNodeLiveStatus } from "./live/liveCanvas.types";
+import type { CanvasNodeLiveStatus, RunCanvasProjection } from "./live/liveCanvas.types";
 import { projectApprovalSourceHandle } from "@/lib/workflow/canvasRoutingHandles";
 import {
   createEvaluatorOptimizerConfig,
@@ -314,7 +318,23 @@ const EMPTY_LIVE_DEFINITION: WorkflowDefinition = {
   updatedAt: "",
 };
 
-export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { live?: boolean; liveDefinition?: WorkflowDefinition | null; onInspectNode?: (nodeId: string) => void }) {
+export function FlowCanvas({
+  live = false,
+  liveDefinition,
+  selectedInspectNodeId,
+  onInspectNode,
+  replayProjection,
+  activeReplayNodeId,
+  activeReplayEdgeId,
+}: {
+  live?: boolean;
+  liveDefinition?: WorkflowDefinition | null;
+  selectedInspectNodeId?: string | null;
+  onInspectNode?: (nodeId: string) => void;
+  replayProjection?: RunCanvasProjection | null;
+  activeReplayNodeId?: string | null;
+  activeReplayEdgeId?: string | null;
+}) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const draft = useWorkflowStore((s) => s.definition);
   // Live mode must never silently render the editable draft as the observed run graph.
@@ -322,7 +342,8 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
   const definition = live ? (liveDefinition ?? EMPTY_LIVE_DEFINITION) : draft;
   const snapshot = useCanvasStatusSnapshot(live);
   const statusEvents = snapshot.events;
-  const projection = useMemo(() => projectRunCanvas(snapshot), [snapshot]);
+  const liveProjection = useMemo(() => projectRunCanvas(snapshot), [snapshot]);
+  const projection = replayProjection ?? liveProjection;
   const errorCodeByNode = useMemo(() => {
     const codes = new Map<string, string>();
     for (const event of statusEvents) {
@@ -335,6 +356,7 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
   const selectedNodeIds = useWorkflowStore((s) => s.selectedNodeIds);
   const selectedEdgeIds = useWorkflowStore((s) => s.selectedEdgeIds);
   const issues = useWorkflowStore((s) => s.issues);
+  const showDataflowOverlay = useWorkflowStore((s) => s.showDataflowOverlay);
   const reactFlow = useReactFlow();
   const { screenToFlowPosition } = reactFlow;
   const [hoveredAgentNodeId, setHoveredAgentNodeId] = useState<string | null>(null);
@@ -385,6 +407,34 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
     }
     return counts;
   }, [issues]);
+
+  const dataflowProjection = useMemo(() => {
+    if (!showDataflowOverlay) return null;
+    return projectWorkflowDataflow(definition, {
+      getNodeLabel: (node) => nodeLabel(node, agents, tools),
+    });
+  }, [showDataflowOverlay, definition, agents, tools]);
+
+  const edgeContractReport = useMemo(
+    () => evaluateWorkflowEdgeContracts(definition),
+    [definition],
+  );
+
+  const focusedOverlayNodeIds = useMemo(() => {
+    if (live) return selectedInspectNodeId ? [selectedInspectNodeId] : [];
+    return selectedNodeIds;
+  }, [live, selectedInspectNodeId, selectedNodeIds]);
+  const focusedRelatedSet = useMemo(() => {
+    if (!dataflowProjection || focusedOverlayNodeIds.length === 0) return null;
+    const related = new Set<string>();
+    for (const id of focusedOverlayNodeIds) {
+      related.add(id);
+      for (const peer of dataflowProjection.relatedNodeIdsByNodeId[id] ?? []) {
+        related.add(peer);
+      }
+    }
+    return related;
+  }, [dataflowProjection, focusedOverlayNodeIds]);
 
   const rfNodes = useMemo<Node[]>(
     () =>
@@ -439,6 +489,7 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
             liveParallelSummary,
             liveFanoutSummary: telemetry?.fanoutSummary,
             liveSubgraphDepth: activeFrame?.depth,
+            isReplayActive: live && activeReplayNodeId === node.id,
             agent,
             agentTools,
             isToolDropTarget: !live && node.type === "agent" && hoveredAgentNodeId === node.id,
@@ -451,6 +502,15 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
               .filter((issue) => issue.nodeId === node.id)
               .map((issue) => (issue.code ? `${issue.code}: ${issue.message}` : issue.message))
               .join("\n"),
+            ...(dataflowProjection
+              ? {
+                  overlaySession: dataflowProjection.sessionByNodeId[node.id],
+                  overlayMemory: dataflowProjection.memoryByNodeId[node.id],
+                  overlayBrokenRefCount:
+                    dataflowProjection.brokenResultRefsByNodeId[node.id]?.length ?? 0,
+                  overlayDimmed: focusedRelatedSet ? !focusedRelatedSet.has(node.id) : false,
+                }
+              : {}),
           },
         };
       }),
@@ -463,8 +523,11 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
       issues,
       live,
       projection,
+      activeReplayNodeId,
       errorCodeByNode,
       hoveredAgentNodeId,
+      dataflowProjection,
+      focusedRelatedSet,
     ]
   );
 
@@ -487,6 +550,7 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
       const traversed = live && projection.traversedEdgeIds.has(edge.id);
       const selected = selectedEdgeIds.includes(edge.id);
       const markerColor = resolveMarkerColor(edge, { traversed, selected });
+      const contractDiagnostic = edgeContractReport.byEdgeId[edge.id];
 
       return {
         id: edge.id,
@@ -511,11 +575,14 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
           readOnly: live,
           parallelIndex,
           parallelCount,
+          contractDiagnostic,
+          showCompatibleContractPill: showDataflowOverlay,
           ...edgeLiveStyle(edge, traversed, runActive),
+          isReplayActive: live && activeReplayEdgeId === edge.id,
         },
       };
     });
-  }, [definition.edges, definition.nodes, selectedEdgeIds, live, projection]);
+  }, [definition.edges, definition.nodes, selectedEdgeIds, live, projection, edgeContractReport, showDataflowOverlay, activeReplayEdgeId]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     if (live) return;
@@ -809,6 +876,19 @@ export function FlowCanvas({ live = false, liveDefinition, onInspectNode }: { li
             }
           }}
         />
+        {showDataflowOverlay && dataflowProjection && (
+          <>
+            <DataflowOverlayLayer
+              nodes={definition.nodes}
+              projection={dataflowProjection}
+              focusedNodeId={focusedOverlayNodeIds[0] ?? null}
+              focusedNodeIds={focusedOverlayNodeIds}
+            />
+            <Panel position="top-left" className="!m-3">
+              <DataflowLegend projection={dataflowProjection} />
+            </Panel>
+          </>
+        )}
       </ReactFlow>
 
       {awaitingLiveGraph && (

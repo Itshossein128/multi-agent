@@ -109,7 +109,7 @@ export function StatusBar() {
         >
           {issues.length === 0 && (
             <p className="flex items-center gap-1.5 px-1 py-1 text-emerald-400">
-              <CircleCheck className="h-3.5 w-3.5" />
+              <CircleCheck className="h-3.5 w-3.5" aria-hidden="true" />
               No validation issues.
             </p>
           )}
@@ -121,14 +121,14 @@ export function StatusBar() {
                 focusIssue(issue);
                 setShowIssues(false);
               }}
-              className="flex w-full items-start gap-2 rounded px-1.5 py-1 text-left hover:bg-zinc-900 cursor-pointer"
+              className="flex w-full items-start gap-2 rounded px-1.5 py-1 text-left hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
             >
               {issue.severity === "error" ? (
-                <CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-red-400" />
+                <CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-red-400" aria-hidden="true" />
               ) : issue.severity === "warning" ? (
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-amber-400" />
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-amber-400" aria-hidden="true" />
               ) : (
-                <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-zinc-500" />
+                <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-zinc-500" aria-hidden="true" />
               )}
               <span
                 className={cn(

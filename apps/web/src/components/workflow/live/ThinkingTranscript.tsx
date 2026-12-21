@@ -27,7 +27,7 @@ export function ThinkingTranscript({ attempts }: { attempts: ThinkingAttemptView
     follow.current = shouldFollowThinkingTail(element.scrollHeight - element.scrollTop - element.clientHeight);
   };
   return <div ref={scroller} onScroll={onScroll} className="max-h-64 space-y-3 overflow-y-auto" aria-label="Thinking transcript">
-    {attempts.map((attempt) => <article key={attempt.attempt} aria-label={`Attempt ${attempt.attempt}`}>
+    {attempts.map((attempt, index) => <article key={`${attempt.attempt}-${index}`} aria-label={`Attempt ${attempt.attempt}`}>
       <p className="text-[11px] uppercase tracking-wider text-zinc-500">Attempt {attempt.attempt} · {OUTCOME_LABEL[attempt.outcome]}</p>
       {attempt.availability === "shared" ? attempt.segments.map((segment, index) => segment.kind === "thinking"
         ? <ReadableContent key={index} text={segment.text} variant="inline" />
