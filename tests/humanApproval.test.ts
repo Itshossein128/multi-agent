@@ -219,4 +219,85 @@ describe("Phase 7 human-in-the-loop approvals", () => {
       else delete process.env.WORKFLOW_MAX_CONCURRENT_RUNS;
     }
   });
+
+  test("failing a run cancels pending approvals and API rejects resolving approvals on finished runs", async () => {
+    const store = new RunStore();
+    const executor = new RunExecutor(store, {
+      async *execute() {
+        yield { type: "agent.failed", payload: { error: "boom" } } as never;
+      },
+    } as never);
+    const { app } = createRunsRouter(
+      executor,
+      undefined,
+      undefined,
+      async () => ({ userId: "test-user", tenantId: "test-tenant" }),
+    );
+    const input = createNode("input", { x: 0, y: 0 });
+    const approval = createNode("approval", { x: 1, y: 0 }, { message: "Review?", approvalType: "manual", timeoutSeconds: 0 });
+    const failingAgent = createNode("agent", { x: 1, y: 1 });
+    const output = createNode("output", { x: 2, y: 0 });
+    const agent = createAgentRecord({
+      name: "Writer",
+      executionPolicy: { filesystem: "read-write", shell: "full", network: true },
+    });
+    (failingAgent.config as { agentId: string }).agentId = agent.id;
+    const workflow: WorkflowDefinition = {
+      ...createEmptyDefinition("FailWithApproval"),
+      nodes: [input, approval, failingAgent, output],
+      edges: [
+        createEdge({ source: input.id, target: approval.id }),
+        createEdge({ source: input.id, target: failingAgent.id }),
+        createEdge({ source: approval.id, target: output.id }),
+        createEdge({ source: failingAgent.id, target: output.id }),
+      ],
+    };
+
+    const startResponse = await app.request("http://localhost/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workflow, agents: [agent], input: {} }),
+    });
+    expect(startResponse.status).toBe(202);
+    const { runId } = await startResponse.json() as { runId: string };
+
+    await waitFor(() => store.get(runId)?.run.status === "failed");
+    const approvals = await (await app.request(`http://localhost/${runId}/approvals`)).json() as Array<{
+      id: string;
+      status: string;
+      metadata?: { canDecide?: boolean; viewerAllowedDecisions?: string[] };
+    }>;
+    for (const item of approvals) {
+      expect(item.status).toBe("cancelled");
+    }
+
+    // Even if a pre-existing failed run has a stale "requested" approval in storage,
+    // listing masks it as cancelled and resolving returns 409.
+    store.addApproval(runId, {
+      id: "stale-approval",
+      runId,
+      nodeId: approval.id,
+      status: "requested",
+      message: "Stale?",
+      requestedAt: new Date().toISOString(),
+      metadata: {},
+    });
+    const listedAfterStale = await (await app.request(`http://localhost/${runId}/approvals`)).json() as Array<{
+      id: string;
+      status: string;
+      metadata?: { canDecide?: boolean; viewerAllowedDecisions?: string[] };
+    }>;
+    const stale = listedAfterStale.find((item) => item.id === "stale-approval");
+    expect(stale).toMatchObject({
+      status: "cancelled",
+      metadata: expect.objectContaining({ canDecide: false, viewerAllowedDecisions: [] }),
+    });
+
+    const resolveStale = await app.request(`http://localhost/${runId}/approvals/stale-approval/resolve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision: "rejected", response: "too late" }),
+    });
+    expect(resolveStale.status).toBe(409);
+  });
 });

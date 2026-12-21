@@ -61,7 +61,19 @@ export interface PausedContext {
  * resuming paused workflows, and rearming timeout timers.
  */
 export class ApprovalManager {
+  private readonly reviewCheckpoints = new Map<string, Promise<boolean>>();
   constructor(private readonly deps: ApprovalManagerDependencies) {}
+
+  /** Show the review immediately, but never resume an unfinished parallel superstep. */
+  beginParallelReview(runId: string): (ready: boolean) => void {
+    let finish!: (ready: boolean) => void;
+    const pending = new Promise<boolean>(resolve => { finish = resolve; });
+    this.reviewCheckpoints.set(runId, pending);
+    return ready => {
+      if (this.reviewCheckpoints.get(runId) === pending) this.reviewCheckpoints.delete(runId);
+      finish(ready);
+    };
+  }
 
   /** Record an interrupt item as a pending approval request. */
   handleApprovalRequested(runId: string, item: { id: string; value: unknown }) {
@@ -154,6 +166,10 @@ export class ApprovalManager {
       throw new Error("Approval has already been resolved.");
     }
 
+    const status = this.deps.store.get(runId)?.run.status;
+    if (status === "completed" || status === "failed" || status === "cancelled") {
+      throw new Error("Cannot resolve an approval on a finished run.");
+    }
     if (decision.decision === "needs_clarification") {
       const stamp = nowIso();
       const responseSummary = decision.response ?? "Needs clarification before any code modification.";
@@ -215,6 +231,8 @@ export class ApprovalManager {
 
   /** Re-compile and resume the workflow after an approval is resolved. */
   private async continueAfterApproval(runId: string, decision: ApprovalDecisionRequest) {
+    const pending = this.reviewCheckpoints.get(runId);
+    if (pending && (!await pending || this.deps.signal(runId)?.aborted)) return;
     const context = this.deps.pausedContext.get(runId);
     const checkpointer = this.deps.checkpointers.get(runId);
     if (!context || !checkpointer) { this.deps.fail(runId, new Error("Run is not resumable.")); return; }

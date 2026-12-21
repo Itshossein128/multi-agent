@@ -271,7 +271,7 @@ function normalizeNeedsHumanRecord(record: Record<string, unknown>, rawValue: un
  * or from plain `needs_human` objects that carry top-level clarification fields
  * (`question`, `questions`, `options`, `reason`, etc.) without a `needsHuman` wrapper.
  */
-export function extractStructuredResultEnvelope(value: unknown): unknown {
+export function extractStructuredResultEnvelope(value: unknown, repairGrokWrapper = false): unknown {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const record = value as Record<string, unknown>;
     if (
@@ -302,25 +302,57 @@ export function extractStructuredResultEnvelope(value: unknown): unknown {
   const trimmed = value.trim();
   if (!trimmed) return value;
 
-  const candidates: string[] = [];
+  const candidates: Array<{ text: string; allowGrokRepair: boolean }> = [];
   const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
   let match: RegExpExecArray | null;
+  let fenceCount = 0;
   while ((match = fenceRegex.exec(trimmed)) !== null) {
+    fenceCount += 1;
     const inner = match[1]?.trim();
     if (inner && inner.startsWith("{") && inner.endsWith("}")) {
-      candidates.unshift(inner);
+      candidates.unshift({ text: inner, allowGrokRepair: false });
     }
   }
+  if (candidates.length === 1 && fenceCount === 1 && trimmed.endsWith("```") && trimmed.split("```").length === 3) {
+    candidates[0].allowGrokRepair = true;
+  }
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-    candidates.push(trimmed);
+    candidates.push({ text: trimmed, allowGrokRepair: fenceCount === 0 });
+  } else if (trimmed.endsWith("}")) {
+    // CLI agents (such as Grok in text mode) often emit progress lines before
+    // the final unfenced JSON envelope. Scan line-start `{` positions from the
+    // end so we extract only a trailing standalone JSON object, never inline prose.
+    const lineStarts: number[] = [];
+    const lineBraceRegex = /(?:^|\r?\n)[ \t]*\{/g;
+    let braceMatch: RegExpExecArray | null;
+    while ((braceMatch = lineBraceRegex.exec(trimmed)) !== null) {
+      lineStarts.push(braceMatch.index + braceMatch[0].length - 1);
+    }
+    for (let i = lineStarts.length - 1; i >= 0; i -= 1) {
+      candidates.push({
+        text: trimmed.slice(lineStarts[i]).trim(),
+        allowGrokRepair: fenceCount === 0,
+      });
+    }
   }
 
-  for (const candidate of candidates) {
+  for (const { text: candidate, allowGrokRepair } of candidates) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(candidate);
     } catch {
-      continue;
+      // Some Grok CLI replies close the complete value but omit the envelope's
+      // final brace. Never guess fields, repair inner data, or infer a decision.
+      if (!repairGrokWrapper || !allowGrokRepair) continue;
+      try {
+        const repaired = JSON.parse(candidate + "}");
+        if (repaired?.contractVersion !== 1 || repaired.status !== "success" ||
+            Object.keys(repaired).length !== 3 || !repaired.value ||
+            typeof repaired.value !== "object" || Array.isArray(repaired.value)) continue;
+        parsed = repaired;
+      } catch {
+        continue;
+      }
     }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
     const record = parsed as Record<string, unknown>;

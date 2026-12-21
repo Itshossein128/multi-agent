@@ -6,7 +6,7 @@ status: "Current"
 group: "ساخت با Studio"
 order: 9
 ---
-هر Agent یک پیکربندی اجرایی مستقل در Agent Registry سازمان است. می‌توانید Agent را به سرویس‌های ابری LLM، مدل‌های محلی (Ollama / LM Studio)، ابزارهای CLI کدنویسی (Codex، Claude Code، Cursor، Antigravity)، فرآیندهای سیستمی مجاز یا وب‌هوک‌های خارجی متصل کنید.
+هر Agent یک پیکربندی اجرایی مستقل در Agent Registry سازمان است. می‌توانید Agent را به سرویس‌های ابری LLM، مدل‌های محلی (Ollama / LM Studio)، ابزارهای CLI کدنویسی (Codex، Claude Code، Grok Build، Antigravity)، فرآیندهای سیستمی مجاز یا وب‌هوک‌های خارجی متصل کنید.
 
 <Overview items={[{"label":"لیست Agentها","value":"/o/<orgSlug>/org/agents"},{"label":"صفحه‌ی جزئیات و تست","value":"/o/<orgSlug>/org/agents/<agentId>"},{"label":"بک‌اندهای پشتیبانی‌شده","value":"API · CLI · Local · Process · Webhook"},{"label":"تب‌های مدیریت","value":"Overview, Configuration, Backend, Heartbeat, Tools, Memory, Workflows, Executions, Test"}]} />
 
@@ -30,7 +30,8 @@ order: 9
 در تب Backend یکی از ۵ نوع اجرای پشتیبانی‌شده را انتخاب نمایید:
 
 - API: اتصال به ارائه‌دهندگان ابری (openai، anthropic، google و غیره) همراه با تنظیمات دما (Temperature)، Top P، سقف توکن خروجی و Reasoning effort.
-- CLI: اجرای عامل‌های خط فرمان (codex، claude، agent برای Cursor، یا agy). در ویندوز حتماً مسیر فایل .exe واقعی را در CLI_AGENT_ALLOWED_EXECUTABLES قرار دهید.
+- CLI: اجرای عامل‌های خط فرمان (codex، claude، agent برای Grok Build، یا agy). در ویندوز حتماً مسیر فایل .exe واقعی را در CLI_AGENT_ALLOWED_EXECUTABLES قرار دهید.
+- راه‌اندازی Grok Build: محصول دسکتاپ Grok Build است. Agentهای ذخیره‌شده همچنان از provider `cursor`، executable `agent` و `CURSOR_API_KEY` سمت سرور استفاده می‌کنند. CLI سازگاری را از `https://cursor.com/install` نصب کنید. ایمیج worker نسخه `2026.09.18-9a7762b` را در `/opt/cursor-agent` پین می‌کند. اجرای local پرچم‌های `-p`، `--output-format text` و `--trust` را نگه می‌دارد. اجرای container پرچم `--force` را اضافه می‌کند. ورود مرورگر استفاده نمی‌شود.
 - Local: اتصال به سرورهای مدل محلی مانند ollama (پورت 11434) یا lmstudio (پورت 1234).
 - Process: اجرای باینری یا اسکریپت مجاز تعریف‌شده در لیست سفید سرور به همراه آرگومان‌ها و مسیر Workspace root.
 - Webhook: ارسال درخواست POST یا PUT به یک سرویس HTTPS خارجی با محافظت Anti-SSRF و نام مستعار Credential Broker.

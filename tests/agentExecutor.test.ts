@@ -12,7 +12,7 @@ import { mapAgentExecutionEvent } from "../src/agents/runtime/mapAgentExecutionE
 import { UnsupportedBackendError } from "../src/agents/runtime/errors";
 import { ExecutionPolicyError, assertExecutionPolicy } from "../src/agents/runtime/executionPolicy";
 import { defaultCliExecutable } from "../src/agents/runtime/cliProviderDefaults";
-import { CliAgentExecutor, cliRuntimePolicyFromEnvironment, codexArgs, cursorArgs, cursorSessionArgs, parseCursorOutput, agyArgs, agyStreamInput, parseAgyStreamOutput, resolveCliSpawnExecutable, cliExecutableAvailable, type CliWorkerMode } from "../src/agents/runtime/cliAgentExecutor";
+import { CliAgentExecutor, cliRuntimePolicyFromEnvironment, codexArgs, cursorArgs, cursorSessionArgs, grokArgs, grokSessionArgs, parseCursorOutput, agyArgs, agyStreamInput, parseAgyStreamOutput, resolveCliSpawnExecutable, cliExecutableAvailable, type CliWorkerMode } from "../src/agents/runtime/cliAgentExecutor";
 import { ContainerWorkerRuntime } from "../src/agents/runtime/workerRuntime";
 import { LocalAgentExecutor } from "../src/agents/runtime/localAgentExecutor";
 import type { AgentExecutionEvent, AgentExecutor } from "../src/agents/runtime/types";
@@ -619,6 +619,41 @@ describe("CLI and local executors", () => {
     );
   });
 
+  test("launches Grok Build headless with stdin prompt flags", async () => {
+    expect(grokArgs([])).toEqual(["-p", "--output-format", "text", "--trust", "--always-approve"]);
+    expect(grokSessionArgs([], "sess-1", "composer-2.5")).toEqual([
+      "-p",
+      "--output-format",
+      "text",
+      "--trust",
+      "--always-approve",
+      "--model",
+      "composer-2.5",
+      "--resume",
+      "sess-1",
+    ]);
+
+    const start = jest.fn(async () => ({ workerId: "w1", runId: "r" }));
+    const wait = jest.fn(async () => ({ code: 0, stdout: "Grok answer", stderr: "", reason: "completed" }));
+    const workerRuntime = { start, wait, cleanup: jest.fn() } as any;
+    const agent = createAgentRecord({ backend: { type: "cli", provider: "grok", model: "composer-2.5" } });
+    agent.executionPolicy = { shell: "restricted", filesystem: "read-write", workspaceRoot: "/workspace", allowedCommands: ["grok"] };
+    for await (const _event of new CliAgentExecutor(workerRuntime, {
+      enabled: true, workerMode: "local", allowedExecutables: ["grok"], workspaceRoots: ["/workspace"], maxOutputBytes: 4096,
+    }).execute({ agent, input: "edit", runId: "r", nodeId: "n" })) { /* drain */ }
+
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        executable: expect.stringContaining("grok"),
+        cliProvider: "grok",
+        args: ["-p", "--output-format", "text", "--trust", "--always-approve", "--model", "composer-2.5"],
+      }),
+      undefined,
+      expect.any(String),
+      undefined,
+    );
+  });
+
   test("cursorArgs skips --force in read-only modes and avoids duplicating -f", () => {
     expect(cursorArgs(["--mode", "plan"], true)).toEqual(["-p", "--mode", "plan", "--output-format", "text", "--trust"]);
     expect(cursorArgs(["--plan"], true)).toEqual(["-p", "--plan", "--output-format", "text", "--trust"]);
@@ -819,6 +854,7 @@ describe("CLI and local executors", () => {
     expect(defaultCliExecutable("codex")).toBe("codex");
     expect(defaultCliExecutable("claude-code")).toBe("claude");
     expect(defaultCliExecutable("cursor")).toBe("agent");
+    expect(defaultCliExecutable("grok")).toBe("grok");
     expect(defaultCliExecutable("agy")).toBe("agy");
     // Extensible providers fall back to the provider id itself.
     expect(defaultCliExecutable("unknown-cli")).toBe("unknown-cli");

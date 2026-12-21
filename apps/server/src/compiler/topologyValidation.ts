@@ -2,6 +2,7 @@
  * Topology validation helpers for expanded archetypes and primitives (feature 014).
  */
 import type {
+  ApprovalNodeConfig,
   ParallelJoinNodeConfig,
   SubgraphNodeConfig,
   WorkflowDefinition,
@@ -209,6 +210,21 @@ export function validateParallelTopology(
         add("error", "PARALLEL_JOIN_POLICY_INVALID", `Parallel join "${node.id}" has invalid joinPolicy.`, node.id);
       }
       const incoming = definition.edges.filter((edge) => edge.target === node.id);
+      if (config.reviewSelection !== undefined) {
+        const { approvalId, candidateId } = config.reviewSelection ?? {};
+        const approval = definition.nodes.find(n => n.id === approvalId && n.type === "approval");
+        const candidate = definition.nodes.find(n => n.id === candidateId && n.type === "agent");
+        const gate = approval?.config as ApprovalNodeConfig | undefined;
+        const parent = (id: string) => {
+          const edges = definition.edges.filter(e => e.target === id);
+          return edges.length === 1 && edges[0].kind === "normal" ? edges[0].source : undefined;
+        };
+        if (!candidate || !gate?.requireFreshApproval || gate.approvalType !== "manual" || gate.timeoutSeconds !== 0 ||
+            policy !== "all_success" || incoming.length !== 2 || !parent(approvalId) || parent(approvalId) !== parent(candidateId) ||
+            ![approvalId, candidateId].every(id => incoming.some(e => e.source === id && e.kind === "normal"))) {
+          add("error", "PARALLEL_JOIN_POLICY_INVALID", "Review selection requires a fresh manual approval without a timer and a sibling candidate agent with a common predecessor.", node.id);
+        }
+      }
       if (incoming.length < 2) {
         add(
           "error",

@@ -6,7 +6,7 @@ status: "Current"
 group: "Build with Studio"
 order: 9
 ---
-Agents are reusable worker definitions stored in your organization's Agent Registry. You can back an agent with cloud LLM APIs, local model servers (Ollama / LM Studio), CLI coding agents (Codex, Claude Code, Cursor, Antigravity), allowlisted OS processes, or HTTPS webhooks.
+Agents are reusable worker definitions stored in your organization's Agent Registry. You can back an agent with cloud LLM APIs, local model servers (Ollama / LM Studio), CLI coding agents (Codex, Claude Code, Grok Build, Antigravity), allowlisted OS processes, or HTTPS webhooks.
 
 <Overview items={[{"label":"Agent Registry","value":"/o/<orgSlug>/org/agents"},{"label":"Agent Detail & Test","value":"/o/<orgSlug>/org/agents/<agentId>"},{"label":"Supported Backends","value":"API · CLI · Local · Process · Webhook"},{"label":"Detail Tabs","value":"Overview, Config, Backend, Heartbeat, Tools, Memory, Workflows, Executions, Test"}]} />
 
@@ -33,6 +33,7 @@ Open the Backend tab (while in Edit mode) to choose one of the 5 supported backe
 
 - API: Cloud LLM providers (openai, anthropic, google, etc.). Set Provider, Model, and optional model settings (Temperature, Top P, Max output tokens, Reasoning effort).
 - CLI: Coding CLI agents (codex, claude, cursor/agent, agy). Leave Executable blank to use the provider default binary, or specify an allowlisted path. On Windows, always put the real .exe path in CLI_AGENT_ALLOWED_EXECUTABLES because npm .cmd shims cannot be spawned directly.
+- Grok Build CLI setup: the desktop product is Grok Build. Saved Studio agents still use provider `cursor`, executable `agent`, and server-side `CURSOR_API_KEY`. Install the compatibility CLI from `https://cursor.com/install`. The worker image pins `2026.09.18-9a7762b` at `/opt/cursor-agent`. Local runs keep `-p`, `--output-format text`, and `--trust`. Container runs add `--force`. Browser login is unused.
 - Local: Local inference servers such as ollama (default http://127.0.0.1:11434) or lmstudio (default http://127.0.0.1:1234). Supports model name, custom Base URL, and temperature/token limits.
 - Process: Runs a server-allowlisted command/binary with line-separated Arguments and an optional Workspace root directory.
 - Webhook: Calls an external HTTPS agent service via POST or PUT, protected by anti-SSRF allowlists and authenticated via a Credential Broker alias.

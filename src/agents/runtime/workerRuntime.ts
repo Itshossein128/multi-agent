@@ -23,6 +23,8 @@ export interface WorkerSpec {
   runId: string;
   nodeId: string;
   agentId: string;
+  /** Set by the CLI executor, absent on process workers. */
+  cliProvider?: string;
   executable: string;
   args: string[];
   cwd: string;
@@ -64,8 +66,21 @@ export interface WorkerRuntime {
   cleanup(workerId: string): Promise<void>;
 }
 
+/** A server setting, never an agent argument or a credential-bearing URL. */
+export function localGrokProxy(env: Readonly<Record<string, string | undefined>> = process.env): string | undefined {
+  const raw = env.CLI_GROK_LOCAL_PROXY?.trim();
+  if (!raw) return undefined;
+  const url = URL.canParse(raw) ? new URL(raw) : undefined;
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash) {
+    throw new Error("CLI_GROK_LOCAL_PROXY must be an HTTP(S) proxy origin without credentials, path, query or fragment.");
+  }
+  return url.origin;
+}
+
 const DEFAULT_WORKER_ENV_KEYS = new Set([
   "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM",
+  "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH",
   "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",
   "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NODE_ENV",
 ]);
@@ -214,6 +229,17 @@ export class LocalProcessWorkerRuntime implements WorkerRuntime {
     const launchEnvironment = validatedLaunchEnvironment(launchSecrets);
     const redactionEnvironment = launchSecretRedactionValues(launchSecrets);
     const env = { ...buildWorkerEnv(process.env, spec.env, explicitlyAllowedEnv), ...launchEnvironment };
+    if (spec.cliProvider === "grok" && spec.network === true) {
+      const proxy = localGrokProxy();
+      if (proxy) {
+        // Override any inherited proxy settings for this child only. Keep local IPC direct.
+        const bypass = "localhost,127.0.0.1,::1";
+        Object.assign(env, {
+          HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: bypass,
+          http_proxy: proxy, https_proxy: proxy, no_proxy: bypass,
+        });
+      }
+    }
 
     const child = this.spawnFn(spec.executable, spec.args, { cwd: spec.cwd, shell: false, env: env as NodeJS.ProcessEnv, stdio: ["pipe", "pipe", "pipe"] }) as ChildProcess;
     if (typeof child.stdin?.on === "function") {

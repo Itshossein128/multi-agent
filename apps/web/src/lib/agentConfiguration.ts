@@ -3,7 +3,7 @@ import { validateAgent, type AgentBackend, type AgentRecord } from "@multi-agent
 /** Suggested identifiers; providers remain extensible in the domain model. */
 export const BACKEND_PROVIDERS = {
   api: ["openai", "anthropic", "google", "gemini"],
-  cli: ["codex", "claude-code", "agy", "cursor"],
+  cli: ["codex", "claude-code", "agy", "cursor", "grok"],
   local: ["ollama", "lmstudio"],
   process: ["process"],
   webhook: ["webhook"],

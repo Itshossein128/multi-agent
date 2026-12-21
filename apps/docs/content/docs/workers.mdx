@@ -6,7 +6,9 @@ status: "Current"
 group: "Operate Studio"
 order: 19
 ---
-CLI-backed agents (Codex, Claude Code, Cursor agent, Antigravity agy) execute inside a Worker Runtime. Studio provides two worker modes so you can balance local developer convenience with strict OS container isolation.
+CLI-backed agents (Codex, Claude Code, Grok Build compatibility agent, Antigravity agy) execute inside a Worker Runtime. Studio provides two worker modes so you can balance local developer convenience with strict OS container isolation.
+
+Grok Build is the desktop product. Studio still uses provider `cursor`, executable `agent`, and server-side `CURSOR_API_KEY`. Install the compatibility CLI from `https://cursor.com/install`. The worker image pins `2026.09.18-9a7762b` at `/opt/cursor-agent`. Local runs keep `-p`, `--output-format text`, and `--trust`. Container runs add `--force`.
 
 <Overview items={[{"label":"Trusted Dev Mode","value":"CLI_WORKER_MODE=local"},{"label":"Isolated Mode","value":"CLI_WORKER_MODE=container"},{"label":"Worker Image Tag","value":"multi-agent-cli-worker:local (or @sha256 digest)"}]} />
 

@@ -34,6 +34,7 @@ const DEFAULT_SANDBOX_ALLOWED_EXECUTABLES: readonly string[] = [
   "agy",
   "cursor",
   "agent",
+  "grok",
   "playwright",
   "google-chrome",
   "chromium",

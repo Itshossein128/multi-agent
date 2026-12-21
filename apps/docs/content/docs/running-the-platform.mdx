@@ -116,7 +116,7 @@ docker compose -f infrastructure/docker/docker-compose.yml up
 
 ## 9. CLI workers (local trusted vs isolated container)
 
-When running CLI-backed agents (Codex, Claude Code, Cursor agent, Antigravity agy), choose local mode only for trusted code or container mode for untrusted code isolation:
+When running CLI-backed agents (Codex, Claude Code, Grok Build compatibility agent, Antigravity agy), choose local mode only for trusted code or container mode for untrusted code isolation. Grok Build is the desktop product. Studio still uses provider `cursor`, executable `agent`, and server-side `CURSOR_API_KEY`. Install the compatibility CLI from `https://cursor.com/install`. The worker image pins `2026.09.18-9a7762b` at `/opt/cursor-agent`. Local runs keep `-p`, `--output-format text`, and `--trust`. Container runs add `--force`.
 
 ```bash
 pnpm worker:image:build

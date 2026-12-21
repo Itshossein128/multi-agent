@@ -71,6 +71,8 @@ describe("worker credential foundation", () => {
     });
     await expect(cursor.resolve({ tenantId: "t", principalId: "u", runId: "r", agentId: "a", provider: "cursor" }))
       .resolves.toEqual({ environment: { CURSOR_API_KEY: "cursor_dummy-secret" } });
+    await expect(cursor.resolve({ tenantId: "t", principalId: "u", runId: "r", agentId: "a", provider: "grok" }))
+      .resolves.toEqual({ environment: { CURSOR_API_KEY: "cursor_dummy-secret" } });
     await expect(cursor.resolve({ tenantId: "t", principalId: "u", runId: "r", agentId: "a", provider: "codex" }))
       .resolves.toBeUndefined();
   });

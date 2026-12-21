@@ -553,12 +553,7 @@ export class RunExecutor {
       return true;
     }
     if (entry.run.status === "waiting_for_human") {
-      for (const approval of this.store.listApprovals(runId)) {
-        if (approval.status === "requested") {
-          this.store.clearApprovalTimer(runId, approval.id);
-          this.store.updateApproval(runId, approval.id, { status: "cancelled", resolvedAt: nowIso() });
-        }
-      }
+      this.cancelPendingApprovals(runId);
       this.pausedContext.delete(runId);
       this.checkpointers.delete(runId);
       this.branchControllers.delete(runId);
@@ -1177,7 +1172,16 @@ export class RunExecutor {
     } catch (error) { this.fail(runId, error); } finally { clearTimeout(timeout); }
   }
 
+  private cancelPendingApprovals(runId: string) {
+    for (const approval of this.store.listApprovals(runId)) {
+      if (approval.status !== "requested") continue;
+      this.store.clearApprovalTimer(runId, approval.id);
+      this.store.updateApproval(runId, approval.id, { status: "cancelled", resolvedAt: nowIso() });
+    }
+  }
+
   private fail(runId: string, error: unknown) {
+    this.cancelPendingApprovals(runId);
     const message = error instanceof Error ? error.message : String(error);
     const unsupported = error instanceof UnsupportedPhase4NodeError;
     if (unsupported) this.store.append(runId, { id: uid("event"), runId, type: "node.failed", timestamp: nowIso(), nodeId: error.nodeId, sequence: 0, payload: { error: message } });

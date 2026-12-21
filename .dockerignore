@@ -2,6 +2,7 @@
 .gitignore
 .cursor
 .agents
+.grok
 .codex
 .freebuff
 node_modules

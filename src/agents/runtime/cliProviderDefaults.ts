@@ -7,5 +7,6 @@
 export function defaultCliExecutable(provider: string): string {
   if (provider === "claude-code") return "claude";
   if (provider === "cursor") return "agent";
+  if (provider === "grok") return "grok";
   return provider;
 }

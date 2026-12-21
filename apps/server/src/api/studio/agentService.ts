@@ -1,6 +1,7 @@
 import { assertNoCredentials, createAgentRecord, migrateAgentRecord, nowIso, removeAgentNodes, uid, type AgentDiagnosticDetails, type AgentDiagnosticStatus, type AgentDiagnostics, type AgentRecord } from "@multi-agent/types";
 import { cliExecutableAvailable, defaultCliExecutable, resolveCliSpawnExecutable, cliRuntimePolicyFromEnvironment, localAgyExecutable, type CliWorkerMode } from "../../../../../src/agents/runtime/cliAgentExecutor";
-import { assertContainerWorkerConfiguration, containerWorkerPolicyFromEnvironment } from "../../../../../src/agents/runtime/workerRuntime";
+import { assertContainerWorkerConfiguration, containerWorkerPolicyFromEnvironment, localGrokProxy } from "../../../../../src/agents/runtime/workerRuntime";
+import { assertExecutionPolicy, withResolvedWorkspaceRoot } from "../../../../../src/agents/runtime/executionPolicy";
 import {
   PROVIDER_CREDENTIAL_ENVIRONMENT_NAMES,
   assertClaudeCredentialsFileUsable,
@@ -20,7 +21,7 @@ import { ApiError } from "../shared/http";
 import { requireResource } from "./resource";
 import { requireCredentialMutationPermission } from "../../auth/credentialResourcePermissions";
 
-const SESSION_SUPPORTED_CLI_PROVIDERS = new Set(["codex", "claude-code", "agy", "cursor"]);
+const SESSION_SUPPORTED_CLI_PROVIDERS = new Set(["codex", "claude-code", "agy", "cursor", "grok"]);
 
 function diagnoseBrokerClientConfig(
   env: Readonly<Record<string, string | undefined>>,
@@ -97,35 +98,38 @@ function diagnoseCliCredentials(
   const brokerKey = `CLI_CREDENTIAL_BROKER_ALIAS_${provider.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
   const brokerAlias = env[brokerKey]?.trim();
 
-  if (provider === "cursor") {
-    if (brokerEnabled && brokerAlias) {
+  if (provider === "cursor" || provider === "grok") {
+    const label = provider === "grok" ? "Grok" : "Cursor";
+    if (brokerEnabled && brokerAlias && provider === "cursor") {
       return diagnoseCliBrokerCredentials("Cursor", env);
     }
     if (envEnabled) {
-      const envVar = env.CLI_CURSOR_CREDENTIAL_ENV_VAR?.trim() || "CURSOR_API_KEY";
-      if (!PROVIDER_CREDENTIAL_ENVIRONMENT_NAMES.cursor.has(envVar)) {
+      const envVar = (provider === "grok"
+        ? env.CLI_GROK_CREDENTIAL_ENV_VAR?.trim() || env.CLI_CURSOR_CREDENTIAL_ENV_VAR?.trim()
+        : env.CLI_CURSOR_CREDENTIAL_ENV_VAR?.trim()) || "CURSOR_API_KEY";
+      if (!PROVIDER_CREDENTIAL_ENVIRONMENT_NAMES[provider].has(envVar)) {
         return {
           status: "misconfigured",
-          message: "Unsupported CLI_CURSOR_CREDENTIAL_ENV_VAR selection for Cursor.",
+          message: `Unsupported ${provider === "grok" ? "CLI_GROK_CREDENTIAL_ENV_VAR" : "CLI_CURSOR_CREDENTIAL_ENV_VAR"} selection for ${label}.`,
           details: { credentialMode: "unconfigured", credentialReady: false },
         };
       }
       if (env[envVar]?.trim()) {
         return {
           status: "ready",
-          message: "Cursor CLI executable and CURSOR_API_KEY delivery are ready.",
+          message: `${label} CLI executable and CURSOR_API_KEY delivery are ready.`,
           details: { credentialMode: "environment", credentialReady: true },
         };
       }
       return {
         status: "not_authenticated",
-        message: "Cursor CLI executable is ready, but CURSOR_API_KEY is not set on the execution server.",
+        message: `${label} CLI executable is ready, but CURSOR_API_KEY is not set on the execution server.`,
         details: { credentialMode: "unconfigured", credentialReady: false },
       };
     }
     return {
       status: "not_authenticated",
-      message: "Cursor CLI requires CURSOR_API_KEY delivery (enable CLI_CREDENTIAL_ENVIRONMENT_ENABLED=true with CURSOR_API_KEY, or configure the credential broker).",
+      message: `${label} CLI requires CURSOR_API_KEY delivery (enable CLI_CREDENTIAL_ENVIRONMENT_ENABLED=true with CURSOR_API_KEY, or configure the credential broker).`,
       details: { credentialMode: "unconfigured", credentialReady: false },
     };
   }
@@ -380,6 +384,9 @@ export class AgentService {
       let agy: string | undefined;
       try {
         policy = cliRuntimePolicyFromEnvironment(this.env);
+        if (policy.workerMode === "local" && agent.backend.provider === "grok" && agent.executionPolicy?.network) {
+          localGrokProxy(this.env);
+        }
         agy = agent.backend.provider === "agy" ? localAgyExecutable(this.env) : undefined;
         if (agy) policy = { ...policy, workerMode: "local" as const, allowedExecutables: [agy] };
       }
@@ -394,6 +401,20 @@ export class AgentService {
           message: "CLI execution is disabled by the server policy.",
           details: { workerMode: policy.workerMode, sessionSupported },
         };
+      }
+      // The CLI allowlist and the execution sandbox are independent. Check the
+      // resolved workspace with the same principal used for a Studio run.
+      const resolved = withResolvedWorkspaceRoot(agent, this.env);
+      if (resolved.executionPolicy?.workspaceRoot) {
+        try {
+          assertExecutionPolicy(resolved, { tenantId: principal.tenantId, principalId: principal.userId });
+        } catch (error) {
+          return {
+            status: "misconfigured", checkedAt, backend,
+            message: error instanceof Error ? error.message : "The CLI workspace is not permitted by the execution policy.",
+            details: { workerMode: policy.workerMode, sessionSupported },
+          };
+        }
       }
       const configuredExecutable = agy || agent.backend.executable || defaultCliExecutable(agent.backend.provider);
       if (policy.workerMode === "container") {

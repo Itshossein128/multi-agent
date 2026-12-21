@@ -29,7 +29,7 @@ const SESSION_BUSY_PATTERNS: RegExp[] = [
   /\banother\s+process\s+(?:holds|owns|has)\s+(?:the\s+)?(?:session|lock)\b/i,
 ];
 
-const RESUME_CAPABLE_PROVIDERS = new Set(["codex", "claude-code", "agy", "cursor"]);
+const RESUME_CAPABLE_PROVIDERS = new Set(["codex", "claude-code", "agy", "cursor", "grok"]);
 
 export function isResumeCapableCliProvider(provider: string | undefined | null): boolean {
   return typeof provider === "string" && RESUME_CAPABLE_PROVIDERS.has(provider);

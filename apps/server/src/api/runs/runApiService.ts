@@ -139,6 +139,9 @@ export class RunApiService {
     const canWriteRun = Boolean(principal && this.canAccess(principal, runId, false)
       && (principal.permissions === undefined || principal.permissions.includes("runs.execute")));
     return Promise.all(this.store.listApprovals(runId).map(async approval => {
+      if (approval.status === "requested" && ["completed", "failed", "cancelled"].includes(entry.run.status)) {
+        return { ...approval, status: "cancelled" as const, metadata: { ...approval.metadata, canDecide: false, viewerAllowedDecisions: [] } };
+      }
       const viewerAllowedDecisions: ApprovalDecision[] = [];
       if (canWriteRun && approval.status === "requested") {
         for (const decision of extractGateAuthorization(approval).allowedDecisions) {
@@ -487,6 +490,9 @@ export class RunApiService {
   ) {
     const entry = this.requireRun(runId);
     const approval = this.store.getApproval(runId, approvalId);
+    if (["completed", "failed", "cancelled"].includes(entry.run.status)) {
+      throw new ApiError(409, "Cannot resolve an approval on a finished run.");
+    }
     return assertApprovalDecisionAuthorized({
       studioStore: this.studioStore,
       principal,

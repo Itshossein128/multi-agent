@@ -35,7 +35,7 @@
 - [ ] canary واقعی برای Codex
 - [ ] canary واقعی برای Claude Code
 - [ ] canary واقعی برای agy
-- [ ] canary واقعی برای Cursor
+- [ ] canary واقعی برای Grok Build (Studio backend `cursor`)
 - [ ] تست quota، rate limit و timeout هر provider
 - [ ] تست قطعی شبکه و outage provider
 - [ ] مدیریت تفاوت capability مدل‌ها

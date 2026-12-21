@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import { sha256Hex } from "../../../src/agents/runtime/workerCredentials";
+import { localGrokProxy } from "../../../src/agents/runtime/workerRuntime";
 
 jest.setTimeout(15000);
 
@@ -83,6 +84,39 @@ describe("LocalProcessWorkerRuntime", () => {
       } as any;
     };
   }
+
+  test("only network-enabled local Grok workers receive the dedicated proxy", async () => {
+    const previous = process.env.CLI_GROK_LOCAL_PROXY;
+    const proxy = "http://127.0.0.1:2080";
+    try {
+      process.env.CLI_GROK_LOCAL_PROXY = proxy;
+      const spawnFn = jest.fn(mockSpawnFn("", "", 0));
+      const runtime = new LocalProcessWorkerRuntime(policy, spawnFn as any, []);
+      for (const [cliProvider, network] of [["grok", true], ["grok", false], ["codex", true], [undefined, true]] as const) {
+        const handle = await runtime.start({ ...createSpec("node", []), cliProvider, network });
+        await runtime.wait(handle.workerId);
+        await runtime.cleanup(handle.workerId);
+      }
+      const children = spawnFn.mock.calls.map(call => call[2].env);
+      expect(children[0]).toMatchObject({
+        HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy,
+        NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1",
+      });
+      for (const env of children.slice(1)) expect(Object.keys(env).filter(key => /proxy/i.test(key))).toEqual([]);
+      expect(children[0]).not.toHaveProperty("CLI_GROK_LOCAL_PROXY");
+    } finally {
+      if (previous === undefined) delete process.env.CLI_GROK_LOCAL_PROXY;
+      else process.env.CLI_GROK_LOCAL_PROXY = previous;
+    }
+  });
+
+  test("proxy configuration rejects embedded secrets and invalid origins", () => {
+    expect(localGrokProxy({})).toBeUndefined();
+    expect(localGrokProxy({ CLI_GROK_LOCAL_PROXY: " https://localhost:2080/ " })).toBe("https://localhost:2080");
+    for (const value of ["invalid", "file:///tmp", "http://user:example@localhost", "https://localhost/path", "http://localhost/?x=y"]) {
+      expect(() => localGrokProxy({ CLI_GROK_LOCAL_PROXY: value })).toThrow(/^CLI_GROK_LOCAL_PROXY must be/);
+    }
+  });
 
   test("starts process, reads stdout, and exits successfully", async () => {
     const spawnFn = mockSpawnFn("hello world", "", 0);

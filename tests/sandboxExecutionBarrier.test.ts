@@ -292,6 +292,7 @@ describe("SandboxExecutionBarrier Security & Boundary Tests (T020 - T024)", () =
     test("default allowedExecutables includes Cursor CLI agent binary", () => {
       const defaultBarrier = new SandboxExecutionBarrier(sandboxRoot, [hostRepoPath]);
       expect(defaultBarrier.allowedExecutables).toContain("agent");
+      expect(defaultBarrier.allowedExecutables).toContain("grok");
     });
   });
 });

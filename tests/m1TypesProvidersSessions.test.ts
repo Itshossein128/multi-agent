@@ -216,6 +216,40 @@ describe("M1 AgentService.diagnostics Provider Readiness", () => {
     return dir;
   }
 
+  test("a CLI allowlisted path still needs a sandbox grant before diagnostics report ready", async () => {
+    const dir = makeFakeBinDir(["grok"]);
+    const previousRoot = process.env.SANDBOX_CANONICAL_ROOT;
+    const previousAllowed = process.env.SANDBOX_ALLOWED_ROOTS;
+    try {
+      process.env.SANDBOX_CANONICAL_ROOT = path.join(dir, "sandbox");
+      delete process.env.SANDBOX_ALLOWED_ROOTS;
+      const workspaceRoot = path.join(dir, "destination");
+      fs.mkdirSync(workspaceRoot);
+      const store = new InMemoryStudioStore();
+      const agent = await store.saveAgent({
+        ...createAgentRecord({ name: "Checker", backend: { type: "cli", provider: "grok" },
+          executionPolicy: { workspaceRoot, shell: "restricted", allowedCommands: ["grok"], filesystem: "read", network: true } }),
+        tenantId: principal.tenantId,
+      }, principal);
+      const service = new AgentService(store, fetch, {
+        PATH: dir, CLI_AGENT_ENABLED: "true", CLI_WORKER_MODE: "local",
+        CLI_AGENT_ALLOWED_EXECUTABLES: "grok", CLI_AGENT_WORKSPACE_ROOTS: dir,
+        CLI_CREDENTIAL_ENVIRONMENT_ENABLED: "true", CURSOR_API_KEY: "test-placeholder",
+      });
+      await expect(service.diagnostics(agent.id, principal)).resolves.toMatchObject({
+        status: "misconfigured", message: expect.stringMatching(/outside sandbox root/),
+      });
+      process.env.SANDBOX_ALLOWED_ROOTS = workspaceRoot;
+      await expect(service.diagnostics(agent.id, principal)).resolves.toMatchObject({ status: "ready" });
+    } finally {
+      if (previousRoot === undefined) delete process.env.SANDBOX_CANONICAL_ROOT;
+      else process.env.SANDBOX_CANONICAL_ROOT = previousRoot;
+      if (previousAllowed === undefined) delete process.env.SANDBOX_ALLOWED_ROOTS;
+      else process.env.SANDBOX_ALLOWED_ROOTS = previousAllowed;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("recognizes the configured local executable after its absolute path is normalized", async () => {
     const binDir = makeFakeBinDir(["agy"]);
     try {

@@ -50,6 +50,8 @@ const CURATED_MODEL_SUGGESTIONS: Record<string, string[]> = {
     "claude-opus-4-20250514",
     "claude-3-7-sonnet-latest",
   ],
+  grok: ["grok-4.7", "grok-4.6", "composer-2.5"],
+  cursor: ["composer-2.5", "grok-4.7"],
 };
 
 function modelSuggestionsFor(backend: AgentBackend): string[] {
@@ -292,7 +294,7 @@ export function AgentBackendPanel({
           <Field label="Executable (optional)">
             <input
               className={`${fieldClass} font-mono`}
-              placeholder="Provider default: codex, claude, agent, or agy"
+              placeholder="Provider default: codex, claude, agent, grok, or agy"
               value={backend.executable ?? ""}
               onChange={(event) =>
                 onChange({ ...backend, executable: event.target.value || undefined })
@@ -316,7 +318,7 @@ export function AgentBackendPanel({
             />
           </Field>
           <p className="text-xs text-zinc-400">
-            Leave executable blank to use the provider default (<code className="font-mono">codex</code>, <code className="font-mono">claude</code>, <code className="font-mono">agent</code> for cursor, or <code className="font-mono">agy</code>). Leave arguments blank for non-interactive mode.
+            Leave executable blank to use the provider default (<code className="font-mono">codex</code>, <code className="font-mono">claude</code>, <code className="font-mono">agent</code> for cursor, <code className="font-mono">grok</code>, or <code className="font-mono">agy</code>). Leave arguments blank for non-interactive mode.
           </p>
         </div>
       )}

@@ -1,7 +1,7 @@
 import type { EpisodeService, EpisodeExtractionInput, EpisodeExtractionResult } from "../../../../src/memory/application";
 import { runEpisodeNamespace } from "../../../../src/memory/application/access";
 import { log } from "../logging";
-import type { AgentRecord, ConditionNodeConfig, WorkflowDefinition } from "@multi-agent/types";
+import type { AgentRecord, ConditionNodeConfig, ParallelJoinNodeConfig, WorkflowDefinition } from "@multi-agent/types";
 import { createResultEnvelope, extractDeliveryOutcome, nowIso, uid, type NodeResultEnvelope } from "@multi-agent/types";
 import { LangGraphEventAdapter } from "../adapters/langGraphEventAdapter";
 import type { RunStoreContract } from "./store/contracts";
@@ -59,65 +59,77 @@ export class GraphRunner {
     let streamHandoffs: Record<string, unknown> | undefined;
     let streamWorkingMemory: Record<string, unknown> | undefined;
     let pendingHuman: PausedContext["pendingHuman"];
-    for await (const raw of stream as AsyncIterable<unknown>) {
-      const rawRecord = raw as { method?: string; params?: { data?: unknown; node?: string } };
-      if (rawRecord.method === "updates" && rawRecord.params?.node === "__interrupt__") {
-        const values = (rawRecord.params.data as { values?: { id: string; value: unknown }[] } | undefined)?.values ?? [];
-        for (const item of values) {
-          approvalManager.handleApprovalRequested(runId, item);
-          const payload = item.value as {
-            nodeId?: string;
-            context?: {
-              kind?: string;
-              envelope?: NodeResultEnvelope;
-              sessionState?: import("@multi-agent/types").AgentSessionState;
-              shortTermHistories?: import("../../../../src/agents/runtime/shortTermMemory").ShortTermHistories;
-              isSubgraph?: boolean;
-              interruptDepth?: number;
+    let finishReview: ((ready: boolean) => void) | undefined;
+    let checkpointReady = false;
+    let state: unknown;
+    try {
+      for await (const raw of stream as AsyncIterable<unknown>) {
+        const rawRecord = raw as { method?: string; params?: { data?: unknown; node?: string } };
+        if (rawRecord.method === "updates" && rawRecord.params?.node === "__interrupt__") {
+          const values = (rawRecord.params.data as { values?: { id: string; value: unknown }[] } | undefined)?.values ?? [];
+          for (const item of values) {
+            const payload = item.value as {
+              nodeId?: string;
+              context?: {
+                kind?: string;
+                envelope?: NodeResultEnvelope;
+                sessionState?: import("@multi-agent/types").AgentSessionState;
+                shortTermHistories?: import("../../../../src/agents/runtime/shortTermMemory").ShortTermHistories;
+                isSubgraph?: boolean;
+                interruptDepth?: number;
+              };
             };
-          };
-          if (payload.context?.kind === "agent_needs_human" && payload.nodeId && payload.context.envelope) {
-            pendingHuman = {
-              nodeId: payload.nodeId,
-              envelope: payload.context.envelope,
-              ...(payload.context.sessionState ? { sessionState: payload.context.sessionState } : {}),
-              ...(payload.context.shortTermHistories ? { shortTermHistories: payload.context.shortTermHistories } : {}),
-              ...(payload.context.isSubgraph ? { isSubgraph: true } : {}),
-              ...(typeof payload.context.interruptDepth === "number" ? { interruptDepth: payload.context.interruptDepth } : {}),
-            };
+            if (payload.nodeId && !finishReview && workflow.nodes.some(node => node.type === "parallel_join" &&
+                (node.config as ParallelJoinNodeConfig).reviewSelection?.approvalId === payload.nodeId)) {
+              finishReview = approvalManager.beginParallelReview(runId);
+            }
+            approvalManager.handleApprovalRequested(runId, item);
+            if (payload.context?.kind === "agent_needs_human" && payload.nodeId && payload.context.envelope) {
+              pendingHuman = {
+                nodeId: payload.nodeId,
+                envelope: payload.context.envelope,
+                ...(payload.context.sessionState ? { sessionState: payload.context.sessionState } : {}),
+                ...(payload.context.shortTermHistories ? { shortTermHistories: payload.context.shortTermHistories } : {}),
+                ...(payload.context.isSubgraph ? { isSubgraph: true } : {}),
+                ...(typeof payload.context.interruptDepth === "number" ? { interruptDepth: payload.context.interruptDepth } : {}),
+              };
+            }
           }
+          continue;
         }
-        continue;
-      }
-      if (rawRecord.method === "values" && rawRecord.params?.data && typeof rawRecord.params.data === "object") {
-        const values = rawRecord.params.data as { output?: Record<string, unknown>; nodeOutcomes?: Record<string, NodeResultEnvelope> };
-        if (values.output) output = values.output;
-        if (values.nodeOutcomes) nodeOutcomes = values.nodeOutcomes;
-        for (const event of adapter.adapt(raw, runId, workflow, agents)) {
-          if (event.type === "agent.completed" && event.payload) {
-            const payload = event.payload as Record<string, unknown>;
-            if (payload.handoffs && typeof payload.handoffs === "object") {
-              if (!streamHandoffs) streamHandoffs = {};
-              Object.assign(streamHandoffs, payload.handoffs);
+        if (rawRecord.method === "values" && rawRecord.params?.data && typeof rawRecord.params.data === "object") {
+          const values = rawRecord.params.data as { output?: Record<string, unknown>; nodeOutcomes?: Record<string, NodeResultEnvelope> };
+          if (values.output) output = values.output;
+          if (values.nodeOutcomes) nodeOutcomes = values.nodeOutcomes;
+          for (const event of adapter.adapt(raw, runId, workflow, agents)) {
+            if (event.type === "agent.completed" && event.payload) {
+              const payload = event.payload as Record<string, unknown>;
+              if (payload.handoffs && typeof payload.handoffs === "object") {
+                if (!streamHandoffs) streamHandoffs = {};
+                Object.assign(streamHandoffs, payload.handoffs);
+              }
             }
           }
         }
+        for (const event of adapter.adapt(raw, runId, workflow, agents)) {
+          if (!event.type.startsWith("agent.")) this.store.append(runId, event);
+        }
       }
-      for (const event of adapter.adapt(raw, runId, workflow, agents)) {
-        if (!event.type.startsWith("agent.")) this.store.append(runId, event);
+      this.store.signal(runId)?.throwIfAborted();
+      state = await compiled.graph.getState({ configurable: { thread_id: runId } } as never);
+      const stateSnapshot = state as { next?: string[]; tasks?: Array<{ interrupts?: unknown[] }> };
+      const hasPendingInterrupt = Boolean(
+        stateSnapshot.tasks?.some((task) => Array.isArray(task.interrupts) && task.interrupts.length > 0),
+      );
+      if ((stateSnapshot.next?.length ?? 0) > 0 || hasPendingInterrupt) {
+        const context = { workflow, agents, tools, memoryAccess, stepBudget, ...(pendingHuman ? { pendingHuman } : {}) };
+        this.pausedContext.set(runId, context);
+        this.store.setPausedContext?.(runId, context);
+        checkpointReady = true;
+        return;
       }
-    }
-    this.store.signal(runId)?.throwIfAborted();
-    const state = await compiled.graph.getState({ configurable: { thread_id: runId } } as never);
-    const stateSnapshot = state as { next?: string[]; tasks?: Array<{ interrupts?: unknown[] }> };
-    const hasPendingInterrupt = Boolean(
-      stateSnapshot.tasks?.some((task) => Array.isArray(task.interrupts) && task.interrupts.length > 0),
-    );
-    if ((stateSnapshot.next?.length ?? 0) > 0 || hasPendingInterrupt) {
-      const context = { workflow, agents, tools, memoryAccess, stepBudget, ...(pendingHuman ? { pendingHuman } : {}) };
-      this.pausedContext.set(runId, context);
-      this.store.setPausedContext?.(runId, context);
-      return;
+    } finally {
+      finishReview?.(checkpointReady);
     }
     if (this.store.listApprovals(runId).some(approval => approval.status === "requested")) {
       throw new Error("Workflow ended with an unresolved approval and no resumable checkpoint.");

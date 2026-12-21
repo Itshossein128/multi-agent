@@ -181,7 +181,8 @@ export class CliAgentExecutor implements AgentExecutor {
       backend.provider === "codex"
       || backend.provider === "claude-code"
       || backend.provider === "agy"
-      || backend.provider === "cursor";
+      || backend.provider === "cursor"
+      || backend.provider === "grok";
     const sessionPersistenceEnabled = sessionEnabled || (Boolean(input.captureSession) && resumeCapable);
     const effectiveSessionKey = input.sessionMode === "shared"
       ? (input.sessionKey?.trim() || input.nodeId)
@@ -280,6 +281,7 @@ export class CliAgentExecutor implements AgentExecutor {
         runId: input.runId,
         nodeId: input.nodeId,
         agentId: input.agent.id,
+        cliProvider: backend.provider,
         executable: spawnExecutable,
         args,
         cwd: policy.workspaceRoot!,
@@ -597,9 +599,11 @@ function commandArgs(backend: Extract<AgentBackend, { type: "cli" }>, workerMode
       ? claudeArgs(explicit, workerMode === "container")
       : backend.provider === "cursor"
         ? cursorArgs(explicit, workerMode === "container")
-        : backend.provider === "agy"
-          ? agyArgs(explicit)
-          : [...(explicit ?? [])];
+        : backend.provider === "grok"
+          ? grokArgs(explicit)
+          : backend.provider === "agy"
+            ? agyArgs(explicit)
+            : [...(explicit ?? [])];
   if (backend.model && !args.some((arg) => arg === "--model" || arg === "-m" || arg.startsWith("--model="))) {
     if (args[args.length - 1] === "-") {
       args.splice(args.length - 1, 0, "--model", backend.model);
@@ -1183,6 +1187,11 @@ export function sessionCommandArgs(
       args: cursorSessionArgs(explicit, workerMode, resumeSessionId, backend.model),
     };
   }
+  if (backend.provider === "grok") {
+    return {
+      args: grokSessionArgs(explicit, resumeSessionId, backend.model),
+    };
+  }
   const fallback = commandArgs(backend, workerMode);
   return { args: fallback };
 }
@@ -1260,6 +1269,44 @@ export function cursorSessionArgs(
  * Headless Cursor Agent CLI defaults. Prompt is supplied on stdin (same as Claude).
  * `--force` is container-only: Docker is the sandbox; local keeps Cursor's approval model.
  */
+/**
+ * Headless Grok Build defaults. `-p` with no prompt reads the Studio prompt from stdin.
+ * `--trust` loads project instructions; `--always-approve` is required because a
+ * headless run cannot answer permission prompts.
+ */
+export function grokArgs(explicit: string[] | undefined): string[] {
+  const args = [...(explicit ?? [])];
+  if (!args.includes("-p") && !args.includes("--single")) args.unshift("-p");
+  if (!args.includes("--output-format") && !args.some((arg) => arg.startsWith("--output-format="))) {
+    args.push("--output-format", "text");
+  }
+  if (!args.includes("--trust")) args.push("--trust");
+  if (
+    !args.includes("--always-approve") &&
+    !args.includes("--yolo") &&
+    !args.includes("--permission-mode") &&
+    !args.some((arg) => arg.startsWith("--permission-mode="))
+  ) {
+    args.push("--always-approve");
+  }
+  return args;
+}
+
+export function grokSessionArgs(
+  explicit: string[] | undefined,
+  resumeSessionId?: string,
+  model?: string,
+): string[] {
+  const args = grokArgs(explicit);
+  if (model && !args.some((arg) => arg === "--model" || arg === "-m" || arg.startsWith("--model="))) {
+    args.push("--model", model);
+  }
+  if (resumeSessionId && !args.includes("--resume") && !args.includes("-r")) {
+    args.push("--resume", resumeSessionId);
+  }
+  return args;
+}
+
 export function cursorArgs(explicit: string[] | undefined, allowForce: boolean): string[] {
   const args = [...(explicit ?? [])];
   if (!args.includes("-p") && !args.includes("--print")) args.unshift("-p");

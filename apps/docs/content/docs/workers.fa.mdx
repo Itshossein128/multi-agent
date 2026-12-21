@@ -6,7 +6,9 @@ status: "Current"
 group: "عملیات Studio"
 order: 19
 ---
-عامل‌های مبتنی بر CLI (مانند Codex، Claude Code، Cursor و Antigravity) در دو حالت Local (مخصوص کدهای مورد اعتماد در محیط توسعه) و Container (ایزوله‌ی کامل برای کدهای غیرقابل اعتماد) اجرا می‌شوند.
+عامل‌های مبتنی بر CLI (مانند Codex، Claude Code، Grok Build و Antigravity) در دو حالت Local (مخصوص کدهای مورد اعتماد در محیط توسعه) و Container (ایزوله‌ی کامل برای کدهای غیرقابل اعتماد) اجرا می‌شوند.
+
+محصول دسکتاپ Grok Build است. Studio همچنان از provider `cursor`، executable `agent` و `CURSOR_API_KEY` سمت سرور استفاده می‌کند. CLI سازگاری را از `https://cursor.com/install` نصب کنید. ایمیج worker نسخه `2026.09.18-9a7762b` را در `/opt/cursor-agent` پین می‌کند. اجرای local پرچم‌های `-p`، `--output-format text` و `--trust` را نگه می‌دارد. اجرای container پرچم `--force` را اضافه می‌کند.
 
 <Overview items={[{"label":"حالت توسعه‌ی محلی","value":"CLI_WORKER_MODE=local"},{"label":"حالت کانتینر ایزوله","value":"CLI_WORKER_MODE=container"}]} />
 

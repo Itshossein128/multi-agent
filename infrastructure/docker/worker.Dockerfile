@@ -58,12 +58,15 @@ ADD --checksum=sha256:e27c83a49e6031685ee7f956c12aad5f16484d3a80181dd3fea930fb96
 ADD --checksum=sha256:ee37736066e3349c977db70bdfaf4f3cf7c398a06e2a051fe8e00728e1f6e932 https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.270.tgz /tmp/claude-code.tgz
 ADD --checksum=sha256:a2c0b69773f9da730b0616c19771094de51ffd23f0dfaa7c34ccead34eb76dd0 https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.270.tgz /tmp/claude-code-linux-x64.tgz
 
-# Cursor Agent CLI. Cursor does not publish checksums, so the digest below was
-# recorded from the exact versioned artifact the official installer downloads
+# Grok Build compatibility CLI. The official installer may now publish a .sha256
+# beside the tarball; this repository still records the digest used by the pin.
+# The digest below was recorded from the exact versioned artifact the official
+# installer downloads
 # (https://downloads.cursor.com/lab/<version>/linux/x64/agent-cli-package.tar.gz
 # per https://cursor.com/install). BuildKit re-verifies it on every build; bump
 # the version and refresh the checksum together after inspecting the new
 # artifact. The package ships its own Node runtime, so it needs none from here.
+# Studio still launches the binary as `agent` from /opt/cursor-agent.
 ADD --checksum=sha256:b1308f5a2fc05458b9d8966752986bb23a971bbcc67c842c1df94c4b8132bad9 https://downloads.cursor.com/lab/2026.09.18-9a7762b/linux/x64/agent-cli-package.tar.gz /tmp/cursor-agent.tgz
 
 RUN npm install --global --offline --omit=optional --ignore-scripts --no-audit --no-fund \
@@ -94,7 +97,7 @@ ENV HTTP_PROXY= \
     https_proxy=
 
 LABEL org.opencontainers.image.title="Multi-Agent CLI Worker" \
-      org.opencontainers.image.description="Immutable non-root Codex, Claude Code, and Cursor Agent execution image" \
+      org.opencontainers.image.description="Immutable non-root Codex, Claude Code, and Grok Build compatibility CLI execution image" \
       org.opencontainers.image.base.name="docker.io/library/node:22.23.2-bookworm-slim" \
       org.opencontainers.image.version="codex-0.154.0_claude-2.1.270_cursor-2026.09.18-9a7762b"
 

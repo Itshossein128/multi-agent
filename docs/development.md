@@ -228,6 +228,14 @@ CLI_WORKER_IMAGE=registry.example/worker@sha256:<digest>
 
 ساخت و smoke test image در [cli-worker-image.md](cli-worker-image.md) آمده است. credential delivery سه مسیر دارد: دو adapter توسعه‌ای file و environment (پیش‌فرض هر دو خاموش) و مسیر credential broker. مسیرهای file/environment مرز production multi-tenant محسوب نمی‌شوند؛ در production از broker استفاده کنید: `CLI_CREDENTIAL_BROKER_ENABLED=true` با تحویل server-mediated که خودش در production فقط با `CREDENTIAL_BROKER_TRUSTED_SERVER_DELIVERY=true` مجاز است.
 
+### Grok CLI local proxy
+
+For local `grok` agents with network access, set `CLI_GROK_LOCAL_PROXY=http://127.0.0.1:2080`
+in `apps/server/.env` and restart the execution server. Use the actual HTTP or HTTPS proxy
+origin without credentials, paths, query strings or fragments. The worker sets HTTP and
+HTTPS proxy variables only for the Grok child process and excludes loopback connections.
+This setting needs no change to `WORKER_ALLOWED_ENV_KEYS`. Leave it unset for direct access.
+
 ### agy local setup
 
 In development, set `CLI_AGY_LOCAL_EXECUTABLE` to an absolute path to the host
@@ -246,11 +254,11 @@ CLI_AGENT_WORKSPACE_ROOTS=/absolute/path/to/allowed/workspaces
 WORKER_ALLOWED_ENV_KEYS=HTTP_PROXY,HTTPS_PROXY,ALL_PROXY,NO_PROXY,http_proxy,https_proxy,all_proxy,no_proxy
 ```
 
-### Cursor CLI (env API key)
+### Grok Build CLI (env API key)
 
-The Cursor Agent CLI (`agent`) is installed in the default digest-pinned worker image, and can also be installed on the server host for local mode (`curl https://cursor.com/install -fsS | bash`). Authentication always uses the `CURSOR_API_KEY` environment variable delivered through the credential mechanism; browser login is never used.
+The desktop product is Grok Build. Studio still uses the compatibility CLI identifiers so saved agents keep running: provider `cursor`, executable `agent`, and server-side `CURSOR_API_KEY`. The compatibility CLI (`agent`) is installed in the default digest-pinned worker image, and can also be installed on the server host for local mode (`curl https://cursor.com/install -fsS | bash`). Authentication always uses the `CURSOR_API_KEY` environment variable delivered through the credential mechanism; browser login is never used.
 
-Container mode (default worker image, Cursor included):
+Container mode (default worker image, Grok Build compatibility CLI included):
 
 ```env
 CLI_AGENT_ENABLED=true
@@ -264,7 +272,7 @@ CLI_CURSOR_CREDENTIAL_ENV_VAR=CURSOR_API_KEY
 CURSOR_API_KEY=cursor_...
 ```
 
-Local mode (Cursor installed on the server host):
+Local mode (Grok Build compatibility CLI installed on the server host):
 
 ```env
 CLI_AGENT_ENABLED=true
@@ -276,9 +284,9 @@ CLI_CURSOR_CREDENTIAL_ENV_VAR=CURSOR_API_KEY
 CURSOR_API_KEY=cursor_...
 ```
 
-Create a Studio agent with backend `type: cli`, `provider: cursor` (executable defaults to `agent`). Allow `agent` in the agent's restricted `allowedCommands`, and set an absolute `workspaceRoot` under `CLI_AGENT_WORKSPACE_ROOTS`. The agent policy must also enable `network` for provider calls. Container runs add `--force`; local runs keep Cursor's approval model and only auto-add `-p`, `--output-format text`, and `--trust`.
+Create a Studio agent with backend `type: cli`, `provider: cursor` (executable defaults to `agent`). Allow `agent` in the agent's restricted `allowedCommands`, and set an absolute `workspaceRoot` under `CLI_AGENT_WORKSPACE_ROOTS`. The agent policy must also enable `network` for provider calls. Container runs add `--force`; local runs keep the compatibility CLI approval model and only auto-add `-p`, `--output-format text`, and `--trust`.
 
-Cursor CLI version pinning: Cursor does not publish checksums, so the worker image pins the exact artifact URL the official installer downloads (`https://downloads.cursor.com/lab/<version>/linux/x64/agent-cli-package.tar.gz`) and locks it with a recorded SHA-256 digest that BuildKit verifies on every build. Bump the version and its checksum together in `infrastructure/docker/worker.Dockerfile`. The CLI tries to auto-update at runtime by default, but the worker's read-only root filesystem and non-writable installation paths prevent mutation; the image stays reproducible for the pinned artifact.
+Grok Build CLI version pinning: the official installer may now publish a `.sha256` beside the tarball. This repository still records the digest used by the pin. The worker image pins the exact artifact URL the official installer downloads (`https://downloads.cursor.com/lab/<version>/linux/x64/agent-cli-package.tar.gz`) at `2026.09.18-9a7762b` under `/opt/cursor-agent` and locks it with a recorded SHA-256 digest that BuildKit verifies on every build. Bump the version and its checksum together in `infrastructure/docker/worker.Dockerfile`. The CLI tries to auto-update at runtime by default, but the worker's read-only root filesystem and non-writable installation paths prevent mutation; the image stays reproducible for the pinned artifact.
 
 ### Separate developer vs agent Codex accounts
 

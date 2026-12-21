@@ -119,6 +119,29 @@ function createMockDeps(store: RunStoreContract): ApprovalManagerDependencies {
 // ── Tests ────────────────────────────────────────────────────────────────
 
 describe("ApprovalManager", () => {
+  test.each([true, false])("an early review waits for a successful sibling checkpoint (ready=%s)", async ready => {
+    const store = createMockStore();
+    const deps = createMockDeps(store);
+    deps.fail = jest.fn();
+    deps.assertRunAccess = jest.fn(async () => { throw new Error("access check reached"); });
+    const manager = new ApprovalManager(deps);
+    const finish = manager.beginParallelReview("r");
+    manager.handleApprovalRequested("r", {
+      id: "review", value: { nodeId: "gate", message: "Review", approvalType: "manual", timeoutSeconds: 0 },
+    });
+    manager.resolveApproval("r", "review", { decision: "rejected", response: "fix search" });
+    expect(deps.fail).not.toHaveBeenCalled();
+    expect(deps.assertRunAccess).not.toHaveBeenCalled();
+    deps.pausedContext.set("r", { workflow: {} as never, agents: [] });
+    deps.checkpointers.set("r", {} as never);
+    finish(ready);
+    await Promise.resolve();
+    expect(deps.assertRunAccess).toHaveBeenCalledTimes(ready ? 1 : 0);
+    await Promise.resolve();
+    expect(deps.fail).toHaveBeenCalledTimes(ready ? 1 : 0);
+    if (ready) expect(deps.fail).toHaveBeenCalledWith("r", expect.objectContaining({ message: "access check reached" }));
+  });
+
   describe("handleApprovalRequested", () => {
     test("creates approval record and updates run status", () => {
       const store = createMockStore();
@@ -292,6 +315,23 @@ describe("ApprovalManager", () => {
       manager.resolveApproval("run-1", "approval-1", { decision: "approved" });
       expect(store.state.timers.get("run-1")?.has("approval-1")).toBe(false);
     });
+
+    test.each(["completed", "failed", "cancelled"] as const)("throws when run is already %s", (terminalStatus) => {
+      const store = createMockStore();
+      const deps = createMockDeps(store);
+      const manager = new ApprovalManager(deps);
+
+      manager.handleApprovalRequested("run-1", {
+        id: "approval-1",
+        value: { nodeId: "n1", message: "Go?", approvalType: "manual", timeoutSeconds: 0 },
+      });
+      store.state.runStatus = terminalStatus;
+
+      expect(() => manager.resolveApproval("run-1", "approval-1", { decision: "rejected", response: "fix" })).toThrow(
+        /finished run/i,
+      );
+      expect(store.getApproval("run-1", "approval-1")?.status).toBe("requested");
+    });
   });
 
   describe("rearmApprovalTimers", () => {
@@ -306,11 +346,12 @@ describe("ApprovalManager", () => {
       });
 
       // Simulate timer cleared (e.g., after restart)
-      store.state.timers.get("run-1")?.delete("approval-1");
+      store.clearApprovalTimer("run-1", "approval-1");
       expect(store.state.timers.get("run-1")?.has("approval-1")).toBe(false);
 
       manager.rearmApprovalTimers("run-1");
       expect(store.state.timers.get("run-1")?.has("approval-1")).toBe(true);
+      store.clearApprovalTimer("run-1", "approval-1");
     });
 
     test("skips already-resolved approvals", () => {

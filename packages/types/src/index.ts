@@ -52,7 +52,7 @@ export type AgentBackend =
   }
   | {
     type: "cli";
-    provider: "codex" | "claude-code" | "agy" | "cursor" | (string & {});
+    provider: "codex" | "claude-code" | "agy" | "cursor" | "grok" | (string & {});
     model?: string;
     executable?: string;
     args?: string[];
@@ -470,6 +470,8 @@ export interface ParallelSplitNodeConfig {
 }
 
 export interface ParallelJoinNodeConfig {
+  /** Forward a prefetched result only when its sibling manual review accepts the preceding work. */
+  reviewSelection?: { approvalId: string; candidateId: string };
   /** Join completion policy; default `all_success` (fail closed). */
   joinPolicy: ParallelJoinPolicy;
   /** Defaults to all incoming lanes when omitted. */
@@ -1048,6 +1050,7 @@ export function createNode(
       const joinOpts = (options ?? {}) as Partial<ParallelJoinNodeConfig>;
       config = {
         joinPolicy: joinOpts.joinPolicy ?? "all_success",
+        ...(joinOpts.reviewSelection ? { reviewSelection: { ...joinOpts.reviewSelection } } : {}),
         ...(Array.isArray(joinOpts.requiredBranchKeys) ? { requiredBranchKeys: [...joinOpts.requiredBranchKeys] } : {}),
         ...(typeof joinOpts.branchTimeoutMs === "number" ? { branchTimeoutMs: joinOpts.branchTimeoutMs } : {}),
       };

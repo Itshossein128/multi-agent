@@ -102,6 +102,8 @@ docker compose -f infrastructure/docker/docker-compose.yml up
 
 ## ۸. ساخت ایمیج CLI Worker و اسکریپت‌های ارزیابی
 
+برای عامل‌های CLI از جمله Grok Build، حالت local فقط برای کد مورد اعتماد است و حالت container برای ایزوله‌سازی استفاده می‌شود. Studio همچنان provider `cursor`، executable `agent` و `CURSOR_API_KEY` سمت سرور را نگه می‌دارد. CLI سازگاری از `https://cursor.com/install` نصب می‌شود. ایمیج worker نسخه `2026.09.18-9a7762b` را در `/opt/cursor-agent` پین می‌کند. اجرای local پرچم‌های `-p`، `--output-format text` و `--trust` را نگه می‌دارد. اجرای container پرچم `--force` را اضافه می‌کند.
+
 برای ساخت و تست ایمیج کانتینر ورکر و اجرای بنچمارک‌های حافظه و بار:
 
 ```bash

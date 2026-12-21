@@ -18,6 +18,7 @@ import {
   resolveWorkflowArchetype,
   validateAgainstSchema,
   type MemoryNodeConfig,
+  type ParallelJoinNodeConfig,
   type AgentRecord,
   type AgentSessionState,
   type ApprovalNodeConfig,
@@ -86,6 +87,7 @@ export interface RuntimeState {
   /** Sticky once a human approval gate records `approved` for this run. */
   humanApproval?: "approved" | "needs_clarification" | null;
   approvedGateNodeId?: string;
+  reviewRetry?: string | null;
   workPackageProgress?: WorkPackageProgress;
 }
 
@@ -160,6 +162,7 @@ const State = Annotation.Root({
     default: () => ({}),
   }),
   approvedGateNodeId: Annotation<string>(),
+  reviewRetry: Annotation<string | null>(),
   workPackageProgress: Annotation<WorkPackageProgress>(),
   humanApproval: Annotation<"approved" | "needs_clarification" | null | undefined>({
     reducer: (current, next) => next ?? current,
@@ -295,6 +298,23 @@ export function compileWorkflow(
   };
   const executionSlots = new AbortableSemaphore(guardrails.maxConcurrentBranches);
   const stepBudget = options.stepBudget ?? { count: 0 };
+  // A speculative read may be discarded on rejection. Only retry agents
+  // without write access or tools, and only on a dedicated review lane.
+  const reviewRetries = new Map<string, string>();
+  for (const join of definition.nodes) {
+    if (join.type !== "parallel_join") continue;
+    const review = (join.config as ParallelJoinNodeConfig).reviewSelection;
+    if (!review) continue;
+    const candidate = nodesById.get(review.candidateId);
+    const agent = agentById.get((candidate?.config as { agentId?: string })?.agentId ?? "");
+    if (agent?.executionPolicy?.filesystem === "read" && !agent.tools?.length &&
+        !(candidate?.config as { mutatesCode?: boolean })?.mutatesCode &&
+        definition.edges.filter(edge => edge.source === review.candidateId).length === 1 &&
+        definition.edges.filter(edge => edge.source === join.id).length === 1) {
+      reviewRetries.set(join.id, review.candidateId);
+    }
+  }
+  const speculativeReads = new Set(reviewRetries.values());
 
   for (const node of definition.nodes) {
     // Author-declared contract for this node; legacy nodes carry none.
@@ -792,9 +812,10 @@ export function compileWorkflow(
             }
             result = { lastValue: state.lastValue };
           } else if (node.type === "parallel_join") {
-            const joined = valueForNode(node, state, definition);
+            const joined = nodeInput as ReturnType<typeof evaluateParallelJoinResult>;
             for (const edge of definition.edges.filter((candidate) => candidate.target === node.id)) {
-              const ok = state.nodeResults && Object.prototype.hasOwnProperty.call(state.nodeResults, edge.source);
+              const ok = state.nodeResults && Object.prototype.hasOwnProperty.call(state.nodeResults, edge.source)
+                && state.nodeOutcomes?.[edge.source]?.status !== "failed";
               const splitEdge = definition.edges.find(
                 (candidate) =>
                   candidate.target === edge.source &&
@@ -807,7 +828,40 @@ export function compileWorkflow(
                 nodeId: edge.source,
               });
             }
-            result = { lastValue: joined };
+            const review = (node.config as ParallelJoinNodeConfig).reviewSelection;
+            if (review) {
+              const gate = joined.branches[review.approvalId] as { decision?: string; response?: string } | undefined;
+              if (!Object.hasOwn(joined.branches, review.candidateId) ||
+                  (gate?.decision !== "approved" && gate?.decision !== "rejected")) {
+                throw new Error("Review join requires a completed candidate and an explicit review decision.");
+              }
+              if (gate.decision === "rejected") {
+                result = { lastValue: { status: "revise", feedback: gate.response ?? "" } };
+              } else if (state.nodeOutcomes?.[review.candidateId]?.status === "failed") {
+                // The approval is already durable. Recheck the same receipt
+                // without replaying the writer or asking for another decision.
+                const parent = definition.edges.find(edge => edge.target === review.candidateId)?.source;
+                if (!parent || !state.nodeResults || !Object.hasOwn(state.nodeResults, parent) || !reviewRetries.has(node.id) || state.reviewRetry) {
+                  throw new NodeOutcomeError(state.nodeOutcomes[review.candidateId], review.candidateId);
+                }
+                return { reviewRetry: review.candidateId, lastValue: state.nodeResults[parent] };
+              } else {
+                result = { lastValue: joined.branches[review.candidateId] };
+              }
+              if (state.reviewRetry === review.candidateId) result.reviewRetry = null;
+              // A new work item gets its own revision budget. Do not reset unrelated loops.
+              if (gate.decision === "approved") {
+                const resets: Record<string, number> = {};
+                for (const edge of definition.edges) {
+                  if (edge.source !== node.id || edge.kind !== "normal") continue;
+                  const key = `${edge.target}->revise`;
+                  if (state.loopIterations?.[key]) resets[key] = 0;
+                }
+                if (Object.keys(resets).length) result.loopIterations = resets;
+              }
+            } else {
+              result = { lastValue: joined };
+            }
           } else if (node.type === "subgraph") {
             const subConfig = node.config as { workflowId?: string; inputMappings?: Array<{ source: string; target: string }>; outputMappings?: Array<{ source: string; target: string }> };
             const workflowId = subConfig.workflowId?.trim() ?? "";
@@ -1398,7 +1452,8 @@ export function compileWorkflow(
             // Its resolved outcome takes precedence over parsing that payload again.
             const parsedResult = outcome
               ? { kind: "valid" as const, envelope: outcome }
-              : parseResultEnvelope(extractStructuredResultEnvelope(value));
+              : parseResultEnvelope(extractStructuredResultEnvelope(value,
+                Boolean(contract?.outputSchema && agent.backend.type === "cli" && agent.backend.provider === "grok")));
             const gapAuditor = isGapAuditorNode(node);
             if (parsedResult.kind === "malformed" || (gapAuditor && auditorOutcomeLacksEvidence(value))) {
               if (gapAuditor) {
@@ -1593,6 +1648,20 @@ export function compileWorkflow(
           const message = (error instanceof Error ? error.message : String(error)).slice(0, 2_000);
           const failureCode = terminalContractFailure ? (error as { code?: string }).code : undefined;
           const failureDiagnostics = terminalContractFailure ? (error as { diagnostics?: unknown[] }).diagnostics : undefined;
+          if (terminal && !signal?.aborted && speculativeReads.has(node.id) && state.reviewRetry !== node.id &&
+              (error instanceof AgentExecutionFailedError || (error instanceof ContractViolationError &&
+                (error.code === "AGENT_OUTPUT_INVALID" || error.code === "AGENT_RESULT_MALFORMED")))) {
+            const code = failureCode ?? "AGENT_EXECUTION_FAILED";
+            emit("node.failed", { nodeType: node.type, error: message, code, step, attempt, terminal: false, deferredToReview: true });
+            // Replace any prior iteration's result. The failed outcome, never
+            // model-provided text, distinguishes this from a usable candidate.
+            return {
+              nodeResults: { [node.id]: null },
+              nodeOutcomes: { [node.id]: createResultEnvelope("failed", {
+                error: { code, message: "Review candidate unavailable.", retryable: true },
+              }) },
+            };
+          }
           emit("node.failed", {
             nodeType: node.type,
             error: message,
@@ -1619,6 +1688,14 @@ export function compileWorkflow(
   for (const edge of definition.edges) {
     const source = nodesById.get(edge.source);
     if (source?.type === "condition" || edge.kind === "conditional") continue;
+    const retryCandidate = reviewRetries.get(edge.source);
+    if (retryCandidate) {
+      (graph as { addConditionalEdges: (...args: unknown[]) => void }).addConditionalEdges(
+        edge.source, (state: RuntimeState) => state.reviewRetry === retryCandidate ? "retry" : "continue",
+        { retry: retryCandidate, continue: edge.target },
+      );
+      continue;
+    }
     // Dynamic workflow node ids are not in the static StateGraph type map.
     (graph as { addEdge: (a: string, b: string) => void }).addEdge(edge.source, edge.target);
   }

@@ -167,6 +167,7 @@ export const PROVIDER_CREDENTIAL_ENVIRONMENT_NAMES: Readonly<Record<string, Read
   codex: new Set(["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"]),
   "claude-code": new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]),
   cursor: new Set(["CURSOR_API_KEY"]),
+  grok: new Set(["CURSOR_API_KEY"]),
 };
 
 export interface EnvironmentCredentialResolverPolicy {
@@ -205,6 +206,9 @@ export function environmentWorkerCredentialResolverFromEnvironment(
       "claude-code": env.CLI_CLAUDE_CREDENTIAL_ENV_VAR,
       // Cursor only accepts CURSOR_API_KEY; default the mapping when env delivery is on.
       cursor: env.CLI_CURSOR_CREDENTIAL_ENV_VAR?.trim()
+        || (env.CLI_CREDENTIAL_ENVIRONMENT_ENABLED === "true" ? "CURSOR_API_KEY" : undefined),
+      grok: env.CLI_GROK_CREDENTIAL_ENV_VAR?.trim()
+        || env.CLI_CURSOR_CREDENTIAL_ENV_VAR?.trim()
         || (env.CLI_CREDENTIAL_ENVIRONMENT_ENABLED === "true" ? "CURSOR_API_KEY" : undefined),
     },
   }, env);

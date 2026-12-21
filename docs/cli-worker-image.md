@@ -1,15 +1,15 @@
 # Immutable CLI worker image
 
-The hardened container runtime uses a dedicated Linux/amd64 image containing only Node.js, Git, Bash, CA certificates, Codex CLI, Claude Code, the Cursor Agent CLI, and their runtime libraries. It contains no credentials, login state, SSH keys, or user configuration. SSH is intentionally absent; add it only if an approved deployment requires Git-over-SSH rather than HTTPS. The Dockerfile rejects any target other than `linux/amd64`; the pinned native CLI packages do not support another architecture in this image.
+The hardened container runtime uses a dedicated Linux/amd64 image containing only Node.js, Git, Bash, CA certificates, Codex CLI, Claude Code, the Grok Build compatibility CLI, and their runtime libraries. It contains no credentials, login state, SSH keys, or user configuration. SSH is intentionally absent; add it only if an approved deployment requires Git-over-SSH rather than HTTPS. The Dockerfile rejects any target other than `linux/amd64`; the pinned native CLI packages do not support another architecture in this image. Studio still launches that CLI as provider `cursor` with executable `agent` and authenticates with server-side `CURSOR_API_KEY`.
 
 Pinned components:
 
 - Node.js `22.23.2` on Debian Bookworm slim, base manifest `sha256:83f487e0a63425e5b4d146fb5e5be574bcbe1b7b843d3ebafdd95eaf7767a7e5`
 - `@openai/codex` `0.154.0`
 - `@anthropic-ai/claude-code` `2.1.270`
-- Cursor Agent CLI `2026.09.18-9a7762b` (`/opt/cursor-agent`, symlinked as `/usr/local/bin/agent`)
+- Grok Build compatibility CLI `2026.09.18-9a7762b` (`/opt/cursor-agent`, symlinked as `/usr/local/bin/agent`)
 
-The Cursor Agent CLI tarball is the exact versioned artifact the official installer downloads, locked with a recorded SHA-256 digest that BuildKit verifies on every build. Cursor does not publish checksums; after bumping the version, record the new artifact's digest in `infrastructure/docker/worker.Dockerfile` at the same time. The CLI attempts runtime auto-updates, but the read-only root filesystem and the non-writable install location (`/opt/cursor-agent`) prevent image mutation, so the pinned artifact remains the effective version. The package ships its own Node runtime and writes only to the per-run `XDG_CACHE_HOME` tmpfs.
+The compatibility CLI tarball is the exact versioned artifact the official installer downloads from `https://cursor.com/install`, locked with a recorded SHA-256 digest that BuildKit verifies on every build. The installer may now publish a `.sha256` beside the tarball; this repository still records the digest used by the pin. After bumping the version, record the new artifact's digest in `infrastructure/docker/worker.Dockerfile` at the same time. The CLI attempts runtime auto-updates, but the read-only root filesystem and the non-writable install location (`/opt/cursor-agent`) prevent image mutation, so the pinned artifact remains the effective version. The package ships its own Node runtime and writes only to the per-run `XDG_CACHE_HOME` tmpfs. Local host runs keep `-p`, `--output-format text`, and `--trust`. Container runs add `--force`.
 
 Claude self-updates and npm update notifications are disabled. Codex is installed into the immutable global Node prefix and cannot update the read-only root filesystem at runtime.
 
