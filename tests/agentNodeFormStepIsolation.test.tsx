@@ -49,7 +49,7 @@ describe("AgentForm step isolation", () => {
     expect(view.container.querySelector('[data-testid="step-task-instruction"]')).toBeTruthy();
     expect(view.container.querySelector('[data-testid="step-model-settings"]')).toBeTruthy();
     expect(view.container.querySelector('[data-testid="step-active-tools-mode"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-testid="edit-agent-in-registry"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-testid="edit-agent-inline"]')).toBeTruthy();
     expect(text).toMatch(/Step Instructions/i);
     expect(text).not.toMatch(/Assigned tools/i);
     await view.unmount();
@@ -106,18 +106,29 @@ describe("AgentForm step isolation", () => {
     await view.unmount();
   });
 
-  test("Edit Agent in Registry warns and navigates without PATCH", async () => {
-    const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(true);
+  test("Edit Agent Inline opens drawer callback without navigating away or mutating agent", async () => {
+    const onEditAgentInline = jest.fn();
+    const before = JSON.parse(JSON.stringify(useWorkflowStore.getState().agents[0]));
+    const view = await renderUi(<AgentForm node={node} onEditAgentInline={onEditAgentInline} />);
+    const button = view.container.querySelector<HTMLButtonElement>(
+      '[data-testid="edit-agent-inline"]'
+    )!;
+    button.click();
+    expect(onEditAgentInline).toHaveBeenCalledWith("agent_1", node.id);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(useWorkflowStore.getState().agents[0]).toEqual(before);
+    await view.unmount();
+  });
+
+  test("Edit Agent Inline falls back to agent registry route when no inline handler is supplied", async () => {
     const before = JSON.parse(JSON.stringify(useWorkflowStore.getState().agents[0]));
     const view = await renderUi(<AgentForm node={node} />);
     const button = view.container.querySelector<HTMLButtonElement>(
-      '[data-testid="edit-agent-in-registry"]'
+      '[data-testid="edit-agent-inline"]'
     )!;
     button.click();
-    expect(confirmSpy).toHaveBeenCalled();
     expect(mockPush).toHaveBeenCalledWith(expect.stringContaining("/org/agents/agent_1"));
     expect(useWorkflowStore.getState().agents[0]).toEqual(before);
-    confirmSpy.mockRestore();
     await view.unmount();
   });
 });

@@ -263,7 +263,8 @@ export class RunApiService {
   ) {
     if (!principal) throw new ApiError(401, "Authentication required.");
     const entry = this.requireRun(runId);
-    if (entry.run.status !== "failed" && entry.run.status !== "cancelled") {
+    const restartableCompleted = options?.mode === "restart" && entry.run.status === "completed";
+    if (entry.run.status !== "failed" && entry.run.status !== "cancelled" && !restartableCompleted) {
       throw new ApiError(409, "Only failed or cancelled runs can be retried.");
     }
     const snapshotWorkflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
@@ -543,10 +544,17 @@ export class RunApiService {
         access = await this.resolveMemoryAccess(request);
         const isBearerMemoryToken = Boolean(request.headers.get("Authorization")?.startsWith("Bearer "));
         if (principal && !isBearerMemoryToken) {
-          access = access
+          let merged = access
             ? this.mergeDerivedNamespaces(access, deriveMemoryAccessFromPrincipal(principal, { workflowId: body.workflowId }))
             : deriveMemoryAccessFromPrincipal(principal, { workflowId: body.workflowId });
+          for (const agent of agents) {
+            if (agent?.id) {
+              merged = this.mergeDerivedNamespaces(merged, deriveMemoryAccessFromPrincipal(principal, { agentId: agent.id }));
+            }
+          }
+          access = merged;
         }
+        if (!access) throw new ApiError(401, "Authenticated memory access is required for this workflow.");
       }
     }
     const result = await executeStepTrial(this.executor.getStepTrialDeps() as never, body, principal, {

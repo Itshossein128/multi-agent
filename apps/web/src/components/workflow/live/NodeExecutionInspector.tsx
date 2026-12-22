@@ -30,6 +30,8 @@ export function NodeExecutionInspector({
   checkpoints,
   forkEligible,
   onOpenFork,
+  onRestartFromStart,
+  onTestThisStep,
 }: {
   nodeId: string;
   node?: WorkflowNode;
@@ -39,6 +41,8 @@ export function NodeExecutionInspector({
   checkpoints?: readonly RunCheckpointEntry[];
   forkEligible?: boolean;
   onOpenFork?: (nodeId: string, attempt: number, checkpoint?: RunCheckpointEntry) => void;
+  onRestartFromStart?: () => void;
+  onTestThisStep?: (nodeId: string) => void;
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -181,7 +185,6 @@ export function NodeExecutionInspector({
             <button
               type="button"
               className="rounded border border-indigo-500/50 bg-indigo-950/40 px-3 py-1.5 text-xs font-medium text-indigo-100 hover:bg-indigo-900/50 disabled:opacity-50"
-              disabled={!matchingCheckpoint || matchingCheckpoint.compatible === false}
               onClick={() => onOpenFork?.(nodeId, attempt?.attempt ?? 1, matchingCheckpoint)}
             >
               Fork from this step
@@ -191,6 +194,12 @@ export function NodeExecutionInspector({
             )}
             {!matchingCheckpoint && (
               <p role="status" className="mt-2 text-xs text-zinc-400">No persisted checkpoint is available for this step.</p>
+            )}
+            {(!matchingCheckpoint || matchingCheckpoint.compatible === false) && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className="rounded border border-zinc-600 px-2 py-1 text-xs" onClick={() => onRestartFromStart?.()}>Restart from start</button>
+                <button type="button" className="rounded border border-zinc-600 px-2 py-1 text-xs" onClick={() => onTestThisStep?.(nodeId)}>Test this step</button>
+              </div>
             )}
           </section>
         )}

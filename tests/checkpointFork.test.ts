@@ -166,4 +166,41 @@ describe("checkpoint-forked runs", () => {
       }
     }
   });
+
+  test("normalizes legacy node contracts and enforces schema on fork overrides", async () => {
+    const source = require("node:fs").readFileSync("apps/server/src/runtime/checkpointResume.ts", "utf8") as string;
+    expect(source).toMatch(/migrateNodeContract/);
+    expect(source).toMatch(/enforceSchema/);
+
+    const studioStore = new InMemoryStudioStore();
+    const runStore = new InMemoryRunStore();
+    const checkpointer = new MemorySaver();
+    const writer = { ...createAgentRecord({ name: "Writer", backend: { type: "api", provider: "openai", model: "gpt-writer" } }), id: "agent-writer-legacy" };
+    const reviewer = { ...createAgentRecord({ name: "Reviewer", backend: { type: "api", provider: "openai", model: "gpt-review" } }), id: "agent-reviewer-legacy" };
+    const { workflow, ids } = fourStepWorkflow({ writer, reviewer });
+    workflow.id = "wf-fork-legacy";
+    const writerNode = workflow.nodes.find((node) => node.id === ids.writer)!;
+    writerNode.contract = { inputSchema: { type: "object", required: ["topic"], properties: { topic: { type: "string" } } } } as never;
+    await studioStore.saveAgent({ ...writer, ownerId: principal.userId, tenantId: principal.tenantId }, principal);
+    await studioStore.saveAgent({ ...reviewer, ownerId: principal.userId, tenantId: principal.tenantId }, principal);
+    await studioStore.saveWorkflow({ ...workflow, ownerId: principal.userId, tenantId: principal.tenantId }, principal);
+    const runtime = {
+      async *execute() {
+        yield { type: "agent.completed" as const, timestamp: nowIso(), payload: { content: "ok" } };
+      },
+    };
+    const executor = new RunExecutor(runStore, runtime, checkpointer, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, studioStore);
+    const { app } = createRunsRouter(executor, async () => null, studioStore, async () => principal);
+    const parentId = executor.start({ workflow, agents: [writer, reviewer], input: { topic: "alpha" } }, undefined, principal);
+    await waitFor(() => runStore.get(parentId)?.run.status === "waiting_for_human");
+    executor.cancel(parentId);
+    await waitFor(() => ["cancelled", "failed", "completed"].includes(runStore.get(parentId)!.run.status));
+    const badOverride = await app.request(`http://localhost/${parentId}/fork`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nodeId: ids.writer, entryPayloadOverride: { topic: 12 } }),
+    });
+    expect(badOverride.status).toBe(400);
+    expect((await badOverride.json() as { code: string }).code).toBe("FORK_ENTRY_CONTRACT_VIOLATION");
+  });
 });

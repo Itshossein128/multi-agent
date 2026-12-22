@@ -93,6 +93,7 @@ interface TraceSpan {
   approvalItems: TraceApprovalItem[];
   totalTokens: number;
   representativeEvent: RunEvent;
+  eventIds: ReadonlySet<string>;
   eventCount: number;
 }
 
@@ -581,6 +582,7 @@ function buildTraceSpans(orderedEvents: RunEvent[]): TraceSpan[] {
       approvalItems: span.approvalItems,
       totalTokens,
       representativeEvent,
+      eventIds: new Set(span.events.map((event) => event.id)),
       eventCount: span.events.length,
     };
   });
@@ -862,15 +864,16 @@ export function ExecutionTimeline({
                 span.toolCalls.length > 0 ||
                 span.thinkingItems.length > 0 ||
                 span.approvalItems.length > 0;
-              const isSpanSelected = span.representativeEvent.id === effectiveSelectedId;
+              const isSpanSelected = span.eventIds.has(effectiveSelectedId ?? "") || span.representativeEvent.id === effectiveSelectedId;
+              const isSpanActive = Boolean(activeEventId && span.eventIds.has(activeEventId));
 
               return (
                 <div
                   key={span.id}
                   data-testid={`trace-span-${span.nodeId ?? span.id}`}
-                  aria-current={activeEventId === span.representativeEvent.id ? "step" : undefined}
+                  aria-current={isSpanActive ? "step" : undefined}
                   className={`rounded-xl border transition-colors ${
-                    isSpanSelected || activeEventId === span.representativeEvent.id
+                    isSpanSelected || isSpanActive
                       ? "border-indigo-500/60 bg-indigo-950/20"
                       : "border-zinc-800 bg-zinc-950/70"
                   }`}
@@ -957,7 +960,10 @@ export function ExecutionTimeline({
                         <button
                           key={llm.id}
                           type="button"
-                          onClick={() => setSelectedId(llm.event.id)}
+                          onClick={() => {
+                            setSelectedId(llm.event.id);
+                            onJumpToEvent?.(llm.event);
+                          }}
                           aria-pressed={effectiveSelectedId === llm.event.id}
                           className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-2.5 py-1.5 text-left text-xs transition-colors hover:border-indigo-500/40 aria-pressed:border-indigo-500/70 aria-pressed:bg-indigo-950/30 cursor-pointer"
                         >
@@ -1000,7 +1006,10 @@ export function ExecutionTimeline({
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <button
                                 type="button"
-                                onClick={() => setSelectedId(tool.event.id)}
+                                onClick={() => {
+                                  setSelectedId(tool.event.id);
+                                  onJumpToEvent?.(tool.event);
+                                }}
                                 className="inline-flex min-w-0 items-center gap-1.5 text-left hover:text-amber-200 cursor-pointer"
                               >
                                 <Wrench className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
@@ -1037,7 +1046,10 @@ export function ExecutionTimeline({
                         <button
                           key={thought.id}
                           type="button"
-                          onClick={() => setSelectedId(thought.event.id)}
+                          onClick={() => {
+                            setSelectedId(thought.event.id);
+                            onJumpToEvent?.(thought.event);
+                          }}
                           className="flex w-full items-start gap-1.5 rounded-lg border border-purple-500/20 bg-purple-950/15 px-2.5 py-1.5 text-left text-xs text-purple-200/90 transition-colors hover:border-purple-500/40 cursor-pointer"
                         >
                           <Brain className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-400" aria-hidden="true" />
@@ -1049,7 +1061,10 @@ export function ExecutionTimeline({
                         <button
                           key={approval.id}
                           type="button"
-                          onClick={() => setSelectedId(approval.event.id)}
+                          onClick={() => {
+                            setSelectedId(approval.event.id);
+                            onJumpToEvent?.(approval.event);
+                          }}
                           className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-950/15 px-2.5 py-1.5 text-left text-xs transition-colors hover:border-amber-500/50 cursor-pointer"
                         >
                           <span className="inline-flex min-w-0 items-center gap-1.5 text-amber-200">

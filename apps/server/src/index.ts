@@ -6,6 +6,7 @@ import { createRunsRouter } from "./api/runs";
 import { createToolsRouter } from "./api/tools";
 import { createMemoriesRouter } from "./api/memories";
 import { createStudioRouter } from "./api/studio";
+import { createWorkflowArchitectServiceOptions } from "./api/studio/workflowArchitectModelSynthesizer";
 import { createDashboardRouter } from "./api/dashboard";
 import { createMemoryComposition } from "./memory/composition";
 import { memoryAccessResolverFromEnvironment } from "./memory/access";
@@ -332,8 +333,37 @@ async function main() {
       studioStore: studio.store, runStore, organizationStore, budgetStore, memory,
       credentialCleanup: credentials.tenantCleanup, discoveryPool: recoveryPool,
     });
+    const memoryMetadataProvider = memory.service
+      ? async (
+          principal: { userId: string; tenantId: string },
+          namespaces: ReadonlyArray<{ scope: "organization" | "agent" | "workflow" | "project"; targetId: string }>,
+        ) => {
+          const results: Array<{ scope: "organization" | "agent" | "workflow" | "project"; targetId: string; entryCount: number }> = [];
+          await Promise.all(
+            namespaces.map(async (ns) => {
+              try {
+                const memNs = { scope: ns.scope, id: ns.targetId };
+                const items = await memory.service!.list(
+                  { namespaces: [memNs], limit: 100, offset: 0 },
+                  {
+                    principalId: principal.userId,
+                    tenantId: principal.tenantId,
+                    readableNamespaces: [memNs],
+                    writableNamespaces: [],
+                  },
+                );
+                results.push({ scope: ns.scope, targetId: ns.targetId, entryCount: items.length });
+              } catch {
+                // Skip unauthorized or unavailable namespaces without failing topology load.
+              }
+            }),
+          );
+          return results;
+        }
+      : undefined;
     app.route("/studio", createStudioRouter(studio.store, undefined, executor, organizationStore, budgetStore,
-      studio.pool ? new PostgresOrganizationUnitOfWork(studio.pool) : undefined, organizationPurgeWorker));
+      studio.pool ? new PostgresOrganizationUnitOfWork(studio.pool) : undefined, organizationPurgeWorker, undefined,
+      createWorkflowArchitectServiceOptions(credentials.apiCredentials), memoryMetadataProvider));
     try { organizationPurgeWorker.assertReady(); organizationPurgeWorker.startRecovery(); }
     catch { log.warn("organization.purge.not_configured", {}); }
     app.route("/api/webhooks", createInboundWebhookRouter(studio.store));

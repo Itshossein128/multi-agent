@@ -27,7 +27,7 @@ function Harness({ run }: { run: Run }) {
         <button type="button" role="tab">List</button>
       </div>
       <ExecutionTimeline
-        events={[...controller.prefixEvents]}
+        events={[...events]}
         activeEventId={controller.activeEvent?.id ?? null}
         onJumpToEvent={controller.jumpToEvent}
       />
@@ -139,6 +139,94 @@ describe("time-travel replay UI", () => {
     expect(Date.now() - started).toBeLessThan(250);
     expect(view.container.querySelector("[aria-label='Time-travel replay']")).toBeTruthy();
     document.documentElement.setAttribute("data-appearance", "dark");
+    await view.unmount();
+  });
+
+  test("timeline jump-forward remains available after scrubbing backward", async () => {
+    const page = await import("node:fs").then((fs) =>
+      fs.readFileSync("apps/web/src/app/(authenticated)/o/[orgSlug]/runs/[runId]/page.tsx", "utf8"),
+    );
+    expect(page).toMatch(/<ExecutionTimeline[\s\S]*events=\{\[\.\.\.events\]\}/);
+    expect(page).not.toMatch(/<ExecutionTimeline[\s\S]*events=\{\[\.\.\.replay\.prefixEvents\]\}/);
+
+    const view = await renderUi(<Harness run={completed} />);
+    await act(async () => { view.container.querySelector("[aria-label='Jump to start']")?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    expect(view.container.querySelector("[data-testid='cursor']")?.textContent).toBe("0");
+    const logTab = [...view.container.querySelectorAll("button")].find((button) => /event log/i.test(button.textContent ?? ""));
+    if (logTab) await act(async () => { logTab.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    const later = [...view.container.querySelectorAll("button")].find((button) => (button.textContent ?? "").includes("Completed") || (button.textContent ?? "").includes("node.completed"));
+    expect(later).toBeTruthy();
+    await act(async () => { later?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    expect(Number(view.container.querySelector("[data-testid='cursor']")?.textContent)).toBeGreaterThan(0);
+    await view.unmount();
+  });
+
+  test("trace tree nested events jump the scrubber and highlight the containing span", async () => {
+    const rich: RunEvent[] = [
+      { id: "n1", runId: "run-1", type: "node.started", sequence: 1, timestamp: "2026-12-21T12:00:01.000Z", nodeId: "writer", payload: { input: { attempt: 1 } } },
+      { id: "l1", runId: "run-1", type: "llm.completed", sequence: 2, timestamp: "2026-12-21T12:00:02.000Z", nodeId: "writer", payload: { model: "gpt-test", usage: { promptTokens: 3, completionTokens: 5, totalTokens: 8 } } },
+      { id: "t1", runId: "run-1", type: "tool.completed", sequence: 3, timestamp: "2026-12-21T12:00:03.000Z", nodeId: "writer", payload: { toolId: "echo", name: "Echo" } },
+      { id: "th1", runId: "run-1", type: "log", sequence: 4, timestamp: "2026-12-21T12:00:04.000Z", nodeId: "writer", payload: { channel: "thinking", thoughts: "considering draft" } },
+      { id: "n2", runId: "run-1", type: "node.completed", sequence: 5, timestamp: "2026-12-21T12:00:05.000Z", nodeId: "writer", payload: { branch: "pass" } },
+    ];
+    useRunStore.setState({ run: completed, events: rich, approvals: [] });
+    function RichHarness() {
+      const controller = useRunReplayController({ events: rich, run: completed });
+      return (
+        <div>
+          <TimeTravelScrubber controller={controller} runActive={false} />
+          <ExecutionTimeline
+            events={[...rich]}
+            activeEventId={controller.activeEvent?.id ?? null}
+            onJumpToEvent={controller.jumpToEvent}
+          />
+          <output data-testid="cursor">{controller.cursor}</output>
+        </div>
+      );
+    }
+    const view = await renderUi(<RichHarness />);
+    await act(async () => { view.container.querySelector("[aria-label='Jump to start']")?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    const llm = [...view.container.querySelectorAll("button")].find((button) => (button.textContent ?? "").includes("LLM"));
+    expect(llm).toBeTruthy();
+    await act(async () => { llm?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    expect(view.container.querySelector("[data-testid='cursor']")?.textContent).toBe("2");
+    expect(view.container.querySelector("[data-testid='trace-span-writer']")?.getAttribute("aria-current")).toBe("step");
+    const tool = [...view.container.querySelectorAll("button")].find((button) => (button.textContent ?? "").includes("Echo"));
+    await act(async () => { tool?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    expect(view.container.querySelector("[data-testid='cursor']")?.textContent).toBe("3");
+    await view.unmount();
+  });
+
+  test("scrubber shortcuts do not intercept focused select or button activation", async () => {
+    const editor = await import("node:fs").then((fs) =>
+      fs.readFileSync("apps/web/src/components/workflow/WorkflowEditor.tsx", "utf8"),
+    );
+    expect(editor).toMatch(/workflowId=\{\(liveDefinition \?\? definition\)\.id\}/);
+
+    const view = await renderUi(<Harness run={completed} />);
+    const toolbar = view.container.querySelector("[aria-label='Time-travel replay']") as HTMLElement;
+    const speed = view.container.querySelector("[aria-label='Playback speed']") as HTMLSelectElement;
+    const play = view.container.querySelector("[aria-label='Play replay']") as HTMLButtonElement;
+    await act(async () => { toolbar.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); });
+    expect(view.container.querySelector("[data-testid='cursor']")?.textContent).toBe("4");
+
+    speed.focus();
+    const speedEvent = new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true });
+    Object.defineProperty(speedEvent, "target", { value: speed });
+    await act(async () => { toolbar.dispatchEvent(speedEvent); });
+    expect(speedEvent.defaultPrevented).toBe(false);
+    expect(view.container.querySelector("[data-testid='cursor']")?.textContent).toBe("4");
+
+    play.focus();
+    const spaceEvent = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+    Object.defineProperty(spaceEvent, "target", { value: play });
+    await act(async () => { toolbar.dispatchEvent(spaceEvent); });
+    expect(spaceEvent.defaultPrevented).toBe(false);
+    expect(view.container.querySelector("[data-testid='cursor']")?.textContent).toBe("4");
+
+    toolbar.focus();
+    await act(async () => { toolbar.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })); });
+    expect(view.container.querySelector("[data-testid='cursor']")?.textContent).toBe("0");
     await view.unmount();
   });
 });

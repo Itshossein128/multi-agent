@@ -19,6 +19,8 @@ import { LiveApprovalBanner } from "./live/LiveApprovalBanner";
 import { LiveRunTray } from "./live/LiveRunTray";
 import { NodeExecutionInspector } from "./live/NodeExecutionInspector";
 import { WorkflowSwitcher } from "./WorkflowSwitcher";
+import { InlineAgentDrawer } from "./InlineAgentDrawer";
+import { useOptionalOrg } from "@/components/organization/OrgProvider";
 import { cn } from "@/lib/utils";
 import { useRunStore } from "@/store/useRunStore";
 import { useRunReplayController } from "./live/useRunReplayController";
@@ -106,6 +108,18 @@ function WorkflowEditorContent() {
   const hydrateDataflowOverlay = useWorkflowStore((s) => s.hydrateDataflowOverlay);
   const toggleDataflowOverlay = useWorkflowStore((s) => s.toggleDataflowOverlay);
   const isDirty = useWorkflowStore((s) => s.isDirty);
+  const agents = useWorkflowStore((s) => s.agents);
+  const tools = useWorkflowStore((s) => s.tools);
+  const upsertAgentRecord = useWorkflowStore((s) => s.upsertAgentRecord);
+  const cloneAgentForNode = useWorkflowStore((s) => s.cloneAgentForNode);
+  const bindNewAgentToNode = useWorkflowStore((s) => s.bindNewAgentToNode);
+  const orgRole = useOptionalOrg()?.org.role;
+  const isViewer = orgRole === "viewer";
+  const [inlineAgentDrawer, setInlineAgentDrawer] = useState<{
+    mode: "edit" | "create";
+    agentId: string | null;
+    nodeId?: string;
+  } | null>(null);
   const run = useRunStore((s) => s.run);
   const events = useRunStore((s) => s.events);
   const approvals = useRunStore((s) => s.approvals);
@@ -271,6 +285,8 @@ function WorkflowEditorContent() {
               {!live && (
                 <NodePalette
                   className={mobilePanel === "palette" ? "flex flex-1 lg:flex-initial" : "hidden lg:flex"}
+                  canWrite={!isViewer}
+                  onCreateAgentInline={() => setInlineAgentDrawer({ mode: "create", agentId: null })}
                 />
               )}
               <div
@@ -299,12 +315,18 @@ function WorkflowEditorContent() {
                     checkpoints={checkpoints?.checkpoints}
                     forkEligible={Boolean(checkpoints?.forkEligible)}
                     onOpenFork={(nodeId, attempt, checkpoint) => setForkTarget({ nodeId, attempt, checkpoint })}
+                    onRestartFromStart={() => {
+                      if (session.attachedRunId) {
+                        void runService.retryRun(session.attachedRunId, "restart").then((created) => session.enterLive(created.runId));
+                      }
+                    }}
+                    onTestThisStep={(nodeId) => setPlaygroundNodeId(nodeId)}
                   />
                 )}
                 {playgroundNode && (
                   <StepPlaygroundDrawer
                     open={Boolean(playgroundNode)}
-                    workflowId={definition.id}
+                    workflowId={(liveDefinition ?? definition).id}
                     node={playgroundNode}
                     isWorkflowDirty={isDirty}
                     onSaveWorkflow={saveWorkflow}
@@ -325,7 +347,9 @@ function WorkflowEditorContent() {
                     }}
                     onRestartFromStart={() => {
                       setForkTarget(null);
-                      if (session.attachedRunId) void runService.retryRun(session.attachedRunId, "restart");
+                      if (session.attachedRunId) {
+                        void runService.retryRun(session.attachedRunId, "restart").then((created) => session.enterLive(created.runId));
+                      }
                     }}
                     onTestThisStep={(nodeId) => {
                       setForkTarget(null);
@@ -337,6 +361,35 @@ function WorkflowEditorContent() {
               {!live && (
                 <PropertiesPanel
                   className={mobilePanel === "properties" ? "flex flex-1 lg:flex-initial" : "hidden lg:flex"}
+                  onEditAgentInline={(agentId, nodeId) => setInlineAgentDrawer({ mode: "edit", agentId, nodeId })}
+                  onCreateAgentInline={(nodeId) => setInlineAgentDrawer({ mode: "create", agentId: null, nodeId })}
+                />
+              )}
+              {!live && inlineAgentDrawer && (
+                <InlineAgentDrawer
+                  open
+                  mode={inlineAgentDrawer.mode}
+                  agentId={inlineAgentDrawer.agentId}
+                  nodeId={inlineAgentDrawer.nodeId}
+                  agents={agents}
+                  tools={tools}
+                  currentWorkflow={definition}
+                  readOnly={isViewer}
+                  onClose={() => setInlineAgentDrawer(null)}
+                  onSaved={(saved, context) => {
+                    if (context.mode === "create" && context.nodeId) {
+                      bindNewAgentToNode(saved, context.nodeId);
+                    } else {
+                      upsertAgentRecord(saved);
+                    }
+                    setInlineAgentDrawer((prev) =>
+                      prev ? { mode: "edit", agentId: saved.id, nodeId: context.nodeId } : null,
+                    );
+                  }}
+                  cloneAgentAction={cloneAgentForNode}
+                  onClonedForStep={(cloned, nodeId) => {
+                    setInlineAgentDrawer({ mode: "edit", agentId: cloned.id, nodeId });
+                  }}
                 />
               )}
             </div>

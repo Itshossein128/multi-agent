@@ -1,6 +1,12 @@
 import type { ApprovalRequest, Run, RunEvent } from "@multi-agent/types";
 import type { RunCanvasProjection } from "../components/workflow/live/liveCanvas.types";
-import { projectRunCanvas } from "./runCanvasProjection";
+import {
+  applyCanvasProjectionEvent,
+  cloneCanvasProjectionAccumulator,
+  createCanvasProjectionAccumulator,
+  finalizeCanvasProjection,
+  type CanvasProjectionAccumulator,
+} from "./runCanvasProjection";
 
 export const SNAPSHOT_STRIDE = 64;
 
@@ -62,40 +68,15 @@ export function buildRunReplayIndex(events: readonly RunEvent[]): RunReplayIndex
     sequenceToIndex.set(event.sequence, index);
   });
 
-  const snapshots = new Map<number, RunCanvasProjection>();
-  const snapshotAt = (cursor: number, options: RunReplayProjectionOptions) => {
-    const historical = options.isHistorical ?? cursor < orderedEvents.length;
-    const cached = !options.run && !options.approvals?.length ? snapshots.get(cursor) : undefined;
-    if (cached && historical === (cursor < orderedEvents.length)) return cached;
-    const projection = projectRunCanvas({
-      events: orderedEvents.slice(0, cursor),
-      run: options.run,
-      approvals: options.approvals,
-      isHistorical: historical,
-    });
-    if (!options.run && !options.approvals?.length && cursor % SNAPSHOT_STRIDE === 0) {
-      snapshots.set(cursor, projection);
+  const snapshots = new Map<number, CanvasProjectionAccumulator>();
+  const accumulator = createCanvasProjectionAccumulator();
+  snapshots.set(0, cloneCanvasProjectionAccumulator(accumulator));
+  for (let index = 0; index < orderedEvents.length; index++) {
+    applyCanvasProjectionEvent(accumulator, orderedEvents[index]!);
+    const cursor = index + 1;
+    if (cursor % SNAPSHOT_STRIDE === 0) {
+      snapshots.set(cursor, cloneCanvasProjectionAccumulator(accumulator));
     }
-    return projection;
-  };
-
-  for (let cursor = 0; cursor <= orderedEvents.length; cursor += SNAPSHOT_STRIDE) {
-    snapshots.set(
-      cursor,
-      projectRunCanvas({
-        events: orderedEvents.slice(0, cursor),
-        isHistorical: cursor < orderedEvents.length,
-      }),
-    );
-  }
-  if (orderedEvents.length % SNAPSHOT_STRIDE !== 0) {
-    snapshots.set(
-      orderedEvents.length,
-      projectRunCanvas({
-        events: orderedEvents,
-        isHistorical: false,
-      }),
-    );
   }
 
   return {
@@ -106,13 +87,17 @@ export function buildRunReplayIndex(events: readonly RunEvent[]): RunReplayIndex
       const clamped = clampCursor(cursor, orderedEvents.length);
       const snapshotCursor = Math.floor(clamped / SNAPSHOT_STRIDE) * SNAPSHOT_STRIDE;
       const historical = options.isHistorical ?? clamped < orderedEvents.length;
-      // Restore the nearest snapshot, then fold at most SNAPSHOT_STRIDE-1 events by
-      // projecting the prefix. The snapshot cache keeps repeated nearby scrubs cheap
-      // while remaining strictly prefix-isolated.
-      void snapshots.get(snapshotCursor);
-      const remaining = clamped - snapshotCursor;
-      void remaining;
-      const projection = snapshotAt(clamped, { ...options, isHistorical: historical });
+      const snapshot = snapshots.get(snapshotCursor) ?? snapshots.get(0) ?? createCanvasProjectionAccumulator();
+      const folded = cloneCanvasProjectionAccumulator(snapshot);
+      const remaining = Math.min(SNAPSHOT_STRIDE - 1, clamped - snapshotCursor);
+      for (let offset = 0; offset < remaining; offset++) {
+        applyCanvasProjectionEvent(folded, orderedEvents[snapshotCursor + offset]!);
+      }
+      const projection = finalizeCanvasProjection(folded, {
+        run: options.run,
+        approvals: options.approvals,
+        isHistorical: historical,
+      });
       const activeEvent = clamped > 0 ? orderedEvents[clamped - 1] ?? null : null;
       return {
         ...projection,

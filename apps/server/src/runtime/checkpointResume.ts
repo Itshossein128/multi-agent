@@ -2,6 +2,8 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph";
 import {
   assertNoCredentials,
   enforcePayloadBound,
+  enforceSchema,
+  migrateNodeContract,
   validateAgainstSchema,
   type CheckpointIncompatibilityReason,
   type ConditionNodeConfig,
@@ -434,7 +436,7 @@ export async function assertCheckpointForkable(params: {
       });
     }
     const liveNode = liveWorkflow.nodes.find((node) => node.id === params.nodeId);
-    const contract = liveNode?.contract;
+    const contract = migrateNodeContract(liveNode?.contract);
     if (contract?.maxPayloadBytes !== undefined) {
       try {
         enforcePayloadBound(params.entryPayloadOverride, contract.maxPayloadBytes, { nodeId: params.nodeId, phase: "input" });
@@ -445,10 +447,16 @@ export async function assertCheckpointForkable(params: {
       }
     }
     if (contract?.inputSchema) {
-      const result = validateAgainstSchema(contract.inputSchema, params.entryPayloadOverride);
-      if (!result.valid) {
+      try {
+        enforceSchema(contract.inputSchema, params.entryPayloadOverride, {
+          code: "FORK_ENTRY_CONTRACT_VIOLATION",
+          phase: "fork input",
+          nodeId: params.nodeId,
+        });
+      } catch (error) {
+        const result = validateAgainstSchema(contract.inputSchema, params.entryPayloadOverride);
         throw new ForkCheckpointError("FORK_ENTRY_CONTRACT_VIOLATION", "Entry payload override failed the step contract.", {
-          diagnostics: result.issues,
+          diagnostics: (error as { diagnostics?: unknown }).diagnostics ?? result.issues,
         });
       }
     }

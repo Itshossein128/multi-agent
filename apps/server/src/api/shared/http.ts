@@ -73,6 +73,15 @@ export function respondWithApiError(error: unknown, context: Context) {
   return context.json({ error: error instanceof ApiError && error.status === 503 ? "Service unavailable" : "Internal server error" }, error instanceof ApiError && error.status === 503 ? 503 : 500);
 }
 
+export function requirePrincipalPermission(
+  principal: RequestPrincipal | null | undefined,
+  permission: import("../../../../../src/studio/contracts").OrganizationPermission,
+): void {
+  if (principal?.permissions !== undefined) {
+    requirePermission({ permissions: principal.permissions }, permission);
+  }
+}
+
 export function isOwnershipError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return message.includes("Access denied") || message.includes("Cannot modify another");

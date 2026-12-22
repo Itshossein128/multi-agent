@@ -1,13 +1,17 @@
 "use client";
 
-import { useOrgPath } from "@/components/organization/OrgProvider";
+import { useOrg, useOrgPath } from "@/components/organization/OrgProvider";
 
 import { scopedApiPath } from "@/lib/orgRoute";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Bot, Network, Target } from "lucide-react";
+import { AlertCircle, Bot, List, Network, Target } from "lucide-react";
+import type { OrganizationTopologyResponse } from "@multi-agent/types";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { OrganizationTopologyCanvas } from "@/components/organization/OrganizationTopologyCanvas";
+import { organizationService } from "@/services/organizationService";
+import { cn } from "@/lib/utils";
 
 interface Agent { id: string; name: string }
 interface Line { agentId: string; managerAgentId: string | null; role: "ceo" | "manager" | "member" }
@@ -25,6 +29,9 @@ async function request(path: string, method: string, body?: object) {
 
 export default function OrganizationPage() {
   const orgUrl = useOrgPath();
+  const isViewer = useOrg().org.role === "viewer";
+  const [viewMode, setViewMode] = useState<"visual" | "list">("visual");
+  const [topology, setTopology] = useState<OrganizationTopologyResponse | null>(null);
   const [data, setData] = useState<Overview>({ agents: [], reportingLines: [], goals: [], goalTasks: [] });
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
@@ -37,7 +44,15 @@ export default function OrganizationPage() {
   const [delegationProjects, setDelegationProjects] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const reload = useCallback(async () => {
-    try { setData(await request("", "GET")); setError(""); }
+    try {
+      const [overviewData, topologyData] = await Promise.all([
+        request("", "GET"),
+        organizationService.getTopology().catch(() => null),
+      ]);
+      setData(overviewData);
+      if (topologyData) setTopology(topologyData);
+      setError("");
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load organization"); }
   }, []);
   useEffect(() => { void reload(); void fetch(scopedApiPath("/api/execution/studio/projects")).then(r => r.json()).then(items => setProjects(Array.isArray(items) ? items : [])).catch(() => {}); }, [reload]);
@@ -54,15 +69,51 @@ export default function OrganizationPage() {
   };
   return (
     <PageContainer className="space-y-6">
-      <header className="flex items-center gap-3 border-b border-zinc-800 pb-5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-400">
-          <Network className="h-5 w-5" aria-hidden="true" />
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-400">
+            <Network className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-zinc-100">Organization and goals</h1>
+            <p className="text-xs text-zinc-400">
+              Visualize reporting lines, goal hierarchies, and cross-workflow capabilities.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-100">Organization and goals</h1>
-          <p className="text-xs text-zinc-400">
-            Define reporting lines, review strategy proposals, and delegate goals as tasks.
-          </p>
+        <div
+          role="tablist"
+          aria-label="Organization view mode"
+          className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900/70 p-0.5 text-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "visual"}
+            data-testid="org-view-visual"
+            onClick={() => setViewMode("visual")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              viewMode === "visual" ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-100",
+            )}
+          >
+            <Network className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Visual Topology</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "list"}
+            data-testid="org-view-list"
+            onClick={() => setViewMode("list")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              viewMode === "list" ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-100",
+            )}
+          >
+            <List className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>List / Form View</span>
+          </button>
         </div>
       </header>
 
@@ -75,6 +126,17 @@ export default function OrganizationPage() {
           <span>{error}</span>
         </div>
       )}
+
+      {viewMode === "visual" && topology && (
+        <OrganizationTopologyCanvas
+          topology={topology}
+          projects={projects}
+          readOnly={isViewer}
+          onMutated={reload}
+        />
+      )}
+
+      {viewMode === "list" && (<>
 
       <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4">
         <div>
@@ -383,6 +445,7 @@ export default function OrganizationPage() {
           </article>
         ))}
       </section>
+      </>)}
     </PageContainer>
   );
 }

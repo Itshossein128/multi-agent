@@ -263,4 +263,139 @@ describe("single-step playground service", () => {
     const quotaBody = await quota.json() as { status: string; errorCode?: string };
     expect(quotaBody.status === "failed" || quota.status >= 400).toBe(true);
   });
+
+  test("applies workflow agent step config, migrates contracts, and validates outputs", async () => {
+    const { studioStore, workflow, agent, tool, nodes } = await seedStudio();
+    await studioStore.saveAgent({ ...agent, tools: [tool.id], ownerId: principal.userId, tenantId: principal.tenantId } as AgentRecord, principal);
+    const configured = {
+      ...workflow,
+      nodes: workflow.nodes.map((node) => node.id === nodes.writer.id
+        ? {
+            ...node,
+            contract: { inputSchema: { type: "object", required: ["topic"], properties: { topic: { type: "string" } } }, outputSchema: { type: "object", required: ["ok"], properties: { ok: { type: "boolean" } } } },
+            config: {
+              ...node.config,
+              activeTools: [tool.id],
+              executionMode: "single_turn" as const,
+              maxToolSteps: 2,
+              modelSettingsOverride: { temperature: 0.1 },
+              taskInstruction: "Stay concise",
+            },
+          }
+        : node),
+      ownerId: principal.userId,
+      tenantId: principal.tenantId,
+    };
+    await studioStore.saveWorkflow(configured as WorkflowDefinition & { ownerId: string; tenantId: string }, principal);
+    const store = new InMemoryRunStore();
+    let seen: { nodeExecutionMode?: string; nodeMaxToolSteps?: number; modelSettingsOverride?: unknown; activeTools?: string[]; resolvedTools?: Array<{ id: string }>; taskInstruction?: string } | undefined;
+    const runtime = {
+      async *execute(input: { nodeExecutionMode?: string; nodeMaxToolSteps?: number; modelSettingsOverride?: unknown; activeTools?: string[]; resolvedTools?: Array<{ id: string }>; taskInstruction?: string }) {
+        seen = input;
+        yield { type: "agent.completed" as const, timestamp: nowIso(), payload: { content: { ok: true } } };
+      },
+    };
+    const deps = { store, studioStore, agentRuntime: runtime };
+    const live = await executeStepTrial(deps, { workflowId: workflow.id, nodeId: nodes.writer.id, input: { topic: "hello" }, confirmLiveSideEffects: true }, principal);
+    expect(live.status).toBe("completed");
+    expect(seen?.nodeExecutionMode).toBe("single_turn");
+    expect(seen?.nodeMaxToolSteps).toBe(2);
+    expect(seen?.modelSettingsOverride).toEqual({ temperature: 0.1 });
+    expect(seen?.activeTools).toEqual([tool.id]);
+    expect(Array.isArray(seen?.resolvedTools)).toBe(true);
+    expect((seen?.resolvedTools as Array<{ id: string }>).map((item) => item.id)).toEqual([tool.id]);
+    expect(seen?.taskInstruction).toBe("Stay concise");
+
+    const badOutputRuntime = {
+      async *execute() {
+        yield { type: "agent.completed" as const, timestamp: nowIso(), payload: { content: "not-an-object" } };
+      },
+    };
+    const invalid = await executeStepTrial({ store, studioStore, agentRuntime: badOutputRuntime }, { workflowId: workflow.id, nodeId: nodes.writer.id, input: { topic: "hello" }, confirmLiveSideEffects: true }, principal);
+    expect(invalid.status).toBe("failed");
+    expect(invalid.errorCode).toBe("CONTRACT_VIOLATION");
+    expect(invalid.contractViolation).toBeTruthy();
+
+    await studioStore.saveAgent({ ...agent, enabled: false, ownerId: principal.userId, tenantId: principal.tenantId } as AgentRecord, principal);
+    await expect(executeStepTrial(deps, { workflowId: workflow.id, nodeId: nodes.writer.id, input: { topic: "hello" }, confirmLiveSideEffects: true }, principal))
+      .rejects.toMatchObject({ status: 409 });
+  });
+
+  test("fails closed when long-term memory access is missing and derives agent namespaces", async () => {
+    const { studioStore, workflow, agent, nodes } = await seedStudio();
+    await studioStore.saveAgent({
+      ...agent,
+      ownerId: principal.userId,
+      tenantId: principal.tenantId,
+      memory: { enabled: true, longTerm: { enabled: true } },
+    } as AgentRecord, principal);
+    const store = new InMemoryRunStore();
+    const runtime = {
+      async *execute() {
+        yield { type: "agent.completed" as const, timestamp: nowIso(), payload: { content: "ok" } };
+      },
+    };
+    await expect(executeStepTrial(
+      { store, studioStore, agentRuntime: runtime },
+      { workflowId: workflow.id, nodeId: nodes.writer.id, input: { topic: "hello" }, confirmLiveSideEffects: true },
+      principal,
+    )).rejects.toMatchObject({ status: 401 });
+
+    let captured: { readableNamespaces?: Array<{ scope: string; id: string }> } | undefined;
+    const capturing = {
+      async *execute(input: { memoryAccess?: { readableNamespaces?: Array<{ scope: string; id: string }> } }) {
+        captured = input.memoryAccess;
+        yield { type: "agent.completed" as const, timestamp: nowIso(), payload: { content: "ok" } };
+      },
+    };
+    const capturingExecutor = new RunExecutor(store, capturing, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, studioStore);
+    const allowed = createRunsRouter(capturingExecutor, async () => null, studioStore, async () => principal).app;
+    const live = await allowed.request("http://localhost/step-trial", json("POST", { workflowId: workflow.id, nodeId: nodes.writer.id, input: { topic: "hello" }, confirmLiveSideEffects: true }));
+    expect(live.status).toBe(200);
+    expect(captured?.readableNamespaces?.some((ns) => ns.scope === "agent" && ns.id === agent.id)).toBe(true);
+  });
+
+  test("recursively classifies nested subgraph child effects", async () => {
+    const { studioStore, workflow, agent, tool, mcp, nodes } = await seedStudio();
+    const childInput = createNode("input", { x: 0, y: 0 });
+    const childWriter = createNode("agent", { x: 1, y: 0 }, { agentId: agent.id });
+    const childMemory = createNode("memory", { x: 2, y: 0 }, { key: "nested", mode: "write" });
+    const childTool = createNode("tool", { x: 3, y: 0 }, { toolId: tool.id });
+    const childMcp = createNode("tool", { x: 4, y: 0 }, { toolId: mcp.id });
+    const childApproval = createNode("approval", { x: 5, y: 0 });
+    childApproval.config = { message: "Approve nested?", approvalType: "manual", timeoutSeconds: 30 };
+    const childOutput = createNode("output", { x: 6, y: 0 });
+    const nestedChild: WorkflowDefinition = {
+      ...createEmptyDefinition("Nested child"),
+      id: "wf-nested-child",
+      nodes: [childInput, childWriter, childMemory, childTool, childMcp, childApproval, childOutput],
+      edges: [
+        createEdge({ source: childInput.id, target: childWriter.id }),
+        createEdge({ source: childWriter.id, target: childMemory.id }),
+        createEdge({ source: childMemory.id, target: childTool.id }),
+        createEdge({ source: childTool.id, target: childMcp.id }),
+        createEdge({ source: childMcp.id, target: childApproval.id }),
+        createEdge({ source: childApproval.id, target: childOutput.id, kind: "conditional", branchKey: "approved" }),
+      ],
+    };
+    await studioStore.saveWorkflow({ ...nestedChild, ownerId: principal.userId, tenantId: principal.tenantId }, principal);
+    await studioStore.saveWorkflow({
+      ...workflow,
+      nodes: workflow.nodes.map((node) => node.id === nodes.subgraph.id ? { ...node, config: { ...node.config, workflowId: nestedChild.id } } : node),
+      ownerId: principal.userId,
+      tenantId: principal.tenantId,
+    }, principal);
+    const store = new InMemoryRunStore();
+    const deps = { store, studioStore, agentRuntime: { async *execute() { /* unused */ } } };
+    const gated = await executeStepTrial(deps, { workflowId: workflow.id, nodeId: nodes.subgraph.id, input: { topic: "nested" } }, principal);
+    expect(gated.status).toBe("confirmation_required");
+    expect(gated.requiredEffects).toEqual(expect.arrayContaining([
+      "subgraph_execution",
+      "model_quota",
+      "memory_write",
+      "external_tool",
+      "mcp_tool",
+      "approval_notification",
+    ]));
+  });
 });

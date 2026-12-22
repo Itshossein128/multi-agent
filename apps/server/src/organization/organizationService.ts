@@ -7,6 +7,12 @@ import { TaskService } from "../api/studio/taskService";
 import type { GoalStatus, OrganizationGoal, OrganizationStore, ReportingLine } from "./organizationStore";
 import { requireActiveProject } from "./projectValidation";
 import { defaultOrganizationUnitOfWork, type OrganizationUnitOfWork } from "./organizationUnitOfWork";
+import { buildOrganizationTopology, type OrganizationMemoryNamespaceMetadata } from "./organizationTopology";
+
+export type OrganizationMemoryMetadataProvider = (
+  principal: RequestPrincipal,
+  namespaces: ReadonlyArray<{ scope: "organization" | "agent" | "workflow" | "project"; targetId: string }>,
+) => Promise<OrganizationMemoryNamespaceMetadata[]>;
 import { log } from "../logging";
 
 const roles = new Set(["ceo", "manager", "member"]);
@@ -18,7 +24,13 @@ function text(value: unknown, name: string, max: number): string {
 
 export class OrganizationService {
   private readonly unitOfWork: OrganizationUnitOfWork;
-  constructor(private readonly organization: OrganizationStore, private readonly studio: StudioStore, private readonly executor?: RunExecutor, unitOfWork?: OrganizationUnitOfWork) {
+  constructor(
+    private readonly organization: OrganizationStore,
+    private readonly studio: StudioStore,
+    private readonly executor?: RunExecutor,
+    unitOfWork?: OrganizationUnitOfWork,
+    private readonly memoryMetadataProvider?: OrganizationMemoryMetadataProvider,
+  ) {
     this.unitOfWork = unitOfWork ?? defaultOrganizationUnitOfWork(studio, organization);
   }
 
@@ -28,6 +40,67 @@ export class OrganizationService {
     ]);
     const visible = new Set(agents.filter(agent => !agent.isSystem && agent.tenantId === principal.tenantId).map(agent => agent.id));
     return { goals: goals.filter(goal => !goal.ownerAgentId || visible.has(goal.ownerAgentId)), reportingLines: reportingLines.filter(line => visible.has(line.agentId)), agents: agents.filter(agent => visible.has(agent.id)).map(agent => ({ id: agent.id, name: agent.name })), goalTasks: tasks.filter(task => typeof task.metadata?.organizationGoalId === "string").map(task => ({ id: task.id, title: task.title, status: task.status, output: task.output, goalId: task.metadata!.organizationGoalId as string, parentTaskId: task.parentTaskId, strategyProposal: task.metadata?.strategyProposal === true })) };
+  }
+
+  async topology(principal: RequestPrincipal) {
+    const [goals, reportingLines, agents, workflows, tools, projects, tasks] = await Promise.all([
+      this.organization.goals(principal.tenantId),
+      this.organization.reportingLines(principal.tenantId),
+      this.studio.listAgents(principal),
+      this.studio.listWorkflows(principal),
+      this.studio.listTools(principal),
+      this.studio.listProjects(principal).catch(() => []),
+      new TaskService(this.studio, this.executor).list(principal),
+    ]);
+    const goalTasks = tasks
+      .filter((task) => typeof task.metadata?.organizationGoalId === "string")
+      .map((task) => ({
+        id: task.id,
+        title: task.title,
+        status: task.status,
+        output: task.output,
+        goalId: task.metadata!.organizationGoalId as string,
+        parentTaskId: task.parentTaskId ?? null,
+        strategyProposal: task.metadata?.strategyProposal === true,
+      }));
+    const baseTopology = buildOrganizationTopology({
+      organizationId: principal.tenantId,
+      agents,
+      reportingLines,
+      goals,
+      goalTasks,
+      workflows,
+      tools,
+      projects: projects.map((project) => ({ id: project.id, name: project.name })),
+    });
+    if (!this.memoryMetadataProvider) return baseTopology;
+    const candidateNamespaces = [
+      ...baseTopology.memoryNamespaces.map((ns) => ({ scope: ns.scope, targetId: ns.targetId })),
+      ...baseTopology.agents
+        .filter((a) => !baseTopology.memoryNamespaces.some((ns) => ns.scope === "agent" && ns.targetId === a.id))
+        .map((a) => ({ scope: "agent" as const, targetId: a.id })),
+      ...baseTopology.workflows
+        .filter((w) => !baseTopology.memoryNamespaces.some((ns) => ns.scope === "workflow" && ns.targetId === w.id))
+        .map((w) => ({ scope: "workflow" as const, targetId: w.id })),
+    ];
+    let memoryMetadata: OrganizationMemoryNamespaceMetadata[] = [];
+    try {
+      memoryMetadata = (await this.memoryMetadataProvider(principal, candidateNamespaces))
+        .filter((meta) => (meta.entryCount ?? 0) > 0 || baseTopology.memoryNamespaces.some((ns) => ns.scope === meta.scope && ns.targetId === meta.targetId));
+    } catch {
+      return baseTopology;
+    }
+    return buildOrganizationTopology({
+      organizationId: principal.tenantId,
+      agents,
+      reportingLines,
+      goals,
+      goalTasks,
+      workflows,
+      tools,
+      projects: projects.map((project) => ({ id: project.id, name: project.name })),
+      memoryMetadata,
+    });
   }
 
   async setReportingLine(agentId: string, input: { role?: unknown; managerAgentId?: unknown }, principal: RequestPrincipal): Promise<ReportingLine> {
@@ -87,10 +160,37 @@ export class OrganizationService {
     return { id: uid("goal"), tenantId: principal.tenantId, title, description, status: proposedByAgentId ? "proposed" : "active", parentGoalId, projectId, ownerAgentId, proposedByAgentId, createdBy: principal.userId, createdAt: stamp, updatedAt: stamp };
   }
 
-  async updateGoal(id: string, input: { status?: unknown; ownerAgentId?: unknown }, principal: RequestPrincipal): Promise<OrganizationGoal> {
+  async updateGoal(
+    id: string,
+    input: { status?: unknown; ownerAgentId?: unknown; title?: unknown; description?: unknown; parentGoalId?: unknown },
+    principal: RequestPrincipal,
+  ): Promise<OrganizationGoal> {
     const goals = await this.organization.goals(principal.tenantId);
     const existing = goals.find(goal => goal.id === id);
     if (!existing) throw new ApiError(404, "Goal not found");
+    const title = input.title === undefined ? existing.title : text(input.title, "title", 200);
+    let description = existing.description;
+    if (input.description !== undefined) {
+      if (typeof input.description !== "string" || input.description.length > 4000) {
+        throw new ApiError(400, "description must be a string of at most 4000 characters");
+      }
+      description = input.description;
+    }
+    let parentGoalId = existing.parentGoalId;
+    if (input.parentGoalId !== undefined) {
+      parentGoalId = input.parentGoalId === null ? null : text(input.parentGoalId, "parentGoalId", 200);
+      if (parentGoalId) {
+        if (parentGoalId === id) throw new ApiError(400, "Goal cannot be its own parent");
+        if (!goals.some((goal) => goal.id === parentGoalId)) throw new ApiError(400, "Parent goal not found");
+        let cursor: string | null = parentGoalId;
+        const seen = new Set<string>();
+        while (cursor) {
+          if (cursor === id || seen.has(cursor)) throw new ApiError(400, "Goal hierarchy cycle detected");
+          seen.add(cursor);
+          cursor = goals.find((goal) => goal.id === cursor)?.parentGoalId ?? null;
+        }
+      }
+    }
     const status = input.status ?? existing.status;
     if (typeof status !== "string" || !statuses.has(status)) throw new ApiError(400, "Invalid goal status");
     const transitions: Record<GoalStatus, GoalStatus[]> = {
@@ -110,7 +210,7 @@ export class OrganizationService {
     }
     const ownerAgentId = input.ownerAgentId === undefined ? existing.ownerAgentId : input.ownerAgentId === null ? null : text(input.ownerAgentId, "ownerAgentId", 200);
     if (ownerAgentId && !await this.studio.getAgent(ownerAgentId, principal)) throw new ApiError(400, "Owner agent not found");
-    return this.organization.saveGoal({ ...existing, status: status as GoalStatus, ownerAgentId, updatedAt: nowIso() });
+    return this.organization.saveGoal({ ...existing, title, description, parentGoalId, status: status as GoalStatus, ownerAgentId, updatedAt: nowIso() });
   }
 
   async delegate(goalId: string, input: { agentId?: unknown; title?: unknown; parentTaskId?: unknown; projectId?: unknown }, principal: RequestPrincipal) {

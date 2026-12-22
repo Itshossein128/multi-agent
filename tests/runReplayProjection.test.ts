@@ -64,6 +64,35 @@ describe("buildRunReplayIndex", () => {
     expect(index.sequenceToIndex.get(2)).toBe(1);
   });
 
+  test("builds snapshots in a single pass and folds at most 63 events incrementally", () => {
+    const source = require("node:fs").readFileSync("apps/web/src/lib/runReplayProjection.ts", "utf8") as string;
+    expect(source).not.toMatch(/void snapshots\.get/);
+    expect(source).not.toMatch(/orderedEvents\.slice\(0,\s*cursor\)/);
+    expect(source).toMatch(/SNAPSHOT_STRIDE/);
+
+    const events = Array.from({ length: 2200 }, (_, index) =>
+      event(index % 2 === 0 ? "node.started" : "node.completed", index + 1, {}, `n${index % 11}`),
+    );
+    const replay = buildRunReplayIndex(events);
+    const started = Date.now();
+    for (let cursor = 0; cursor <= events.length; cursor += 13) {
+      const state = replay.projectAt(cursor, { isHistorical: cursor < events.length });
+      expect(state.activeEvent?.id ?? null).toBe(cursor === 0 ? null : `e${cursor}`);
+    }
+    expect(Date.now() - started).toBeLessThan(100 * Math.ceil((events.length + 1) / 13));
+
+    const mid = replay.projectAt(65, { isHistorical: true });
+    const fullPrefix = projectRunCanvas({ events: events.slice(0, 65), isHistorical: true });
+    expect([...mid.nodeStatus.entries()]).toEqual([...fullPrefix.nodeStatus.entries()]);
+    expect([...mid.traversedEdgeIds]).toEqual([...fullPrefix.traversedEdgeIds]);
+
+    const run = { status: "waiting_for_human", currentNodeId: "n0" } as Run;
+    const historical = replay.projectAt(64, { run, isHistorical: true });
+    expect(historical.nodeStatus.get("n0")).not.toBe("waiting_human");
+    const live = replay.projectAt(events.length, { run, isHistorical: false });
+    expect(live.nodeStatus.get("n0")).toBe("waiting_human");
+  });
+
   test("scrubs 1,000+ events under 100ms per tick", () => {
     const events = Array.from({ length: 1200 }, (_, index) =>
       event(index % 2 === 0 ? "node.started" : "node.completed", index + 1, {}, `n${index % 8}`),

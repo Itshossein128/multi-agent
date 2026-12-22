@@ -112,6 +112,12 @@ interface WorkflowStoreState {
     agentId: string,
     patch: Partial<Omit<AgentRecord, "id" | "createdAt">>
   ) => void;
+  /** Upsert a saved registry agent into local state without discarding unsaved workflow draft or undo history. */
+  upsertAgentRecord: (agent: AgentRecord) => void;
+  /** Duplicate an agent on the server and rebind only `nodeId` to the clone (undoable, keeps other steps untouched). */
+  cloneAgentForNode: (agentId: string, nodeId: string) => Promise<AgentRecord>;
+  /** Insert a newly created agent into local state and bind `nodeId` to it without losing canvas draft/history. */
+  bindNewAgentToNode: (agent: AgentRecord, nodeId: string) => void;
   assignToolToAgent: (agentId: string, toolId: string, nodeId?: string) => void;
   assignToolsToAgent: (agentId: string, toolIds: string[], nodeId?: string) => void;
   unassignToolFromAgent: (agentId: string, toolId: string) => void;
@@ -694,6 +700,63 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
           { keepSelection: true }
         );
       }
+    },
+
+    upsertAgentRecord: (agent) => {
+      set((state) => {
+        const exists = state.agents.some((item) => item.id === agent.id);
+        const agents = exists
+          ? state.agents.map((item) => (item.id === agent.id ? agent : item))
+          : [...state.agents, agent];
+        return {
+          agents,
+          issues: validateWorkflow(state.definition, agents, state.tools),
+        };
+      });
+    },
+
+    cloneAgentForNode: async (agentId, nodeId) => {
+      const cloned = await workflowService.duplicateAgent(agentId);
+      pushHistory();
+      set((state) => {
+        const exists = state.agents.some((item) => item.id === cloned.id);
+        const agents = exists
+          ? state.agents.map((item) => (item.id === cloned.id ? cloned : item))
+          : [...state.agents, cloned];
+        const draft = cloneDefinition(state.definition);
+        const node = draft.nodes.find((item) => item.id === nodeId);
+        if (node && node.type === "agent") {
+          node.config = { ...(node.config as AgentNodeConfig), agentId: cloned.id };
+        }
+        return {
+          agents,
+          definition: draft,
+          isDirty: true,
+          issues: validateWorkflow(draft, agents, state.tools),
+        };
+      });
+      return cloned;
+    },
+
+    bindNewAgentToNode: (agent, nodeId) => {
+      pushHistory();
+      set((state) => {
+        const exists = state.agents.some((item) => item.id === agent.id);
+        const agents = exists
+          ? state.agents.map((item) => (item.id === agent.id ? agent : item))
+          : [...state.agents, agent];
+        const draft = cloneDefinition(state.definition);
+        const node = draft.nodes.find((item) => item.id === nodeId);
+        if (node && node.type === "agent") {
+          node.config = { ...(node.config as AgentNodeConfig), agentId: agent.id };
+        }
+        return {
+          agents,
+          definition: draft,
+          isDirty: true,
+          issues: validateWorkflow(draft, agents, state.tools),
+        };
+      });
     },
 
     deleteAgent: async (agentId) => {

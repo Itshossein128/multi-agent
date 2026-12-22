@@ -104,7 +104,15 @@ function PaletteItem({
   );
 }
 
-export function NodePalette({ className }: { className?: string }) {
+export function NodePalette({
+  className,
+  onCreateAgentInline,
+  canWrite = true,
+}: {
+  className?: string;
+  onCreateAgentInline?: () => void;
+  canWrite?: boolean;
+}) {
   const orgUrl = useOrgPath();
   const [query, setQuery] = useState("");
   const [expandedServers, setExpandedServers] = useState<Record<string, boolean>>({});
@@ -242,7 +250,7 @@ export function NodePalette({ className }: { className?: string }) {
           aria-label="Filter palette"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter nodes, agents, MCP, tools…"
+          placeholder="Filter nodes, agents, MCP…"
           className="h-8 w-full rounded-lg border border-zinc-800 bg-zinc-900/80 pl-8 pr-7 text-xs text-zinc-100 placeholder-zinc-500 transition-colors hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         />
         {query && (
@@ -282,6 +290,17 @@ export function NodePalette({ className }: { className?: string }) {
           </h3>
           <ChevronRight className="h-3.5 w-3.5 text-zinc-500 transition-transform group-open/sec:rotate-90" aria-hidden="true" />
         </summary>
+        {canWrite && onCreateAgentInline && (
+          <button
+            type="button"
+            data-testid="palette-new-agent"
+            onClick={onCreateAgentInline}
+            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-indigo-500/40 bg-indigo-500/10 px-2 text-[11px] font-medium text-indigo-200 transition-colors hover:border-indigo-400/70 hover:bg-indigo-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>New Agent</span>
+          </button>
+        )}
         {filteredAgents.length === 0 && (
           <p className="px-1 text-[11px] leading-snug text-zinc-500">
             {agents.length === 0

@@ -546,33 +546,33 @@
     "semantic_hash": "1196043610c726f9c59254bb5e2bd177"
   },
   "apps/server/src/api/runs/runApiService.ts": {
-    "mtime": 1797856377.7743983,
-    "seen": 1797864102.6513422,
-    "ast_hash": "adbb9db5d4379cd5e12f21b69bb3d225",
+    "mtime": 1797922911.755896,
+    "seen": 1797928003.6589289,
+    "ast_hash": "cd3ee25ae9374975fc0814506fdc3e03",
     "semantic_hash": ""
   },
   "apps/server/src/api/shared/http.ts": {
-    "mtime": 1797741606.2435033,
-    "seen": 1797864102.6513453,
-    "ast_hash": "39b52743fee5031c0984509a2c76d51d",
+    "mtime": 1797926564.4884844,
+    "seen": 1797928003.6589327,
+    "ast_hash": "73e7130e7c22a21b635f66c69516540c",
     "semantic_hash": ""
   },
   "apps/server/src/api/studio.ts": {
-    "mtime": 1797141644.5912552,
-    "seen": 1797145621.0457978,
-    "ast_hash": "bddfe7c18e1b49f2b4c97f0828da5acf",
+    "mtime": 1797928921.1880136,
+    "seen": 1797929283.7439973,
+    "ast_hash": "a6bb6dd9bb62625f28347bb3d481672d",
     "semantic_hash": ""
   },
   "apps/server/src/api/studio/agentRoutes.ts": {
-    "mtime": 1797141644.593281,
-    "seen": 1797145621.045801,
-    "ast_hash": "f0cbf2c617c51017f3c5f12cb4da196d",
+    "mtime": 1797926579.3627973,
+    "seen": 1797928003.6589386,
+    "ast_hash": "106789192154b752c7a22efe56ec8bff",
     "semantic_hash": ""
   },
   "apps/server/src/api/studio/agentService.ts": {
-    "mtime": 1797749977.270085,
-    "seen": 1797864102.6513548,
-    "ast_hash": "c611ce8570625053953049cc2cb644d6",
+    "mtime": 1797926564.5466268,
+    "seen": 1797928003.6589413,
+    "ast_hash": "7f882fdd490d1fce028c4e9555d1f42c",
     "semantic_hash": ""
   },
   "apps/server/src/api/studio/organizationMembershipRoutes.ts": {
@@ -660,10 +660,10 @@
     "semantic_hash": ""
   },
   "apps/server/src/api/studio/topologyScaffolds.ts": {
-    "mtime": 1796540024.092669,
-    "seen": 1796645437.06998,
-    "ast_hash": "b8211a87719f0d892f43407b06a4396d",
-    "semantic_hash": "b8211a87719f0d892f43407b06a4396d"
+    "mtime": 1797926715.4829426,
+    "seen": 1797928003.6589916,
+    "ast_hash": "593cb362a599dac1c7e4dc579ac8840c",
+    "semantic_hash": ""
   },
   "apps/server/src/api/studio/webhookTriggerRoutes.ts": {
     "mtime": 1795339673.7224808,
@@ -672,10 +672,10 @@
     "semantic_hash": "c52e7d9c825cee4136050e0ef8de3404"
   },
   "apps/server/src/api/studio/workflowRoutes.ts": {
-    "mtime": 1795339673.7241864,
-    "seen": 1796645437.069987,
-    "ast_hash": "04b951bf457a6dee5e0bf9b11bb7f061",
-    "semantic_hash": "04b951bf457a6dee5e0bf9b11bb7f061"
+    "mtime": 1797926564.5775986,
+    "seen": 1797928003.659005,
+    "ast_hash": "0315b1e4d03b315aacabba75b4a51b6b",
+    "semantic_hash": ""
   },
   "apps/server/src/api/studio/workflowService.ts": {
     "mtime": 1795339673.725504,
@@ -834,9 +834,9 @@
     "semantic_hash": "20f206ad330fed2077e6f2dd32316e13"
   },
   "apps/server/src/index.ts": {
-    "mtime": 1797745712.996117,
-    "seen": 1797864102.6515148,
-    "ast_hash": "b66f835b7b268fc37027e1cf3b361777",
+    "mtime": 1797928921.2236185,
+    "seen": 1797929283.7441792,
+    "ast_hash": "ac9392026af2764d16af5eaed9ffd428",
     "semantic_hash": ""
   },
   "apps/server/src/infrastructure/postgresPool.ts": {
@@ -894,16 +894,16 @@
     "semantic_hash": "50de75f489afb80d99cf994b9ac28287"
   },
   "apps/server/src/organization/organizationRoutes.ts": {
-    "mtime": 1795339673.7508912,
-    "seen": 1796645437.0701034,
-    "ast_hash": "7a28abc15b5edd23e9ba60ea7cad9ebd",
-    "semantic_hash": "7a28abc15b5edd23e9ba60ea7cad9ebd"
+    "mtime": 1797926842.6588452,
+    "seen": 1797928003.65911,
+    "ast_hash": "1251fe8676d243568afbfb112b7bdf19",
+    "semantic_hash": ""
   },
   "apps/server/src/organization/organizationService.ts": {
-    "mtime": 1795339673.7515347,
-    "seen": 1796645437.0701065,
-    "ast_hash": "cbdaac1709944b91fefe814f96aab278",
-    "semantic_hash": "cbdaac1709944b91fefe814f96aab278"
+    "mtime": 1797928921.2797823,
+    "seen": 1797929283.744224,
+    "ast_hash": "4a35767b64493575719ff22b133fdd35",
+    "semantic_hash": ""
   },
   "apps/server/src/organization/organizationStore.ts": {
     "mtime": 1795339673.756112,
@@ -978,9 +978,9 @@
     "semantic_hash": "03a91b8d16fd7ec54c801b5d3e469cdd"
   },
   "apps/server/src/runtime/runExecutor.ts": {
-    "mtime": 1797860233.190469,
-    "seen": 1797864102.6516333,
-    "ast_hash": "9025be810b718c276fdecb4e0adcc4c9",
+    "mtime": 1797922908.5453923,
+    "seen": 1797928003.6591873,
+    "ast_hash": "a1d3b3a81087db7b041329d1fabc9fcd",
     "semantic_hash": ""
   },
   "apps/server/src/runtime/runOrganizationAccess.ts": {
@@ -1260,10 +1260,10 @@
     "semantic_hash": "bccaac62982154504d6cb583203b22b2"
   },
   "apps/web/src/app/(authenticated)/o/[orgSlug]/organization/page.tsx": {
-    "mtime": 1795339673.8016589,
-    "seen": 1796645437.0702972,
-    "ast_hash": "918e79a275c68138f474fbb667dc1982",
-    "semantic_hash": "918e79a275c68138f474fbb667dc1982"
+    "mtime": 1797926904.4551766,
+    "seen": 1797928003.6593652,
+    "ast_hash": "49da6edac5fb6fafda63bea612337851",
+    "semantic_hash": ""
   },
   "apps/web/src/app/(authenticated)/o/[orgSlug]/page.tsx": {
     "mtime": 1796540024.099864,
@@ -1290,9 +1290,9 @@
     "semantic_hash": "61dbeb8e721ee592bca2fffd82f0a46e"
   },
   "apps/web/src/app/(authenticated)/o/[orgSlug]/runs/[runId]/page.tsx": {
-    "mtime": 1797860373.701599,
-    "seen": 1797864102.65185,
-    "ast_hash": "953ec3b33a70b01dfb02da31c10ff356",
+    "mtime": 1797922906.6106079,
+    "seen": 1797928003.6593792,
+    "ast_hash": "5e92efe023fc08cc23cf2b2af79a37b3",
     "semantic_hash": ""
   },
   "apps/web/src/app/(authenticated)/o/[orgSlug]/runs/page.tsx": {
@@ -1716,9 +1716,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/ExecutionTimeline.tsx": {
-    "mtime": 1797861571.550698,
-    "seen": 1797864102.6521292,
-    "ast_hash": "a3ebae8585d3627333b21c8cead82cad",
+    "mtime": 1797922692.498479,
+    "seen": 1797928003.659633,
+    "ast_hash": "539ffd06ea74c1f2846df31f5d155f87",
     "semantic_hash": ""
   },
   "apps/web/src/components/runs/ReadableContent.tsx": {
@@ -1860,9 +1860,9 @@
     "semantic_hash": "f2dc793cdf604c03a43c0430fb791bdf"
   },
   "apps/web/src/components/workflow/CreateWorkflowDialog.tsx": {
-    "mtime": 1797051939.0465765,
-    "seen": 1797145621.0467107,
-    "ast_hash": "a298611eee59f96865acc9fc0bffad8f",
+    "mtime": 1797927599.201867,
+    "seen": 1797928003.659723,
+    "ast_hash": "bfa64411fed0b2be83af88a6edd1dd0e",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/EditorToolbar.tsx": {
@@ -1872,22 +1872,22 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/FlowCanvas.tsx": {
-    "mtime": 1797855856.7160754,
-    "seen": 1797864102.6522374,
-    "ast_hash": "229e91760f7407dcf58aa0742962cb4d",
+    "mtime": 1797926814.8215475,
+    "seen": 1797928003.6597283,
+    "ast_hash": "938832d2b6a33ebc7e40f779d72635fb",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/NodePalette.tsx": {
-    "mtime": 1797425780.5001562,
-    "seen": 1797864102.6522398,
-    "ast_hash": "893621fdf5eb35f49f1781f8828ac9be",
+    "mtime": 1797927422.4760594,
+    "seen": 1797928003.6597338,
+    "ast_hash": "35caa03aa3dae0d1f25709f32f14a5c1",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/PropertiesPanel.tsx": {
-    "mtime": 1795339675.3439305,
-    "seen": 1796645437.0706801,
-    "ast_hash": "1c759b93acff6fbe236a0c0067f8d782",
-    "semantic_hash": "1c759b93acff6fbe236a0c0067f8d782"
+    "mtime": 1797926626.5971406,
+    "seen": 1797928003.6597364,
+    "ast_hash": "0e310af76ce92359c60f0587818a775b",
+    "semantic_hash": ""
   },
   "apps/web/src/components/workflow/StatusBar.tsx": {
     "mtime": 1797848176.197086,
@@ -1896,15 +1896,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/WorkflowEditor.tsx": {
-    "mtime": 1797856374.7464988,
-    "seen": 1797864102.6522524,
-    "ast_hash": "e2bd6225daf79c7122c4d891e250efba",
+    "mtime": 1797926650.4824283,
+    "seen": 1797928003.659748,
+    "ast_hash": "aceb314a39377a1765c4f18d20028701",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/WorkflowSwitcher.tsx": {
-    "mtime": 1797051939.0483167,
-    "seen": 1797145621.0467346,
-    "ast_hash": "9c2bf1d2c6e417eba13dfa8781c045d6",
+    "mtime": 1797927599.1780503,
+    "seen": 1797928003.6597507,
+    "ast_hash": "7509f96b679f1e9cc8cf2a95a20beb9a",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/edges/WorkflowEdge.tsx": {
@@ -1932,9 +1932,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/live/NodeExecutionInspector.tsx": {
-    "mtime": 1797858477.7992213,
-    "seen": 1797864102.6522744,
-    "ast_hash": "153dc68458c82ad74074b46541bbdea6",
+    "mtime": 1797922903.9964316,
+    "seen": 1797928003.659787,
+    "ast_hash": "f2ae6e8324f77fd406bf58b9c23f54c7",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/live/liveApprovalActions.ts": {
@@ -1974,9 +1974,9 @@
     "semantic_hash": "43ffaa29496ecf119fb082873fad026d"
   },
   "apps/web/src/components/workflow/properties/NodeForms.tsx": {
-    "mtime": 1797839520.2836196,
-    "seen": 1797864102.6523223,
-    "ast_hash": "ecd6d61e33ba5305d908dfc7847d1c84",
+    "mtime": 1797926626.6715746,
+    "seen": 1797928003.6598341,
+    "ast_hash": "2ef94c2c76517f9ad0b658923d41f028",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/properties/fields.tsx": {
@@ -1986,9 +1986,9 @@
     "semantic_hash": "7de78d5336ec96e3ed7fef597af64f17"
   },
   "apps/web/src/components/workflow/properties/panels.tsx": {
-    "mtime": 1797855899.8192823,
-    "seen": 1797864102.652332,
-    "ast_hash": "e23c4165c7713d9a16d949bb621bdca3",
+    "mtime": 1797926626.6298,
+    "seen": 1797928003.6598437,
+    "ast_hash": "1f96968723d6ac73ba3366e116b4926e",
     "semantic_hash": ""
   },
   "apps/web/src/hooks/useAgentDetail.ts": {
@@ -2094,9 +2094,9 @@
     "semantic_hash": "5fe6bd716c60ca89b50c66dc6ed01eb0"
   },
   "apps/web/src/lib/runCanvasProjection.ts": {
-    "mtime": 1797858938.8890018,
-    "seen": 1797864102.6523995,
-    "ast_hash": "2839866bb417c2d74e4d9605fa36c63a",
+    "mtime": 1797923021.3200452,
+    "seen": 1797928003.6599102,
+    "ast_hash": "cc62895ba7d1a71165ea151832847931",
     "semantic_hash": ""
   },
   "apps/web/src/lib/runTimeline.ts": {
@@ -2208,9 +2208,9 @@
     "semantic_hash": "7514df8a06aadc5f1bf24d203d399c46"
   },
   "apps/web/src/services/workflowService.ts": {
-    "mtime": 1797145181.152469,
-    "seen": 1797145621.0469298,
-    "ast_hash": "ecca79fb35147091b0f07cd7027f10e2",
+    "mtime": 1797926579.3935597,
+    "seen": 1797928003.6599991,
+    "ast_hash": "5569bc020a7c37cf25dbdad7c1c6aa83",
     "semantic_hash": ""
   },
   "apps/web/src/store/useRunStore.ts": {
@@ -2232,9 +2232,9 @@
     "semantic_hash": "8ff0cde8eef89955a73009d1e626f18e"
   },
   "apps/web/src/store/useWorkflowStore.ts": {
-    "mtime": 1797839048.240241,
-    "seen": 1797864102.6525166,
-    "ast_hash": "a17ac888531b23a199c52f4c50129c48",
+    "mtime": 1797926626.5359373,
+    "seen": 1797928003.6600142,
+    "ast_hash": "341647be2a26289f4f8d1d3c00f78253",
     "semantic_hash": ""
   },
   "apps/web/src/store/workflowDefinition.ts": {
@@ -2370,9 +2370,9 @@
     "semantic_hash": "cba5021b5fbce2b11808fd905036c8a6"
   },
   "packages/types/src/index.ts": {
-    "mtime": 1797855781.1096911,
-    "seen": 1797864102.6527455,
-    "ast_hash": "bf91d7178c149a3346919afa7aa80ba5",
+    "mtime": 1797926538.6277015,
+    "seen": 1797928003.660229,
+    "ast_hash": "0ac52e6281be2f2bd25a674524428da3",
     "semantic_hash": ""
   },
   "packages/types/src/memory.ts": {
@@ -3486,10 +3486,10 @@
     "semantic_hash": "5d00b76d91a6017636dbe22dd92ae741"
   },
   "tests/agentNodeFormStepIsolation.test.tsx": {
-    "mtime": 1795339678.431348,
-    "seen": 1796645437.0716667,
-    "ast_hash": "5c88f63a59373d761ab2046894a54497",
-    "semantic_hash": "5c88f63a59373d761ab2046894a54497"
+    "mtime": 1797928377.5870557,
+    "seen": 1797929283.7467186,
+    "ast_hash": "17c385e8b86a2f99a4e1ce55fd3066f8",
+    "semantic_hash": ""
   },
   "tests/agentNodeReactValidators.test.ts": {
     "mtime": 1795339678.433096,
@@ -7350,9 +7350,9 @@
     "semantic_hash": "9a40b9a5147129dec94bfe037290a413"
   },
   "apps/server/src/runtime/checkpointResume.ts": {
-    "mtime": 1797860232.4029586,
-    "seen": 1797864102.6515694,
-    "ast_hash": "a97ff49df8a54b3be22bc5c332511a08",
+    "mtime": 1797923194.5683932,
+    "seen": 1797928003.6591313,
+    "ast_hash": "181ccdabca03b95e07261dfa08e4c53b",
     "semantic_hash": ""
   },
   "tests/retryCheckpointResume.test.ts": {
@@ -8100,9 +8100,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/workflow/starters.ts": {
-    "mtime": 1797051939.0535374,
-    "seen": 1797145621.0468943,
-    "ast_hash": "282d50818bfaee1e2eaf62e0fb570340",
+    "mtime": 1797926784.5994816,
+    "seen": 1797928003.659963,
+    "ast_hash": "163452731064c0aadfdaef44209823d2",
     "semantic_hash": ""
   },
   "apps/web/src/store/registryWrites.ts": {
@@ -8754,9 +8754,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/runtime/stepTrialService.ts": {
-    "mtime": 1797858939.2283475,
-    "seen": 1797864102.6516454,
-    "ast_hash": "43906ea19d9b6a1be1bc328743ef8304",
+    "mtime": 1797923082.996184,
+    "seen": 1797928003.6591983,
+    "ast_hash": "c92ceb2c223e2784cb280df030461bfe",
     "semantic_hash": ""
   },
   "apps/web/e2e/canvas-dataflow-diagnostics.spec.ts": {
@@ -8784,15 +8784,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/live/ForkFromCheckpointDialog.tsx": {
-    "mtime": 1797855878.7910552,
-    "seen": 1797864102.6522653,
-    "ast_hash": "6738252e3a39b302b4ccbedbae92029b",
+    "mtime": 1797923195.822465,
+    "seen": 1797928003.6597588,
+    "ast_hash": "d365a52f821a0209772e0852159f60f9",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/live/TimeTravelScrubber.tsx": {
-    "mtime": 1797855830.3159022,
-    "seen": 1797864102.6522803,
-    "ast_hash": "85ea864c04de237bad7934cb9a8fb7f7",
+    "mtime": 1797923139.0881548,
+    "seen": 1797928003.659794,
+    "ast_hash": "c55034103159ed4c63459ab3aae9ccb7",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/live/useRunReplayController.ts": {
@@ -8814,9 +8814,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/playground/StepPlaygroundDrawer.tsx": {
-    "mtime": 1797855886.5822518,
-    "seen": 1797864102.6523092,
-    "ast_hash": "44cb68717635572968fa749c03e5c579",
+    "mtime": 1797923080.9399407,
+    "seen": 1797928003.659822,
+    "ast_hash": "710b029c27935ae9bdfb07d2ba87bf31",
     "semantic_hash": ""
   },
   "apps/web/src/components/workflow/properties/AgentContextPreviewDrawer.tsx": {
@@ -8832,9 +8832,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/runReplayProjection.ts": {
-    "mtime": 1797855817.7369769,
-    "seen": 1797864102.6524057,
-    "ast_hash": "db86a37f707eb7239632bbddfea3eea9",
+    "mtime": 1797922995.510525,
+    "seen": 1797928003.6599169,
+    "ast_hash": "67fdd4901d30f79ac5c6f04bd9cb30d1",
     "semantic_hash": ""
   },
   "packages/types/src/agentContextPreview.ts": {
@@ -8880,9 +8880,9 @@
     "semantic_hash": ""
   },
   "tests/checkpointFork.test.ts": {
-    "mtime": 1797857848.8257306,
-    "seen": 1797864102.6535234,
-    "ast_hash": "fd523f84186c211d15779214fad4cddd",
+    "mtime": 1797923169.5374603,
+    "seen": 1797928003.6609228,
+    "ast_hash": "b68a0e2c597c9ba4003a0bbfdbb438a3",
     "semantic_hash": ""
   },
   "tests/dataflowProjection.test.ts": {
@@ -8898,9 +8898,9 @@
     "semantic_hash": ""
   },
   "tests/forkFromCheckpointUi.test.tsx": {
-    "mtime": 1797856200.9584334,
-    "seen": 1797864102.653647,
-    "ast_hash": "26e058564b33c388d284866efc25c7a7",
+    "mtime": 1797923162.4588435,
+    "seen": 1797928003.6610315,
+    "ast_hash": "967308ac87ff0eb057a2099f2b724244",
     "semantic_hash": ""
   },
   "tests/grokBuildConfig.discovery.test.ts": {
@@ -8934,27 +8934,27 @@
     "semantic_hash": ""
   },
   "tests/runReplayProjection.test.ts": {
-    "mtime": 1797858913.6881535,
-    "seen": 1797864102.6540577,
-    "ast_hash": "c2cc50a709fe9343f1facca37500dc79",
+    "mtime": 1797922953.8881307,
+    "seen": 1797928003.6614118,
+    "ast_hash": "7168c49ed8fdd6c7cfd6abad9ef0975a",
     "semantic_hash": ""
   },
   "tests/stepPlaygroundUi.test.tsx": {
-    "mtime": 1797856197.1901748,
-    "seen": 1797864102.6540933,
-    "ast_hash": "0b8ceadcfc7cc7b42bd4bbe87041ca3c",
+    "mtime": 1797923047.2391183,
+    "seen": 1797928003.6614432,
+    "ast_hash": "5ce89adfbd46c23a18f4b6cfcd81826e",
     "semantic_hash": ""
   },
   "tests/stepTrialService.test.ts": {
-    "mtime": 1797858917.6945956,
-    "seen": 1797864102.654096,
-    "ast_hash": "ecf8b442a44ce1a623ba48d3118f5b58",
+    "mtime": 1797923049.4563901,
+    "seen": 1797928003.6614456,
+    "ast_hash": "f7c57d223ea52bd9f34491919d221708",
     "semantic_hash": ""
   },
   "tests/timeTravelReplayUi.test.tsx": {
-    "mtime": 1797857844.9910066,
-    "seen": 1797864102.6541567,
-    "ast_hash": "d21ace7b87de7e8270825f37136df587",
+    "mtime": 1797923114.151051,
+    "seen": 1797928003.6614997,
+    "ast_hash": "30dc14edc7b01643272760fa48538121",
     "semantic_hash": ""
   },
   ".grok/skills/banner-design/SKILL.md": {
@@ -9810,9 +9810,183 @@
     "semantic_hash": ""
   },
   "specs/028-time-travel-replay-fork/tasks.md": {
-    "mtime": 1797855659.414536,
-    "seen": 1797864102.6560545,
-    "ast_hash": "2e1c1903d0e4227ef6a3e0156f57cba2",
+    "mtime": 1797923233.3354614,
+    "seen": 1797928003.663268,
+    "ast_hash": "e07141bc4aaa35bdfc9def0b5b51f0b6",
+    "semantic_hash": ""
+  },
+  "apps/server/src/api/studio/workflowArchitectDeterministic.ts": {
+    "mtime": 1797927018.41358,
+    "seen": 1797928003.6589975,
+    "ast_hash": "a1197a713f809f919152375ef6477848",
+    "semantic_hash": ""
+  },
+  "apps/server/src/api/studio/workflowArchitectRoutes.ts": {
+    "mtime": 1797926715.065564,
+    "seen": 1797928003.6590004,
+    "ast_hash": "5d69e07b04a63a5ec5936a40d65cd33b",
+    "semantic_hash": ""
+  },
+  "apps/server/src/api/studio/workflowArchitectService.ts": {
+    "mtime": 1797928905.0135927,
+    "seen": 1797929283.7440782,
+    "ast_hash": "449388b5fa22cef8921e3c3c2ce7758c",
+    "semantic_hash": ""
+  },
+  "apps/server/src/organization/organizationTopology.ts": {
+    "mtime": 1797928921.2508366,
+    "seen": 1797929283.7442307,
+    "ast_hash": "c30f2af41e0737783ef8617a5f317015",
+    "semantic_hash": ""
+  },
+  "apps/web/e2e/inline-authoring-architect-org-map.spec.ts": {
+    "mtime": 1797928969.3247857,
+    "seen": 1797929283.7444255,
+    "ast_hash": "149b805e860782b5447fc1e37fe531a7",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/organization/OrganizationTopologyCanvas.tsx": {
+    "mtime": 1797928954.4403908,
+    "seen": 1797929283.7448306,
+    "ast_hash": "46ecb914a8c7f3d1d02a30c63e25cb3b",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/organization/OrganizationTopologyInspector.tsx": {
+    "mtime": 1797928954.4067852,
+    "seen": 1797929283.7448356,
+    "ast_hash": "453fcaa94b57eef5d235c22be04240bc",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/organization/OrganizationTopologyNodes.tsx": {
+    "mtime": 1797928954.3691976,
+    "seen": 1797929283.7448406,
+    "ast_hash": "965a798a512b211204f96a585bb7ee99",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/organization/organizationTopologyLayout.ts": {
+    "mtime": 1797927599.1380196,
+    "seen": 1797928003.6595871,
+    "ast_hash": "4dbf19d1aaae1aaea0eee42b9ccea3ab",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/workflow/InlineAgentDrawer.tsx": {
+    "mtime": 1797927450.286155,
+    "seen": 1797928003.659731,
+    "ast_hash": "0c80e1bd9b473a09d7d283034e23c8b1",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/workflow/WorkflowArchitectPanel.tsx": {
+    "mtime": 1797927614.6208184,
+    "seen": 1797928003.6597452,
+    "ast_hash": "7250a804d7323e6c0c83dca3f50629a3",
+    "semantic_hash": ""
+  },
+  "apps/web/src/lib/workflow/agentImpact.ts": {
+    "mtime": 1797926564.647695,
+    "seen": 1797928003.6599495,
+    "ast_hash": "a8006ecbe5846e7d6e376b81aa7fdf36",
+    "semantic_hash": ""
+  },
+  "apps/web/src/services/organizationService.ts": {
+    "mtime": 1797928954.3398795,
+    "seen": 1797929283.7453492,
+    "ast_hash": "aa88a798d8824dca1dd45ac608bb9e4d",
+    "semantic_hash": ""
+  },
+  "packages/types/src/authoringTopology.ts": {
+    "mtime": 1797926726.92304,
+    "seen": 1797928003.6602142,
+    "ast_hash": "7a917c8fcde6e6a6f4b639c4d7b078a2",
+    "semantic_hash": ""
+  },
+  "tests/agentImpactAndInlineAuthoring.test.ts": {
+    "mtime": 1797927085.0025427,
+    "seen": 1797928003.6608298,
+    "ast_hash": "0ed2afff0c4b2634e8f2bebe3160b396",
+    "semantic_hash": ""
+  },
+  "tests/inlineAgentDrawer.test.tsx": {
+    "mtime": 1797926784.5620954,
+    "seen": 1797928003.66108,
+    "ast_hash": "8e58d8d2825886c793eead1048fc7a6e",
+    "semantic_hash": ""
+  },
+  "tests/organizationTopology.test.ts": {
+    "mtime": 1797928981.1912544,
+    "seen": 1797929283.747255,
+    "ast_hash": "6f0b2af568220bf48359a61adffe0abc",
+    "semantic_hash": ""
+  },
+  "tests/organizationTopologyUi.test.tsx": {
+    "mtime": 1797928981.2226353,
+    "seen": 1797929283.7472582,
+    "ast_hash": "aa50b7feee54f0fbeede98204018f43c",
+    "semantic_hash": ""
+  },
+  "tests/workflowArchitect.test.ts": {
+    "mtime": 1797928981.1595564,
+    "seen": 1797929283.747536,
+    "ast_hash": "dcce1e108533ad411a5e6d198129f476",
+    "semantic_hash": ""
+  },
+  "tests/workflowArchitectUi.test.tsx": {
+    "mtime": 1797926842.4971263,
+    "seen": 1797928003.6615689,
+    "ast_hash": "ab6aa1630a9029c0b547f75b269065ac",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/checklists/requirements.md": {
+    "mtime": 1797925051.4666617,
+    "seen": 1797928003.6632707,
+    "ast_hash": "9db00bb1e479505e2efdfb9ff8b38724",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/contracts/inline-authoring-architect-org-map.md": {
+    "mtime": 1797925338.4197474,
+    "seen": 1797928003.663274,
+    "ast_hash": "42f194e67716de00e2fdf78ac11f39fa",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/data-model.md": {
+    "mtime": 1797925338.3939133,
+    "seen": 1797928003.6632762,
+    "ast_hash": "ce29f8125954e7b43629f336bd0572d9",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/plan.md": {
+    "mtime": 1797925338.4722672,
+    "seen": 1797928003.6632788,
+    "ast_hash": "16f0e6110b0fdfc6892bb124ba817813",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/quickstart.md": {
+    "mtime": 1797925338.4501328,
+    "seen": 1797928003.6632814,
+    "ast_hash": "215c4b93bef35ec44124aae8fe3f41b3",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/research.md": {
+    "mtime": 1797925338.355784,
+    "seen": 1797928003.6632833,
+    "ast_hash": "f8e3ed4ff7cca05902f79f56a04b1447",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/spec.md": {
+    "mtime": 1797925051.4314754,
+    "seen": 1797928003.6632862,
+    "ast_hash": "d188d06e2fba72ac90b70af06befc08d",
+    "semantic_hash": ""
+  },
+  "specs/029-inline-authoring-org-map/tasks.md": {
+    "mtime": 1797929110.3438947,
+    "seen": 1797929283.7496746,
+    "ast_hash": "579da6a9fe45c9422e82cff4e4c94f66",
+    "semantic_hash": ""
+  },
+  "apps/server/src/api/studio/workflowArchitectModelSynthesizer.ts": {
+    "mtime": 1797928904.9873326,
+    "seen": 1797929283.744071,
+    "ast_hash": "5d42c61bb53cd45e3c6a63492edf2d9a",
     "semantic_hash": ""
   }
 }

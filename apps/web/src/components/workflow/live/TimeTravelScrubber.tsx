@@ -23,6 +23,11 @@ export function TimeTravelScrubber({
   const showHistoricalBanner = runActive && !controller.isFollowingLive;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (target instanceof HTMLElement && target !== event.currentTarget) {
+      const interactive = target.closest("select, button, input, textarea");
+      if (interactive && interactive !== event.currentTarget) return;
+    }
     if (event.key === " " || event.key === "Spacebar") {
       event.preventDefault();
       controller.togglePlay();

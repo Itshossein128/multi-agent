@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ForkRunResponse, Run, RunCheckpointEntry, WorkflowNode } from "@multi-agent/types";
 import { runService } from "@/services/runService";
 import { formatAnyValueForReading } from "@/lib/readableAgentText";
@@ -33,6 +33,13 @@ export function ForkFromCheckpointDialog({
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setMode("captured");
+    setOverrideText(checkpoint?.entryInputPreview === undefined ? "{\n  \n}" : JSON.stringify(checkpoint.entryInputPreview, null, 2));
+    setError(null);
+    setDetails(null);
+    setBusy(false);
+  }, [checkpoint?.checkpointId, node.id, attempt]);
   const incompatible = !checkpoint || checkpoint.compatible === false;
   const preview = useMemo(() => {
     if (checkpoint?.entryInputPreview === undefined) return "No captured input preview.";

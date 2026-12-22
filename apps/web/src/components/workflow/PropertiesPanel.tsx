@@ -16,7 +16,17 @@ import {
   Overview,
 } from "./properties/panels";
 
-export function PropertiesPanel({ className }: { className?: string }) {
+export interface PropertiesPanelProps {
+  className?: string;
+  onEditAgentInline?: (agentId: string, nodeId: string) => void;
+  onCreateAgentInline?: (nodeId: string) => void;
+}
+
+export function PropertiesPanel({
+  className,
+  onEditAgentInline,
+  onCreateAgentInline,
+}: PropertiesPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const definition = useWorkflowStore((s) => s.definition);
   const selectedNodeIds = useWorkflowStore((s) => s.selectedNodeIds);
@@ -100,7 +110,14 @@ export function PropertiesPanel({ className }: { className?: string }) {
       </div>
 
       <div className="flex-1 overflow-y-auto p-3.5">
-        {selectedNode && <NodeProperties key={selectedNode.id} node={selectedNode} />}
+        {selectedNode && (
+          <NodeProperties
+            key={selectedNode.id}
+            node={selectedNode}
+            onEditAgentInline={onEditAgentInline}
+            onCreateAgentInline={onCreateAgentInline}
+          />
+        )}
         {!selectedNode && selectedEdge && <EdgeProperties key={selectedEdge.id} edge={selectedEdge} />}
         {!selectedNode && !selectedEdge && selectedNodeIds.length > 1 && (
           <MultiSelectProperties nodeIds={selectedNodeIds} />

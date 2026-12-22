@@ -4,6 +4,7 @@ import {
   enforceSchema,
   isStepTrialRunnableNodeType,
   MAX_SUBGRAPH_DEPTH,
+  migrateNodeContract,
   resolveBranchRoute,
   STEP_TRIAL_UNSUPPORTED_NODE_TYPES,
   uid,
@@ -32,6 +33,7 @@ import type { RunStoreContract } from "./runStore";
 import { redact } from "../adapters/langGraphEventAdapter";
 import { boundJsonValue, boundedBytesFromEnvironment } from "../../../../src/runtime/boundedValue";
 import { createStudioSubgraphRunner } from "../compiler/subgraphRunner";
+import { resolveAgentToolsForRuntime } from "../compiler/workflowCompiler";
 import { memoryOutput, WorkflowMemoryStore } from "./workflowMemory";
 import { ApiError, CodedApiError } from "../api/shared/http";
 
@@ -96,6 +98,52 @@ export function classifyStepTrialEffects(
   return [...effects];
 }
 
+async function collectWorkflowAgents(
+  deps: StepTrialDependencies,
+  workflow: WorkflowDefinition,
+  principal: RequestPrincipal,
+  seed: AgentRecord[],
+): Promise<AgentRecord[]> {
+  if (!deps.studioStore) return seed;
+  const byId = new Map(seed.map((agent) => [agent.id, agent]));
+  const ids = [...new Set(workflow.nodes.flatMap((node) => {
+    const cfg = node.config as { agentId?: string | null; targetAgentId?: string | null };
+    return [cfg.agentId ?? cfg.targetAgentId].filter((id): id is string => Boolean(id));
+  }))];
+  for (const id of ids) {
+    if (byId.has(id)) continue;
+    const agent = await deps.studioStore.getAgent(id, principal);
+    if (agent) byId.set(id, agent);
+  }
+  return [...byId.values()];
+}
+
+async function classifyStepTrialEffectsDeep(
+  deps: StepTrialDependencies,
+  node: WorkflowNode,
+  workflow: WorkflowDefinition,
+  agents: AgentRecord[],
+  tools: ToolRecord[],
+  principal: RequestPrincipal,
+  depth = 0,
+  seen = new Set<string>(),
+): Promise<StepTrialEffectKind[]> {
+  const effects = new Set<StepTrialEffectKind>(classifyStepTrialEffects(node, workflow, agents, tools));
+  if (node.type !== "subgraph" || !deps.studioStore || depth >= MAX_SUBGRAPH_DEPTH) return [...effects];
+  const childId = (node.config as SubgraphNodeConfig).workflowId;
+  if (!childId || seen.has(childId)) return [...effects];
+  seen.add(childId);
+  const child = await deps.studioStore.getWorkflow(childId, principal);
+  if (!child) return [...effects];
+  const childAgents = await collectWorkflowAgents(deps, child, principal, agents);
+  for (const childNode of child.nodes) {
+    for (const effect of await classifyStepTrialEffectsDeep(deps, childNode, child, childAgents, tools, principal, depth + 1, seen)) {
+      effects.add(effect);
+    }
+  }
+  return [...effects];
+}
+
 function disclosureFor(node: WorkflowNode, effects: StepTrialEffectKind[]): string {
   return `Running this ${nodeLabel(node)} step will perform: ${effects.join(", ")}. Confirm to execute a live trial.`;
 }
@@ -137,7 +185,7 @@ function validateNodeInput(node: WorkflowNode, input: unknown): void {
   } catch (error) {
     throw new CodedApiError(400, error instanceof Error ? error.message : "Sample input contains credentials.", "CONTRACT_VIOLATION");
   }
-  const contract = node.contract;
+  const contract = migrateNodeContract(node.contract);
   if (!contract) return;
   if (contract.maxPayloadBytes !== undefined) {
     try {
@@ -247,6 +295,22 @@ function lastValueBefore(
   return lastValue;
 }
 
+function validateNodeOutput(node: WorkflowNode, output: unknown): StepTrialResponse["contractViolation"] | undefined {
+  const contract = migrateNodeContract(node.contract);
+  if (!contract) return undefined;
+  try {
+    if (contract.maxPayloadBytes !== undefined) {
+      enforcePayloadBound(output, contract.maxPayloadBytes, { nodeId: node.id, phase: "output" });
+    }
+    if (contract.outputSchema) {
+      enforceSchema(contract.outputSchema, output, { code: "CONTRACT_VIOLATION", phase: "node output", nodeId: node.id });
+    }
+    return undefined;
+  } catch (error) {
+    return (error as { diagnostics?: unknown }).diagnostics ?? (error instanceof Error ? error.message : "Output failed the step contract.");
+  }
+}
+
 async function executeAgentTrial(
   deps: StepTrialDependencies,
   agent: AgentRecord,
@@ -254,12 +318,21 @@ async function executeAgentTrial(
   input: unknown,
   principal: RequestPrincipal,
   memoryAccess: MemoryAccessContext | undefined,
+  tools: ToolRecord[],
+  workflowId: string,
   signal?: AbortSignal,
-): Promise<Pick<StepTrialResponse, "output" | "llmUsage" | "toolCalls" | "error" | "errorCode">> {
+): Promise<Pick<StepTrialResponse, "output" | "llmUsage" | "toolCalls" | "error" | "errorCode" | "contractViolation">> {
+  if (agent.enabled === false) {
+    throw new ApiError(409, `Agent "${agent.name}" is disabled.`);
+  }
+  if (agent.memory?.enabled && agent.memory.longTerm?.enabled && !memoryAccess) {
+    throw new ApiError(401, "Authenticated memory access is required for this workflow.");
+  }
   const trialRunId = uid("trial");
   const toolCalls: NonNullable<StepTrialResponse["toolCalls"]> = [];
   let output: unknown;
   let llmUsage: StepTrialResponse["llmUsage"];
+  const config = node.config as AgentNodeConfig;
   const credentialPrincipal: TrustedCredentialPrincipal = { tenantId: principal.tenantId, principalId: principal.userId };
   try {
     for await (const event of deps.agentRuntime.execute({
@@ -267,12 +340,18 @@ async function executeAgentTrial(
       input,
       runId: trialRunId,
       nodeId: node.id,
+      workflowId,
       signal,
       memoryAccess,
       credentialPrincipal,
       toolRuntime: deps.toolRuntime,
-      taskInstruction: (node.config as AgentNodeConfig).taskInstruction,
-      context: { taskInstruction: (node.config as AgentNodeConfig).taskInstruction },
+      resolvedTools: resolveAgentToolsForRuntime(agent, tools, config.activeTools),
+      nodeExecutionMode: config.executionMode,
+      nodeMaxToolSteps: config.maxToolSteps,
+      taskInstruction: config.taskInstruction,
+      modelSettingsOverride: config.modelSettingsOverride,
+      activeTools: config.activeTools,
+      context: { taskInstruction: config.taskInstruction },
     })) {
       if (signal?.aborted) {
         return { error: "Trial cancelled.", errorCode: "ABORTED", toolCalls, llmUsage };
@@ -332,7 +411,7 @@ export async function executeStepTrial(
 
   validateNodeInput(node, body.input);
 
-  const requiredEffects = classifyStepTrialEffects(node, workflow, agents, tools);
+  const requiredEffects = await classifyStepTrialEffectsDeep(deps, node, workflow, agents, tools, principal);
   const confirmed = body.confirmLiveSideEffects === true;
   if (requiredEffects.length > 0 && !confirmed) {
     return {
@@ -427,7 +506,23 @@ export async function executeStepTrial(
       const agentId = (node.config as AgentNodeConfig).agentId;
       const agent = agents.find((item) => item.id === agentId);
       if (!agent) throw new ApiError(404, "Agent not found.");
-      const result = await executeAgentTrial(deps, agent, node, body.input, principal, options.memoryAccess, options.signal);
+      const result = await executeAgentTrial(deps, agent, node, body.input, principal, options.memoryAccess, tools, workflow.id, options.signal);
+      if (!result.error) {
+        const contractViolation = validateNodeOutput(node, result.output);
+        if (contractViolation !== undefined) {
+          return {
+            ...base,
+            status: "failed",
+            durationMs: Date.now() - started,
+            output: result.output,
+            llmUsage: result.llmUsage,
+            toolCalls: result.toolCalls,
+            error: "Step output failed the node contract.",
+            errorCode: "CONTRACT_VIOLATION",
+            contractViolation,
+          };
+        }
+      }
       return {
         ...base,
         status: result.error ? "failed" : "completed",

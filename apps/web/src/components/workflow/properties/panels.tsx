@@ -62,7 +62,15 @@ import {
 } from "./ArchetypeForms";
 import { EdgeContractSection } from "./EdgeContractSection";
 
-export function NodeProperties({ node }: { node: WorkflowNode }) {
+export function NodeProperties({
+  node,
+  onEditAgentInline,
+  onCreateAgentInline,
+}: {
+  node: WorkflowNode;
+  onEditAgentInline?: (agentId: string, nodeId: string) => void;
+  onCreateAgentInline?: (nodeId: string) => void;
+}) {
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
   const removeNodes = useWorkflowStore((s) => s.removeNodes);
@@ -157,7 +165,13 @@ export function NodeProperties({ node }: { node: WorkflowNode }) {
         </div>
       )}
 
-      {node.type === "agent" && <AgentForm node={node} />}
+      {node.type === "agent" && (
+        <AgentForm
+          node={node}
+          onEditAgentInline={onEditAgentInline}
+          onCreateAgentInline={onCreateAgentInline}
+        />
+      )}
       {node.type === "tool" && <ToolForm node={node} />}
       {node.type === "approval" && <ApprovalForm node={node} />}
       {node.type === "memory" && <MemoryForm node={node} />}

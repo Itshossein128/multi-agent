@@ -1,5 +1,5 @@
 /**
- * Minimal valid starter graphs for create-time archetypes (features 014 / 015).
+ * Minimal valid starter graphs for create-time archetypes (features 014 / 015 / 029).
  */
 import {
   createAutonomousSwarmConfig,
@@ -7,18 +7,33 @@ import {
   createEvaluatorOptimizerConfig,
   createHierarchicalSupervisorConfig,
   createNode,
+  type AgentNodeConfig,
   type ConditionNodeConfig,
   type WorkflowDefinition,
 } from "@multi-agent/types";
 
+export interface ArchetypeRoleAgentIds {
+  supervisor?: string | null;
+  worker?: string | null;
+  generator?: string | null;
+  evaluator?: string | null;
+  leadPeer?: string | null;
+  specialistPeer?: string | null;
+}
+
 /**
  * Acyclic Hierarchical Supervisor starter:
- * Input → Supervisor Hub → Condition Router → Worker → Approval → Output
+ * Input -> Supervisor Hub -> Condition Router -> Worker -> Approval -> Output
  * Clears empty-canvas MISSING_SUPERVISOR_HUB / MISSING_ROUTING_NODES / MISSING_APPROVAL_GATE.
  */
-export function scaffoldHierarchicalSupervisor(definition: WorkflowDefinition): WorkflowDefinition {
+export function scaffoldHierarchicalSupervisor(
+  definition: WorkflowDefinition,
+  roleAgentIds: Pick<ArchetypeRoleAgentIds, "supervisor" | "worker"> = {},
+): WorkflowDefinition {
   const input = createNode("input", { x: 360, y: 60 });
-  const hub = createNode("agent", { x: 360, y: 280 });
+  const hub = createNode("agent", { x: 360, y: 280 }, {
+    agentId: roleAgentIds.supervisor ?? null,
+  } satisfies Partial<AgentNodeConfig>);
   const router = createNode("condition", { x: 360, y: 500 });
   router.config = {
     branches: [
@@ -26,7 +41,9 @@ export function scaffoldHierarchicalSupervisor(definition: WorkflowDefinition): 
       { key: "done", label: "Done" },
     ],
   } satisfies ConditionNodeConfig;
-  const worker = createNode("agent", { x: 160, y: 720 });
+  const worker = createNode("agent", { x: 160, y: 720 }, {
+    agentId: roleAgentIds.worker ?? null,
+  } satisfies Partial<AgentNodeConfig>);
   const approval = createNode("approval", { x: 160, y: 940 });
   const output = createNode("output", { x: 360, y: 1160 });
 
@@ -71,10 +88,17 @@ export function scaffoldHierarchicalSupervisor(definition: WorkflowDefinition): 
   };
 }
 
-export function scaffoldEvaluatorOptimizer(definition: WorkflowDefinition): WorkflowDefinition {
+export function scaffoldEvaluatorOptimizer(
+  definition: WorkflowDefinition,
+  roleAgentIds: Pick<ArchetypeRoleAgentIds, "generator" | "evaluator"> = {},
+): WorkflowDefinition {
   const input = createNode("input", { x: 360, y: 60 });
-  const generator = createNode("agent", { x: 360, y: 280 });
-  const evaluator = createNode("agent", { x: 360, y: 500 });
+  const generator = createNode("agent", { x: 360, y: 280 }, {
+    agentId: roleAgentIds.generator ?? null,
+  } satisfies Partial<AgentNodeConfig>);
+  const evaluator = createNode("agent", { x: 360, y: 500 }, {
+    agentId: roleAgentIds.evaluator ?? null,
+  } satisfies Partial<AgentNodeConfig>);
   const router = createNode("condition", { x: 360, y: 720 });
   router.config = {
     branches: [
@@ -112,10 +136,17 @@ export function scaffoldEvaluatorOptimizer(definition: WorkflowDefinition): Work
   };
 }
 
-export function scaffoldAutonomousSwarm(definition: WorkflowDefinition): WorkflowDefinition {
+export function scaffoldAutonomousSwarm(
+  definition: WorkflowDefinition,
+  roleAgentIds: Pick<ArchetypeRoleAgentIds, "leadPeer" | "specialistPeer"> = {},
+): WorkflowDefinition {
   const input = createNode("input", { x: 360, y: 60 });
-  const peerA = createNode("agent", { x: 180, y: 280 });
-  const peerB = createNode("agent", { x: 540, y: 280 });
+  const peerA = createNode("agent", { x: 180, y: 280 }, {
+    agentId: roleAgentIds.leadPeer ?? null,
+  } satisfies Partial<AgentNodeConfig>);
+  const peerB = createNode("agent", { x: 540, y: 280 }, {
+    agentId: roleAgentIds.specialistPeer ?? null,
+  } satisfies Partial<AgentNodeConfig>);
   const router = createNode("condition", { x: 360, y: 520 });
   router.config = {
     branches: [

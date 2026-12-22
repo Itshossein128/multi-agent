@@ -18,7 +18,7 @@ import {
   ReactFlowInstance,
   useReactFlow,
 } from "@xyflow/react";
-import { GitFork, Layers, Repeat, ShieldCheck } from "lucide-react";
+import { GitFork, Layers, Repeat, ShieldCheck, Sparkles } from "lucide-react";
 import {
   NODE_TYPE_META,
   ToolRecord,
@@ -915,6 +915,31 @@ export function FlowCanvas({
                 <span className={NODE_TYPE_META.output.iconText}>Output</span> from the palette.
               </p>
             </div>
+            <button
+              type="button"
+              data-testid="empty-canvas-describe-workflow"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(new CustomEvent("studio:open-workflow-architect"));
+                }
+              }}
+              className="mb-3 flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-indigo-500/40 bg-indigo-950/35 px-3.5 py-2.5 text-left transition-colors hover:border-indigo-400/70 hover:bg-indigo-950/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-300">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-xs font-semibold text-indigo-100">Describe a Workflow</p>
+                  <p className="text-[11px] text-indigo-200/80">
+                    Type your team goal in plain language to synthesize a validated scaffold.
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full border border-indigo-400/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
+                Architect
+              </span>
+            </button>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {STARTER_TEMPLATES.map((template) => {
                 const Icon = template.icon;

@@ -488,7 +488,9 @@ export class RunExecutor {
   ) {
     const entry = this.store.get(runId);
     if (!entry) throw new Error("Run not found");
-    if (entry.run.status !== "failed" && entry.run.status !== "cancelled") {
+    const retryMode = overrides?.mode === "restart" ? "restart" : "resume";
+    const restartableCompleted = retryMode === "restart" && entry.run.status === "completed";
+    if (entry.run.status !== "failed" && entry.run.status !== "cancelled" && !restartableCompleted) {
       throw new Error("Only failed or cancelled runs can be retried");
     }
     assertMemoryAccessMatchesRun(entry.run, memoryAccess);
@@ -499,7 +501,6 @@ export class RunExecutor {
     // Empty agent snapshots are valid for tool/approval-only workflows.
     // Missing snapshots still fail closed; start() validates required agent links.
     if (!workflow || !agents) throw new Error("Run definition snapshot is not available for retry");
-    const retryMode = overrides?.mode === "restart" ? "restart" : "resume";
     const metadata: Record<string, unknown> = { ...entry.run.metadata, retriedFromRunId: runId };
     delete metadata.resumedFromCheckpointId;
     delete metadata.resumedAtNodes;

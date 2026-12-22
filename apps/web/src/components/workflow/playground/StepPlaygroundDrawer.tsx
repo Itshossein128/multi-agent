@@ -134,6 +134,7 @@ export function StepPlaygroundDrawer({
               <textarea aria-label="Step trial input" className="h-36 w-full rounded border border-zinc-700 bg-zinc-900 p-2 font-mono text-[11px]" value={inputText} onChange={(event) => setInputText(event.target.value)} />
             </label>
             <button type="button" className="rounded border border-zinc-700 px-2 py-1" onClick={() => void loadRecent()}>Load input from recent run</button>
+            {sourceRunId && <p role="status" className="text-zinc-400">Reused input from run {sourceRunId}</p>}
             {recentAvailable === false && <p role="status" className="text-zinc-400">No recent run input is available for this step.</p>}
             <button
               type="button"
@@ -158,7 +159,24 @@ export function StepPlaygroundDrawer({
                   <p>Branch: {result.conditionDecision.branch}{result.conditionDecision.usedFallback ? " (fallback)" : ""}{result.conditionDecision.matchedRule ? ` · ${result.conditionDecision.matchedRule}` : ""}</p>
                 )}
                 {result.output !== undefined && <pre className="overflow-auto text-[11px]">{formatAnyValueForReading(result.output) || JSON.stringify(result.output, null, 2)}</pre>}
-                {result.llmUsage && <p>Tokens: {result.llmUsage.totalTokens ?? "n/a"}</p>}
+                {result.llmUsage && (
+                  <p>
+                    Model: {result.llmUsage.model ?? "n/a"}
+                    {" · "}Prompt: {result.llmUsage.promptTokens ?? "n/a"}
+                    {" · "}Completion: {result.llmUsage.completionTokens ?? "n/a"}
+                    {" · "}Total: {result.llmUsage.totalTokens ?? "n/a"}
+                    {result.llmUsage.durationMs !== undefined ? ` · ${result.llmUsage.durationMs} ms` : ""}
+                  </p>
+                )}
+                {result.toolCalls && result.toolCalls.length > 0 && (
+                  <ul className="space-y-1">
+                    {result.toolCalls.map((call, index) => (
+                      <li key={`${call.toolId ?? call.name}-${index}`}>
+                        {call.name} · {call.status}{call.durationMs !== undefined ? ` · ${call.durationMs} ms` : ""}{call.error ? ` · ${call.error}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {result.contractViolation !== undefined && <pre className="overflow-auto text-[11px] text-amber-200">{JSON.stringify(result.contractViolation, null, 2)}</pre>}
                 {result.error && <p className="text-red-300">{result.error}</p>}
               </section>

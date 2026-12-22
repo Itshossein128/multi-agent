@@ -3,7 +3,7 @@
 import { useOptionalOrg } from "@/components/organization/OrgProvider";
 import { useOrgPath } from "@/components/organization/OrgProvider";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Upload } from "lucide-react";
 import { ARCHETYPE_DESCRIPTORS, isWorkflowArchetypeValid, resolveWorkflowArchetype, type AgentRecord, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowArchetypeConfig, type WorkflowDefinition } from "@multi-agent/types";
@@ -11,7 +11,7 @@ import { workflowService } from "@/services/workflowService";
 import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { Button } from "@/components/ui/button";
 import { deleteWorkflowConfirmMessage } from "@/lib/workflow/deleteConfirmMessage";
-import { CreateWorkflowDialog, type CreateWorkflowDialogSubmitPayload } from "@/components/workflow/CreateWorkflowDialog";
+import { CreateWorkflowDialog, type CreateWorkflowDialogMode, type CreateWorkflowDialogSubmitPayload } from "@/components/workflow/CreateWorkflowDialog";
 
 export type WorkspacePackage = {
   version?: number;
@@ -75,18 +75,35 @@ export function archetypeImportError(workflow: WorkflowDefinition): string | nul
 }
 
 export function WorkflowSwitcher() {
-  const orgId = useOptionalOrg()?.org.id ?? "none";
+  const org = useOptionalOrg()?.org;
+  const orgId = org?.id ?? "none";
+  const isViewer = org?.role === "viewer";
   const orgUrl = useOrgPath();
   const router = useRouter();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const definition = useWorkflowStore((state) => state.definition);
   const agents = useWorkflowStore(state => state.agents);
+  const tools = useWorkflowStore(state => state.tools);
+  const upsertAgentRecord = useWorkflowStore(state => state.upsertAgentRecord);
   const dirty = useWorkflowStore((state) => state.isDirty);
   const saveState = useWorkflowStore((state) => state.saveState);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createMode, setCreateMode] = useState<CreateWorkflowDialogMode>("starter");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handler = () => {
+      if (isViewer) return;
+      setError("");
+      setCreateMode("describe");
+      setCreateOpen(true);
+    };
+    window.addEventListener("studio:open-workflow-architect", handler);
+    return () => window.removeEventListener("studio:open-workflow-architect", handler);
+  }, [isViewer]);
   const workflows = useQuery({
     queryKey: ["org", orgId, "workflows", definition.id, saveState],
     queryFn: () => workflowService.listWorkflows(),
@@ -142,7 +159,8 @@ export function WorkflowSwitcher() {
           </span>
           <select
             aria-label="Saved workflow"
-            className="studio-select h-8 max-w-52 cursor-pointer truncate rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:max-w-60"
+            dir="ltr"
+            className="studio-select h-8 w-56 max-w-64 cursor-pointer truncate rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 pr-9 text-left text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:w-64"
             value={definition.id}
             disabled={busy}
             onChange={(event) => {
@@ -178,10 +196,11 @@ export function WorkflowSwitcher() {
           <Button
             size="sm"
             variant="outline"
-            disabled={busy}
+            disabled={busy || isViewer}
             onClick={() => {
               if (!canLeave()) return;
               setError("");
+              setCreateMode("starter");
               setCreateOpen(true);
             }}
             className="h-8 gap-1.5 px-2.5 text-xs"
@@ -191,9 +210,24 @@ export function WorkflowSwitcher() {
           </Button>
           <CreateWorkflowDialog
             isOpen={createOpen}
+            initialMode={createMode}
             agents={agents}
+            tools={tools}
+            readOnly={isViewer}
             submitError={error}
             isSubmitting={busy}
+            onAgentCreated={(agent) => upsertAgentRecord(agent)}
+            onArchitectCommitted={async (result) => {
+              for (const agent of result.createdAgents) {
+                upsertAgentRecord(agent);
+              }
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ["org", orgId, "workflows"] }),
+                queryClient.invalidateQueries({ queryKey: ["org", orgId, "agents"] }),
+              ]);
+              setCreateOpen(false);
+              router.push(orgUrl(`/org?workflowId=${encodeURIComponent(result.workflow.id)}`));
+            }}
             onClose={() => { if (!busy) setCreateOpen(false); }}
             onSubmit={async (payload: CreateWorkflowDialogSubmitPayload) => {
               setBusy(true);

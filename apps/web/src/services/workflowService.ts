@@ -1,5 +1,5 @@
 /** Studio persistence client. Entities live on the execution server; activeWorkflowId stays local. */
-import { assertNoCredentials, createAgentRecord, createEmptyDefinition, createToolRecord, deserializeWorkflowDefinition, isWorkflowArchetypeValid, migrateAgentRecord, migrateToolRecord, migrateWorkflowToolNodes, nowIso, removeAgentNodes, removeToolNodes, serializeWorkflowDefinition, uid, type AgentDiagnostics, type AgentRecord, type McpDiscoverResponse, type McpImportToolsRequest, type McpImportToolsResponse, type McpServerSummary, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowDefinition } from "@multi-agent/types";
+import { assertNoCredentials, createAgentRecord, createEmptyDefinition, createToolRecord, deserializeWorkflowDefinition, isWorkflowArchetypeValid, migrateAgentRecord, migrateToolRecord, migrateWorkflowToolNodes, nowIso, removeAgentNodes, removeToolNodes, serializeWorkflowDefinition, uid, type AgentDiagnostics, type AgentImpactSummary, type AgentRecord, type McpDiscoverResponse, type McpImportToolsRequest, type McpImportToolsResponse, type McpServerSummary, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowArchitectCapabilities, type WorkflowArchitectCommitRequest, type WorkflowArchitectCommitResponse, type WorkflowArchitectSynthesizeRequest, type WorkflowDefinition, type WorkflowScaffoldProposal } from "@multi-agent/types";
 import { starterWorkflow, type StarterSelection } from "@/lib/workflow/starters";
 import { publicAgent } from "../lib/publicAgent";
 import { executionApiBase, getCurrentOrgSlug } from "@/lib/orgRoute";
@@ -64,7 +64,18 @@ function isNotFound(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 404;
 }
 
-export interface CreateAgentInput { name?: string; model?: string; provider?: string; backend?: AgentRecord["backend"] }
+export interface CreateAgentInput {
+  name?: string;
+  description?: string;
+  systemPrompt?: string;
+  model?: string;
+  provider?: string;
+  backend?: AgentRecord["backend"];
+  executionMode?: AgentRecord["executionMode"];
+  maxToolSteps?: number;
+  tools?: string[];
+  enabled?: boolean;
+}
 
 /**
  * Creates a Studio client. The application uses the default instance below;
@@ -131,6 +142,46 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       await ensureImported();
       return request<AgentDiagnostics>(`/agents/${encodeURIComponent(agentId)}/diagnostics`);
     },
+    async getAgentImpact(agentId: string): Promise<AgentImpactSummary> {
+      await ensureImported();
+      return request<AgentImpactSummary>(`/agents/${encodeURIComponent(agentId)}/impact`);
+    },
+    async getArchitectCapabilities(): Promise<WorkflowArchitectCapabilities> {
+      await ensureImported();
+      return request<WorkflowArchitectCapabilities>("/workflows/architect/capabilities");
+    },
+    async synthesizeWorkflowScaffold(payload: WorkflowArchitectSynthesizeRequest): Promise<WorkflowScaffoldProposal> {
+      await ensureImported();
+      assertNoCredentials(payload);
+      return request<WorkflowScaffoldProposal>("/workflows/architect/synthesize", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+    async commitWorkflowScaffold(
+      payload: WorkflowArchitectCommitRequest,
+      options?: { idempotencyKey?: string },
+    ): Promise<WorkflowArchitectCommitResponse> {
+      const key = activeKey();
+      await ensureImported();
+      if (key !== activeKey()) throw new Error("Organization changed. Reopen the workflow.");
+      assertNoCredentials(payload);
+      const idempotencyKey = options?.idempotencyKey ?? crypto.randomUUID();
+      const response = await request<WorkflowArchitectCommitResponse>("/workflows/architect/commit", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({
+          ...payload,
+          workflow: serializeWorkflowDefinition(payload.workflow),
+        }),
+      });
+      const workflow = deserializeWorkflowDefinition(response.workflow);
+      setActiveWorkflowId(workflow.id, key);
+      return {
+        workflow,
+        createdAgents: response.createdAgents.map(publicAgent),
+      };
+    },
     async listWorkflows(): Promise<WorkflowDefinition[]> {
       await ensureImported();
       const workflows = await request<unknown[]>("/workflows");
@@ -185,8 +236,7 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       if (archetype !== undefined && !isWorkflowArchetypeValid(archetype)) {
         throw new Error("Workflow archetype must match archetypeConfig.category");
       }
-      if (starter && archetype !== "linear-pipeline") throw new Error("Starters require a linear pipeline.");
-      const body = starter ? { workflow: starterWorkflow(trimmed, starter) } : archetype ? { name: trimmed, archetype } : { name: trimmed };
+      const body = starter ? { workflow: starterWorkflow(trimmed, starter, archetype) } : archetype ? { name: trimmed, archetype } : { name: trimmed };
       assertNoCredentials(body);
       const created = await request<WorkflowDefinition>("/workflows", {
         method: "POST",

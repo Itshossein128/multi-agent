@@ -20,6 +20,7 @@ export * from "./dataflowProjection";
 export * from "./edgeContractDiagnostics";
 export * from "./agentContextPreview";
 export * from "./replayPlaygroundFork";
+export * from "./authoringTopology";
 import type { ToolRecord } from "./toolConfiguration";
 import type { NodeContract, NodeResultEnvelope } from "./nodeContract";
 import type { WorkflowArchetypeCategory, WorkflowArchetypeConfig } from "./archetype";

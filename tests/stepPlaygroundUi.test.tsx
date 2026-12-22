@@ -106,6 +106,40 @@ describe("StepPlaygroundDrawer", () => {
     await splitView.unmount();
   });
 
+  test("renders tool calls, full llm usage, and reused source run provenance", async () => {
+    mockRecent.mockResolvedValue({ available: true, sourceRunId: "run-42", input: { topic: "reused" } });
+    mockTrial.mockResolvedValue({
+      status: "completed",
+      workflowId: "wf-1",
+      nodeId: "n",
+      nodeType: "agent",
+      durationMs: 18,
+      confirmed: true,
+      requiredEffects: ["model_quota"],
+      output: { ok: true },
+      llmUsage: { model: "gpt-test", promptTokens: 11, completionTokens: 7, totalTokens: 18, durationMs: 9 },
+      toolCalls: [{ toolId: "echo", name: "Echo", status: "completed", durationMs: 3 }],
+    });
+    const view = await renderUi(
+      <StepPlaygroundDrawer open workflowId="wf-1" node={agentNode()} isWorkflowDirty={false} onSaveWorkflow={async () => undefined} onClose={() => undefined} />,
+    );
+    await act(async () => {
+      [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Load input from recent run")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(view.container.textContent).toContain("run-42");
+    await act(async () => {
+      [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Run trial")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(view.container.textContent).toContain("Echo");
+    expect(view.container.textContent).toContain("gpt-test");
+    expect(view.container.textContent).toContain("11");
+    expect(view.container.textContent).toContain("7");
+    expect(view.container.textContent).toContain("18");
+    await view.unmount();
+  });
+
   test("aborts an in-flight trial when the drawer closes", async () => {
     let aborted = false;
     mockTrial.mockImplementation((_body: unknown, signal?: AbortSignal) => new Promise((_resolve, reject) => {

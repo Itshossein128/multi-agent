@@ -567,6 +567,9 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
                 <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 {retrying ? "Retrying…" : "Retry run"}
               </Button>
+            </>
+          )}
+          {(run?.status === "failed" || run?.status === "cancelled" || run?.status === "completed") && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -586,7 +589,6 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
               >
                 Restart from start
               </Button>
-            </>
           )}
           {runActive && (
             <Button variant="destructive" size="sm" onClick={() => setCancelDialogOpen(true)}>
@@ -902,7 +904,7 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
             Event timeline
           </h2>
           <ExecutionTimeline
-            events={[...replay.prefixEvents]}
+            events={[...events]}
             emptyMessage="Waiting for execution events…"
             nodeFilter={selectedNodeId}
             onClearNodeFilter={() => setSelectedNodeId(null)}
@@ -920,6 +922,10 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
             checkpoints={checkpoints?.checkpoints}
             forkEligible={Boolean(checkpoints?.forkEligible)}
             onOpenFork={(nodeId, attempt, checkpoint) => setForkTarget({ nodeId, attempt, checkpoint })}
+            onRestartFromStart={() => {
+              void runService.retryRun(runId, "restart").then((created) => router.push(orgUrl(`/runs/${encodeURIComponent(created.runId)}`)));
+            }}
+            onTestThisStep={(id) => setPlaygroundNodeId(id)}
           />
         )}
         {run && forkTarget && definition?.nodes.find((node) => node.id === forkTarget.nodeId) && (

@@ -126,7 +126,15 @@ function UpstreamResultsField({ node }: { node: WorkflowNode }) {
   );
 }
 
-export function AgentForm({ node }: { node: WorkflowNode }) {
+export function AgentForm({
+  node,
+  onEditAgentInline,
+  onCreateAgentInline,
+}: {
+  node: WorkflowNode;
+  onEditAgentInline?: (agentId: string, nodeId: string) => void;
+  onCreateAgentInline?: (nodeId: string) => void;
+}) {
   const config = node.config as AgentNodeConfig;
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
@@ -163,10 +171,10 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
 
   const openRegistryEditor = () => {
     if (!agent) return;
-    const ok = window.confirm(
-      `Editing "${agent.name}" in the Agent Registry changes the shared base agent for every workflow step that uses it. Continue?`
-    );
-    if (!ok) return;
+    if (onEditAgentInline) {
+      onEditAgentInline(agent.id, node.id);
+      return;
+    }
     router.push(orgUrl(`/org/agents/${encodeURIComponent(agent.id)}`));
   };
 
@@ -196,6 +204,17 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
             Step settings below apply only to this node. Shared defaults live in the registry.
           </p>
         </Field>
+
+        {!agent && onCreateAgentInline && (
+          <button
+            type="button"
+            data-testid="create-agent-inline"
+            className="w-full rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-200 transition-colors hover:border-indigo-400/60 hover:bg-indigo-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+            onClick={() => onCreateAgentInline(node.id)}
+          >
+            + Create Agent Inline
+          </button>
+        )}
 
         {agent && (
           <>
@@ -251,11 +270,11 @@ export function AgentForm({ node }: { node: WorkflowNode }) {
 
             <button
               type="button"
-              data-testid="edit-agent-in-registry"
+              data-testid="edit-agent-inline"
               className="w-full rounded-lg border border-zinc-700/80 bg-zinc-900/80 px-3 py-1.5 text-xs font-medium text-indigo-300 transition-colors hover:border-indigo-500/40 hover:bg-zinc-800 hover:text-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
               onClick={openRegistryEditor}
             >
-              Edit Agent in Registry
+              Edit Agent Inline
             </button>
           </>
         )}

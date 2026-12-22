@@ -1,4 +1,4 @@
-import { assertNoCredentials, createAgentRecord, migrateAgentRecord, nowIso, removeAgentNodes, uid, type AgentDiagnosticDetails, type AgentDiagnosticStatus, type AgentDiagnostics, type AgentRecord } from "@multi-agent/types";
+import { assertNoCredentials, createAgentRecord, migrateAgentRecord, nowIso, removeAgentNodes, uid, type AgentDiagnosticDetails, type AgentDiagnosticStatus, type AgentDiagnostics, type AgentImpactSummary, type AgentRecord, type AgentWorkflowImpactEntry } from "@multi-agent/types";
 import { cliExecutableAvailable, defaultCliExecutable, resolveCliSpawnExecutable, cliRuntimePolicyFromEnvironment, localAgyExecutable, type CliWorkerMode } from "../../../../../src/agents/runtime/cliAgentExecutor";
 import { assertContainerWorkerConfiguration, containerWorkerPolicyFromEnvironment, localGrokProxy } from "../../../../../src/agents/runtime/workerRuntime";
 import { assertExecutionPolicy, withResolvedWorkspaceRoot } from "../../../../../src/agents/runtime/executionPolicy";
@@ -549,6 +549,41 @@ export class AgentService {
     const agent = createAgentRecord(body);
     requireCredentialMutationPermission(principal, agent);
     return this.store.insertAgent(agent, principal);
+  }
+
+  async impact(id: string, principal: RequestPrincipal): Promise<AgentImpactSummary> {
+    await this.get(id, principal);
+    const workflows = await this.store.listWorkflows(principal);
+    const impacted: AgentWorkflowImpactEntry[] = [];
+    let totalSteps = 0;
+    for (const workflow of workflows) {
+      const stepIds: string[] = [];
+      for (const node of workflow.nodes) {
+        if (node.type === "agent" && (node.config as { agentId?: string | null }).agentId === id) {
+          stepIds.push(node.id);
+        } else if (
+          node.type === "dynamic_fanout" &&
+          (node.config as { targetAgentId?: string | null }).targetAgentId === id
+        ) {
+          stepIds.push(node.id);
+        }
+      }
+      if (stepIds.length > 0) {
+        totalSteps += stepIds.length;
+        impacted.push({
+          workflowId: workflow.id,
+          workflowName: workflow.name || workflow.id,
+          stepCount: stepIds.length,
+          stepIds,
+        });
+      }
+    }
+    return {
+      agentId: id,
+      workflowCount: impacted.length,
+      stepCount: totalSteps,
+      workflows: impacted,
+    };
   }
 
   async duplicate(id: string, principal: RequestPrincipal) {

@@ -5,6 +5,8 @@ import { resolveRequestPrincipal } from "../auth/principal";
 import type { PrincipalResolver } from "../auth/authorization";
 import { requireOrganizationContext, requirePrincipal, respondWithApiError, type PrincipalVariables } from "./shared/http";
 import { WorkflowService } from "./studio/workflowService";
+import { WorkflowArchitectService, type WorkflowArchitectServiceOptions } from "./studio/workflowArchitectService";
+import { registerWorkflowArchitectRoutes } from "./studio/workflowArchitectRoutes";
 import { AgentService } from "./studio/agentService";
 import { StudioToolService, type StudioToolServiceOptions } from "./studio/toolService";
 import { TaskService } from "./studio/taskService";
@@ -23,7 +25,7 @@ import { registerWebhookTriggerRoutes } from "./studio/webhookTriggerRoutes";
 import { OrganizationProfileService } from "./studio/organizationProfileService";
 import { registerOrganizationProfileRoutes } from "./studio/organizationProfileRoutes";
 import { InMemoryOrganizationStore, type OrganizationStore } from "../organization/organizationStore";
-import { OrganizationService } from "../organization/organizationService";
+import { OrganizationService, type OrganizationMemoryMetadataProvider } from "../organization/organizationService";
 import type { OrganizationUnitOfWork } from "../organization/organizationUnitOfWork";
 import { registerOrganizationRoutes } from "../organization/organizationRoutes";
 import { InMemoryBudgetStore, type BudgetStore } from "../budgets/budgetStore";
@@ -42,9 +44,12 @@ export function createStudioRouter(
   organizationUnitOfWork?: OrganizationUnitOfWork,
   purgeWorker?: OrganizationPurgeWorker,
   toolServiceOptions?: StudioToolServiceOptions,
+  architectOptions?: WorkflowArchitectServiceOptions,
+  memoryMetadataProvider?: OrganizationMemoryMetadataProvider,
 ) {
   const app = new Hono<{ Variables: PrincipalVariables }>();
   const workflows = new WorkflowService(store);
+  const architect = new WorkflowArchitectService(store, architectOptions);
   const agents = new AgentService(store);
   const tools = new StudioToolService(store, toolServiceOptions);
   const tasks = new TaskService(store, executor);
@@ -57,6 +62,7 @@ export function createStudioRouter(
   app.onError(respondWithApiError);
 
   // Delegate route registration to domain-specific modules (SRP + OCP).
+  registerWorkflowArchitectRoutes(app, architect);
   registerWorkflowRoutes(app, workflows);
   registerAgentRoutes(app, agents, store);
   registerToolRoutes(app, tools);
@@ -69,7 +75,7 @@ export function createStudioRouter(
   registerTaskCommentRoutes(app, store);
   registerRoutineRoutes(app, store);
   registerWebhookTriggerRoutes(app, store);
-  registerOrganizationRoutes(app, new OrganizationService(organizationStore, store, executor, organizationUnitOfWork));
+  registerOrganizationRoutes(app, new OrganizationService(organizationStore, store, executor, organizationUnitOfWork, memoryMetadataProvider));
   registerBudgetRoutes(app, new BudgetService(budgetStore, store));
 
   return app;
