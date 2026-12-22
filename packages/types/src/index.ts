@@ -61,7 +61,7 @@ export type AgentBackend =
     model?: string;
     executable?: string;
     args?: string[];
-    /** Optional typed settings. Codex currently supports `reasoningEffort` only. */
+    /** Optional typed settings. Codex and Antigravity support `reasoningEffort` only. */
     settings?: AgentModelSettings;
   }
   | {
@@ -90,8 +90,10 @@ export type AgentBackend =
 
 export type AgentBackendType = AgentBackend["type"];
 
+import type { ReasoningEffortValue } from "./capabilityCatalog";
+
 export interface AgentModelSettings {
-  reasoningEffort?: "low" | "medium" | "high";
+  reasoningEffort?: ReasoningEffortValue;
   temperature?: number;
   topP?: number;
   maxTokens?: number;
@@ -1468,7 +1470,28 @@ export interface RunCreateResponse {
 
 export interface AgentTestRequest { agent: AgentRecord; input: Record<string, unknown> }
 
-export { ConfigurationValidationError, assertNoCredentials, credentialIssues, validateAgent, modelSettingsSchema, API_PROVIDER_SCHEMAS, removeAgentNodes } from "./agentConfiguration";
+export { ConfigurationValidationError, assertNoCredentials, credentialIssues, validateAgent, reasoningEffortOptions, modelSettingsSchema, API_PROVIDER_SCHEMAS, removeAgentNodes } from "./agentConfiguration";
+
+export {
+  REASONING_EFFORT_SLUG_PATTERN,
+  PROVIDER_ID_PATTERN,
+  isValidReasoningEffortValue,
+  isValidProviderId,
+  isValidModelId,
+  isDiscoverableBackendType,
+  isCustomCatalogKind,
+  type CatalogSource,
+  type DiscoverableBackendType,
+  type KnownReasoningEffort,
+  type ReasoningEffortValue,
+  type DiscoveredProvider,
+  type DiscoveredModel,
+  type DiscoveredReasoningEffort,
+  type ProviderCatalogResponse,
+  type ModelCatalogResponse,
+  type CustomCatalogKind,
+  type CustomCatalogEntry,
+} from "./capabilityCatalog";
 
 export {
   resolveEffectiveAgentStepConfig,

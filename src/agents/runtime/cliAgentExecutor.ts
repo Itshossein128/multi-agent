@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
-import { nowIso, type AgentBackend, type AgentRecord, type AgentSessionState } from "@multi-agent/types";
+import { isValidReasoningEffortValue, nowIso, reasoningEffortOptions, type AgentBackend, type AgentRecord, type AgentSessionState } from "@multi-agent/types";
 import type { AgentExecutionEvent, AgentExecutionInput, AgentExecutor } from "./types";
 import { AgentExecutionFailedError } from "./errors";
 import type { WorkerRuntime, WorkerSpec } from "./workerRuntime";
@@ -602,7 +602,7 @@ function commandArgs(backend: Extract<AgentBackend, { type: "cli" }>, workerMode
         : backend.provider === "grok"
           ? grokArgs(explicit)
           : backend.provider === "agy"
-            ? agyArgs(explicit)
+            ? agyArgs(explicit, backend.settings?.reasoningEffort)
             : [...(explicit ?? [])];
   if (backend.model && !args.some((arg) => arg === "--model" || arg === "-m" || arg.startsWith("--model="))) {
     if (args[args.length - 1] === "-") {
@@ -622,12 +622,27 @@ const AGY_BLOCKED_FLAGS = new Set([
   "--remote-control",
 ]);
 
-export function agyArgs(explicit: string[] | undefined): string[] {
+export function agyArgs(explicit: string[] | undefined, effort?: string): string[] {
+  const known = reasoningEffortOptions({ type: "cli", provider: "agy" });
+  const selected = known.find((value) => value === effort);
+  if (effort !== undefined && effort !== "" && !selected) {
+    if (isValidReasoningEffortValue(effort)) {
+      console.warn(`[cliAgentExecutor] Ignoring unsupported custom reasoningEffort "${effort}" for provider "agy".`);
+    } else {
+      console.warn("[cliAgentExecutor] Ignoring invalid reasoningEffort value for provider \"agy\".");
+    }
+  }
   const custom = [...(explicit ?? [])];
   const filtered: string[] = [];
 
   for (let i = 0; i < custom.length; i++) {
     const arg = custom[i];
+
+    // A structured selection takes precedence over manually supplied flags.
+    if (selected && (arg === "--effort" || arg.startsWith("--effort="))) {
+      if (arg === "--effort" && custom[i + 1] && !custom[i + 1].startsWith("-")) i++;
+      continue;
+    }
 
     if (AGY_BLOCKED_FLAGS.has(arg)) {
       continue;
@@ -669,6 +684,7 @@ export function agyArgs(explicit: string[] | undefined): string[] {
     filtered.push(arg);
   }
 
+  if (selected) filtered.unshift("--effort", selected);
   return ["--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", ...filtered];
 }
 
@@ -1037,7 +1053,14 @@ export function applyCodexReasoningEffortArgs(
   if (backend.provider.toLowerCase() !== "codex") return args;
   const effort = backend.settings?.reasoningEffort;
   if (effort === undefined) return args;
-  if (!CODEX_REASONING_EFFORT_VALUES.has(effort)) return args;
+  if (!CODEX_REASONING_EFFORT_VALUES.has(effort)) {
+    if (effort !== "" && isValidReasoningEffortValue(effort)) {
+      console.warn(`[cliAgentExecutor] Ignoring unsupported custom reasoningEffort "${effort}" for provider "codex".`);
+    } else if (effort !== "") {
+      console.warn("[cliAgentExecutor] Ignoring invalid reasoningEffort value for provider \"codex\".");
+    }
+    return args;
+  }
 
   const cleaned = stripCodexReasoningEffortArgs(args);
   const override = ["-c", `model_reasoning_effort="${effort}"`];
@@ -1173,7 +1196,7 @@ export function sessionCommandArgs(
     return { args: base, provisionalSessionId };
   }
   if (backend.provider === "agy") {
-    const base = agyArgs(explicit);
+    const base = agyArgs(explicit, backend.settings?.reasoningEffort);
     if (backend.model && !base.some((arg) => arg === "--model" || arg === "-m")) {
       base.push("--model", backend.model);
     }

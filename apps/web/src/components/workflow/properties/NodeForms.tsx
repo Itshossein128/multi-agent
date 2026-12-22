@@ -906,16 +906,110 @@ export function MemoryForm({ node }: { node: WorkflowNode }) {
 export function ConditionForm({ node }: { node: WorkflowNode }) {
   const config = node.config as ConditionNodeConfig;
   const updateNodeConfig = useWorkflowStore((s) => s.updateNodeConfig);
+  const updateEdge = useWorkflowStore((s) => s.updateEdge);
+  const removeEdges = useWorkflowStore((s) => s.removeEdges);
+  const edges = useWorkflowStore((s) => s.definition.edges);
+
+  const declaredKeys = new Set(
+    config.branches.map((branch) => branch.key.trim()).filter(Boolean)
+  );
+  const orphanedEdges = edges.filter(
+    (edge) =>
+      edge.source === node.id &&
+      edge.kind === "conditional" &&
+      Boolean(edge.branchKey) &&
+      !declaredKeys.has(edge.branchKey)
+  );
 
   const updateBranch = (index: number, patch: Partial<{ key: string; label: string }>) => {
+    const previous = config.branches[index];
     const branches = config.branches.map((branch, i) =>
       i === index ? { ...branch, ...patch } : branch
     );
-    updateNodeConfig(node.id, { branches });
+    const configPatch: Partial<ConditionNodeConfig> = { branches };
+
+    if (patch.key !== undefined && previous && previous.key !== patch.key) {
+      const oldKey = previous.key;
+      const newKey = patch.key;
+      if (oldKey) {
+        if (config.unknownRoute === oldKey) configPatch.unknownRoute = newKey || undefined;
+        if (config.errorRoute === oldKey) configPatch.errorRoute = newKey || undefined;
+        // Keep outgoing conditional edges in sync when a branch key is renamed.
+        for (const edge of edges) {
+          if (edge.source === node.id && edge.kind === "conditional" && edge.branchKey === oldKey) {
+            updateEdge(edge.id, {
+              branchKey: newKey,
+              ...(edge.label === oldKey ? { label: newKey } : {}),
+            });
+          }
+        }
+      }
+    }
+
+    updateNodeConfig(node.id, configPatch);
+  };
+
+  const removeBranch = (index: number) => {
+    const removed = config.branches[index];
+    const branches = config.branches.filter((_, i) => i !== index);
+    const configPatch: Partial<ConditionNodeConfig> = { branches };
+    if (removed?.key) {
+      if (config.unknownRoute === removed.key) configPatch.unknownRoute = undefined;
+      if (config.errorRoute === removed.key) configPatch.errorRoute = undefined;
+      const staleIds = edges
+        .filter(
+          (edge) =>
+            edge.source === node.id &&
+            edge.kind === "conditional" &&
+            edge.branchKey === removed.key
+        )
+        .map((edge) => edge.id);
+      if (staleIds.length > 0) removeEdges(staleIds);
+    }
+    updateNodeConfig(node.id, configPatch);
   };
 
   return (
     <PanelSection title="Condition Routing">
+      {orphanedEdges.length > 0 ? (
+        <div
+          data-testid="orphaned-condition-edges"
+          className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-amber-200">
+              Unmatched outgoing edges ({orphanedEdges.length})
+            </span>
+            {orphanedEdges.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => removeEdges(orphanedEdges.map((edge) => edge.id))}
+                className="rounded border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/20 cursor-pointer"
+              >
+                Remove all
+              </button>
+            ) : null}
+          </div>
+          <div className="space-y-1">
+            {orphanedEdges.map((edge) => (
+              <div
+                key={edge.id}
+                className="flex items-center justify-between gap-2 text-[11px] text-amber-100/90"
+              >
+                <span className="truncate font-mono">{edge.branchKey}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove unmatched edge ${edge.branchKey}`}
+                  onClick={() => removeEdges([edge.id])}
+                  className="shrink-0 rounded border border-red-400/40 px-1.5 py-0.5 text-[10px] text-red-300 hover:bg-red-500/15 cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="space-y-2">
         <span className={labelClass}>Branches (outgoing paths)</span>
         {config.branches.map((branch, index) => (
@@ -940,11 +1034,7 @@ export function ConditionForm({ node }: { node: WorkflowNode }) {
               type="button"
               aria-label={`Remove branch ${index + 1}`}
               title="Remove branch"
-              onClick={() =>
-                updateNodeConfig(node.id, {
-                  branches: config.branches.filter((_, i) => i !== index),
-                })
-              }
+              onClick={() => removeBranch(index)}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800/80 text-zinc-400 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

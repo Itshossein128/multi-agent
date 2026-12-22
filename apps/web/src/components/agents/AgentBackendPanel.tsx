@@ -1,14 +1,28 @@
 "use client";
 
-import { AlertTriangle, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, BookmarkPlus, Loader2, RefreshCw, RotateCcw } from "lucide-react";
 import {
+  isValidModelId,
+  isValidProviderId,
+  isValidReasoningEffortValue,
   modelSettingsSchema,
+  reasoningEffortOptions,
   type AgentBackend,
   type AgentExecutionMode,
   type AgentExecutionPolicy,
   type AgentModelSettings,
+  type CatalogSource,
+  type DiscoveredModel,
+  type DiscoveredProvider,
+  type DiscoveredReasoningEffort,
 } from "@multi-agent/types";
 import { BACKEND_PROVIDERS, emptyBackend } from "@/lib/agentConfiguration";
+import {
+  fetchModelCapabilities,
+  fetchProviderCapabilities,
+  saveCustomCatalogEntry,
+} from "@/lib/capabilityDiscovery";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass, Section } from "./AgentFields";
 
@@ -44,6 +58,15 @@ const CURATED_MODEL_SUGGESTIONS: Record<string, string[]> = {
     "llama-3.3-70b-instruct",
     "deepseek-r1-distill-qwen-14b",
   ],
+  agy: [
+    "neon",
+    "gemini-4-neon-low",
+    "gemini-4-neon-medium",
+    "gemini-4-neon-high",
+    "gemini-4-neon-xhigh",
+    "gemini-3-pro-high",
+    "gemini-3-flash-low",
+  ],
   codex: ["o3", "o4-mini", "gpt-4.1", "gpt-5"],
   "claude-code": [
     "claude-sonnet-4-20250514",
@@ -54,7 +77,7 @@ const CURATED_MODEL_SUGGESTIONS: Record<string, string[]> = {
   cursor: ["composer-2.5", "grok-4.7"],
 };
 
-function modelSuggestionsFor(backend: AgentBackend): string[] {
+function curatedModelSuggestionsFor(backend: AgentBackend): string[] {
   if (backend.type !== "api" && backend.type !== "cli" && backend.type !== "local") {
     return [];
   }
@@ -65,11 +88,38 @@ function modelSuggestionsFor(backend: AgentBackend): string[] {
   if (backend.type === "local") {
     return [...CURATED_MODEL_SUGGESTIONS.ollama, ...CURATED_MODEL_SUGGESTIONS.lmstudio];
   }
-  return [
-    ...CURATED_MODEL_SUGGESTIONS.openai,
-    ...CURATED_MODEL_SUGGESTIONS.anthropic,
-    ...CURATED_MODEL_SUGGESTIONS.gemini,
-  ];
+  return [];
+}
+
+function formatEffortLabel(value: string): string {
+  if (value === "xhigh") return "XHigh";
+  return value.length > 0 ? value[0].toUpperCase() + value.slice(1) : value;
+}
+
+function SourceBadge({ source }: { source: CatalogSource | "mixed" }) {
+  const label =
+    source === "live"
+      ? "Live"
+      : source === "mixed"
+        ? "Live + Manual"
+        : source === "manual"
+          ? "Manual"
+          : "Curated fallback";
+  const tone =
+    source === "live" || source === "mixed"
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 [html[data-appearance='light']_&]:text-emerald-700"
+      : source === "manual"
+        ? "border-sky-500/30 bg-sky-500/10 text-sky-300 [html[data-appearance='light']_&]:text-sky-700"
+        : "border-amber-500/30 bg-amber-500/10 text-amber-300 [html[data-appearance='light']_&]:text-amber-700";
+
+  return (
+    <span
+      data-testid="capability-source-badge"
+      className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${tone}`}
+    >
+      {label}
+    </span>
+  );
 }
 
 export function AgentBackendPanel({
@@ -87,120 +137,486 @@ export function AgentBackendPanel({
   onExecutionModeChange?: (mode: AgentExecutionMode | undefined) => void;
   onMaxToolStepsChange?: (steps: number | undefined) => void;
 }) {
-  const modelSuggestions = modelSuggestionsFor(backend);
-  const isOpenAiApi =
-    backend.type === "api" && backend.provider.trim().toLowerCase() === "openai";
+  const discoverableBackend =
+    backend.type === "cli" || backend.type === "api" || backend.type === "local" ? backend : null;
+  const discoverable = discoverableBackend !== null;
+  const backendType = discoverableBackend?.type ?? null;
+  const providerValue = discoverableBackend?.provider ?? "";
+  const localBaseUrl = backend.type === "local" ? (backend.baseUrl ?? "") : "";
+  const cliExecutable = backend.type === "cli" ? (backend.executable ?? "") : "";
+
+  const [discoveredProviders, setDiscoveredProviders] = useState<DiscoveredProvider[]>([]);
+  const [providersLoading, setProvidersLoading] = useState(false);
+  const [discoveredModels, setDiscoveredModels] = useState<DiscoveredModel[]>([]);
+  const [discoveredEfforts, setDiscoveredEfforts] = useState<DiscoveredReasoningEffort[]>([]);
+  const [modelsSource, setModelsSource] = useState<"live" | "curated" | "mixed">("curated");
+  const [modelsMessage, setModelsMessage] = useState<string | null>(null);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [customSaveNotice, setCustomSaveNotice] = useState<string | null>(null);
+
+  const providersAbortRef = useRef<AbortController | null>(null);
+  const modelsAbortRef = useRef<AbortController | null>(null);
+
+  const loadProviders = useCallback(async (type: "cli" | "api" | "local", refresh = false) => {
+    providersAbortRef.current?.abort();
+    const controller = new AbortController();
+    providersAbortRef.current = controller;
+    setProvidersLoading(true);
+    try {
+      const catalog = await fetchProviderCapabilities(type, { refresh, signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setDiscoveredProviders(catalog.providers);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setDiscoveredProviders([]);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setProvidersLoading(false);
+      }
+    }
+  }, []);
+
+  const loadModels = useCallback(
+    async (
+      type: "cli" | "api" | "local",
+      provider: string,
+      baseUrl: string,
+      executable: string,
+      refresh = false,
+    ) => {
+      const trimmed = provider.trim();
+      if (!trimmed || !isValidProviderId(trimmed)) {
+        modelsAbortRef.current?.abort();
+        setDiscoveredModels([]);
+        setDiscoveredEfforts([]);
+        setModelsSource("curated");
+        setModelsMessage(null);
+        setModelsLoading(false);
+        return;
+      }
+
+      modelsAbortRef.current?.abort();
+      const controller = new AbortController();
+      modelsAbortRef.current = controller;
+      setModelsLoading(true);
+      try {
+        const catalog = await fetchModelCapabilities({
+          type,
+          provider: trimmed,
+          baseUrl: baseUrl || undefined,
+          executable: executable || undefined,
+          refresh,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setDiscoveredModels(catalog.models);
+          setDiscoveredEfforts(catalog.reasoningEfforts);
+          setModelsSource(catalog.source);
+          setModelsMessage(catalog.message ?? null);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setDiscoveredModels([]);
+          setDiscoveredEfforts([]);
+          setModelsSource("curated");
+          setModelsMessage("Discovery unavailable; showing curated defaults.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setModelsLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!backendType) return;
+    void loadProviders(backendType, false);
+    return () => {
+      providersAbortRef.current?.abort();
+    };
+  }, [backendType, loadProviders]);
+
+  useEffect(() => {
+    if (!backendType) return;
+    const timer = setTimeout(() => {
+      void loadModels(backendType, providerValue, localBaseUrl, cliExecutable, false);
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      modelsAbortRef.current?.abort();
+    };
+  }, [backendType, providerValue, localBaseUrl, cliExecutable, loadModels]);
+
+  const handleRefresh = useCallback(() => {
+    if (!backendType) return;
+    void loadProviders(backendType, true);
+    void loadModels(backendType, providerValue, localBaseUrl, cliExecutable, true);
+  }, [backendType, providerValue, localBaseUrl, cliExecutable, loadProviders, loadModels]);
+
+  const providerSuggestions = useMemo(() => {
+    if (!discoverable) return [] as Array<{ id: string; label?: string; available?: boolean; source?: CatalogSource }>;
+    const byId = new Map<string, { id: string; label?: string; available?: boolean; source?: CatalogSource }>();
+    for (const p of discoveredProviders) {
+      byId.set(p.id.toLowerCase(), {
+        id: p.id,
+        label: p.label,
+        available: p.available,
+        source: p.source,
+      });
+    }
+    for (const fallbackId of BACKEND_PROVIDERS[backend.type]) {
+      if (!byId.has(fallbackId.toLowerCase())) {
+        byId.set(fallbackId.toLowerCase(), { id: fallbackId, source: "curated" });
+      }
+    }
+    return Array.from(byId.values());
+  }, [discoverable, discoveredProviders, backend.type]);
+
+  const modelSuggestions = useMemo(() => {
+    const byId = new Map<string, DiscoveredModel>();
+    for (const m of discoveredModels) {
+      byId.set(m.id.toLowerCase(), m);
+    }
+    for (const fallbackId of curatedModelSuggestionsFor(backend)) {
+      if (!byId.has(fallbackId.toLowerCase())) {
+        byId.set(fallbackId.toLowerCase(), { id: fallbackId, source: "curated" });
+      }
+    }
+    return Array.from(byId.values());
+  }, [discoveredModels, backend]);
+
+  const effortSuggestions = useMemo(() => {
+    if (!discoverableBackend) return [] as DiscoveredReasoningEffort[];
+    const byValue = new Map<string, DiscoveredReasoningEffort>();
+    // Prefer per-model discovered efforts if the selected model declares them.
+    const currentModel = (discoverableBackend.model ?? "").trim().toLowerCase();
+    const matchedModel = discoveredModels.find((m) => m.id.toLowerCase() === currentModel);
+    if (matchedModel?.reasoningEfforts && matchedModel.reasoningEfforts.length > 0) {
+      for (const value of matchedModel.reasoningEfforts) {
+        byValue.set(value.toLowerCase(), { value, label: formatEffortLabel(value), source: matchedModel.source });
+      }
+    }
+    for (const e of discoveredEfforts) {
+      if (!byValue.has(e.value.toLowerCase())) {
+        byValue.set(e.value.toLowerCase(), e);
+      }
+    }
+    for (const defaultEffort of reasoningEffortOptions(discoverableBackend)) {
+      if (!byValue.has(defaultEffort.toLowerCase())) {
+        byValue.set(defaultEffort.toLowerCase(), {
+          value: defaultEffort,
+          label: formatEffortLabel(defaultEffort),
+          source: "curated",
+        });
+      }
+    }
+    return Array.from(byValue.values());
+  }, [discoverableBackend, discoveredEfforts, discoveredModels]);
+
+  const isCustomProvider =
+    discoverable &&
+    providerValue.trim().length > 0 &&
+    !providerSuggestions.some((p) => p.id.toLowerCase() === providerValue.trim().toLowerCase());
+
+  const currentModelValue = discoverableBackend?.model ?? "";
+  const isCustomModel =
+    discoverable &&
+    currentModelValue.trim().length > 0 &&
+    !modelSuggestions.some((m) => m.id.toLowerCase() === currentModelValue.trim().toLowerCase());
+
+  const currentEffortValue = discoverableBackend?.settings?.reasoningEffort ?? "";
+  const isCustomEffort =
+    discoverable &&
+    currentEffortValue.trim().length > 0 &&
+    !effortSuggestions.some((e) => e.value.toLowerCase() === currentEffortValue.trim().toLowerCase());
+
+  const activeProviderEntry = discoverable
+    ? discoveredProviders.find((p) => p.id.toLowerCase() === providerValue.trim().toLowerCase())
+    : undefined;
+
+  const rememberCustom = async (kind: "provider" | "model" | "reasoningEffort", value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    setCustomSaveNotice(null);
+    try {
+      await saveCustomCatalogEntry({
+        kind,
+        provider: kind === "provider" ? undefined : providerValue.trim() || undefined,
+        value: trimmed,
+      });
+      setCustomSaveNotice(`Saved "${trimmed}" for your organization.`);
+      if (backendType) {
+        if (kind === "provider") {
+          void loadProviders(backendType, true);
+        } else {
+          void loadModels(backendType, providerValue, localBaseUrl, cliExecutable, true);
+        }
+      }
+    } catch (err) {
+      setCustomSaveNotice(err instanceof Error ? err.message : "Could not save custom entry.");
+    }
+  };
+
+  const effortFieldHint = isCustomEffort
+    ? "Custom reasoning effort value (retained on refresh)."
+    : effortSuggestions.length > 0
+      ? "Select a suggestion or type a custom effort slug."
+      : "Optional. Type a custom effort slug if supported.";
+
+  const providerSource: CatalogSource = isCustomProvider
+    ? "manual"
+    : activeProviderEntry?.source ?? "curated";
+
+  const modelSource: CatalogSource | "mixed" = isCustomModel ? "manual" : modelsSource;
+
+  const effortSource: CatalogSource = isCustomEffort
+    ? "manual"
+    : effortSuggestions.find((e) => e.value.toLowerCase() === currentEffortValue.trim().toLowerCase())?.source ??
+      (currentEffortValue ? "manual" : "curated");
+
+  const modelValidationError =
+    discoverable && currentModelValue.length > 0 && !isValidModelId(currentModelValue)
+      ? "Model ID cannot contain whitespace or control characters (max 128 chars)."
+      : null;
+
+  const providerValidationError =
+    discoverable && providerValue.length > 0 && !isValidProviderId(providerValue)
+      ? "Provider ID cannot contain whitespace or control characters (max 128 chars)."
+      : null;
+
+  const effortValidationError =
+    discoverable && currentEffortValue.length > 0 && !isValidReasoningEffortValue(currentEffortValue)
+      ? "Effort must be 1–64 chars matching [A-Za-z0-9][A-Za-z0-9._:-]*."
+      : null;
 
   return (
     <Section
       title="Execution backend"
       description="Runtime adapter, model parameters, and transport configuration. Authentication stays server-owned."
     >
-      <Field label="Backend type">
-        <select
-          className={fieldClass}
-          value={backend.type}
-          onChange={(event) => {
-            const type = event.target.value as AgentBackend["type"];
-            if (
-              type !== backend.type &&
-              window.confirm(
-                "Changing backend type removes the current backend-specific configuration. Execution permissions will stay unchanged. Continue?",
-              )
-            ) {
-              onChange(emptyBackend(type));
-            }
-          }}
-        >
-          <option value="api">API</option>
-          <option value="cli">CLI</option>
-          <option value="local">Local</option>
-          <option value="process">Process</option>
-          <option value="webhook">Webhook</option>
-        </select>
-      </Field>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-[200px] flex-1">
+          <Field label="Backend type">
+            <select
+              className={fieldClass}
+              value={backend.type}
+              onChange={(event) => {
+                const type = event.target.value as AgentBackend["type"];
+                if (
+                  type !== backend.type &&
+                  window.confirm(
+                    "Changing backend type removes the current backend-specific configuration. Execution permissions will stay unchanged. Continue?",
+                  )
+                ) {
+                  onChange(emptyBackend(type));
+                }
+              }}
+            >
+              <option value="api">API</option>
+              <option value="cli">CLI</option>
+              <option value="local">Local</option>
+              <option value="process">Process</option>
+              <option value="webhook">Webhook</option>
+            </select>
+          </Field>
+        </div>
+        {discoverable ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={providersLoading || modelsLoading}
+            className="h-9 gap-1.5 text-xs"
+            aria-label="Refresh capabilities"
+          >
+            {providersLoading || modelsLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            Refresh
+          </Button>
+        ) : null}
+      </div>
 
       {(backend.type === "api" || backend.type === "cli" || backend.type === "local") && (
-        <div
-          className={`grid gap-4 ${
-            backend.type === "cli" && backend.provider.toLowerCase() === "codex"
-              ? "md:grid-cols-3"
-              : "md:grid-cols-2"
-          }`}
-        >
-          <Field label="Provider">
-            <input
-              className={fieldClass}
-              list="agent-backend-providers"
-              value={backend.provider}
-              onChange={(event) => {
-                const nextProvider = event.target.value;
-                if (
-                  backend.type === "api" &&
-                  nextProvider.trim().toLowerCase() !== "openai" &&
-                  backend.settings?.reasoningEffort !== undefined
-                ) {
-                  const nextSettings: AgentModelSettings = { ...backend.settings };
-                  delete nextSettings.reasoningEffort;
-                  onChange({ ...backend, provider: nextProvider, settings: nextSettings });
-                  return;
-                }
-                if (backend.type === "cli") {
-                  const settings = { ...backend.settings };
-                  if (nextProvider.trim().toLowerCase() !== "codex") {
-                    delete settings.reasoningEffort;
-                  }
-                  const nextSettings = Object.keys(settings).length > 0 ? settings : undefined;
-                  onChange({ ...backend, provider: nextProvider, settings: nextSettings });
-                  return;
-                }
-                onChange({ ...backend, provider: nextProvider });
-              }}
-            />
-          </Field>
-          <datalist id="agent-backend-providers">
-            {BACKEND_PROVIDERS[backend.type].map((provider: string) => (
-              <option key={provider} value={provider} />
-            ))}
-          </datalist>
-          <Field label={`Model${backend.type === "cli" ? " (optional)" : ""}`}>
-            <input
-              className={fieldClass}
-              list="agent-backend-models"
-              value={backend.model ?? ""}
-              onChange={(event) => onChange({ ...backend, model: event.target.value })}
-            />
-          </Field>
-          <datalist id="agent-backend-models">
-            {modelSuggestions.map((modelName) => (
-              <option key={modelName} value={modelName} />
-            ))}
-          </datalist>
-          {backend.type === "cli" && backend.provider.toLowerCase() === "codex" ? (
-            <Field label="Reasoning effort">
-              <select
-                className={fieldClass}
-                value={backend.settings?.reasoningEffort ?? ""}
-                onChange={(event) => {
-                  const settings = { ...backend.settings };
-                  const value = event.target.value;
-                  if (value === "low" || value === "medium" || value === "high") {
-                    settings.reasoningEffort = value;
-                  } else {
-                    delete settings.reasoningEffort;
-                  }
-                  onChange({
-                    ...backend,
-                    settings: Object.keys(settings).length > 0 ? settings : undefined,
-                  });
-                }}
-              >
-                <option value="">Provider default</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
+        <div className="space-y-2">
+          <div className="grid gap-4 md:grid-cols-3">
+            <Field
+              label={
+                <span className="inline-flex items-center gap-2">
+                  Provider
+                  <SourceBadge source={providerSource} />
+                </span>
+              }
+              hint={
+                providerValidationError
+                  ? providerValidationError
+                  : isCustomProvider
+                    ? "Custom provider ID. You can save it for reuse."
+                    : activeProviderEntry
+                      ? activeProviderEntry.available
+                        ? "Available on server."
+                        : activeProviderEntry.message ?? "Not currently available on server."
+                      : "Select a suggestion or type a custom provider ID."
+              }
+            >
+              <div className="flex items-center gap-1.5">
+                <input
+                  aria-label="Provider"
+                  className={fieldClass}
+                  list="agent-backend-providers"
+                  value={backend.provider}
+                  onChange={(event) => {
+                    onChange({ ...backend, provider: event.target.value });
+                  }}
+                />
+                {isCustomProvider && !providerValidationError ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void rememberCustom("provider", backend.provider)}
+                    className="h-9 shrink-0 px-2"
+                    title="Remember custom provider for your organization"
+                    aria-label="Remember custom provider"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </div>
             </Field>
+            <datalist id="agent-backend-providers">
+              {providerSuggestions.map((provider) => (
+                <option
+                  key={provider.id}
+                  value={provider.id}
+                  label={
+                    provider.label
+                      ? `${provider.label}${provider.available === true ? " (available)" : provider.available === false ? " (unavailable)" : ""}`
+                      : undefined
+                  }
+                />
+              ))}
+            </datalist>
+
+            <Field
+              label={
+                <span className="inline-flex items-center gap-2">
+                  {`Model${backend.type === "cli" ? " (optional)" : ""}`}
+                  <SourceBadge source={modelSource} />
+                </span>
+              }
+              hint={
+                modelValidationError
+                  ? modelValidationError
+                  : modelsLoading
+                    ? "Loading models…"
+                    : isCustomModel
+                      ? "Custom model ID (retained on refresh)."
+                      : "Pick a suggested model or type any custom ID."
+              }
+            >
+              <div className="flex items-center gap-1.5">
+                <input
+                  aria-label="Model"
+                  className={fieldClass}
+                  list="agent-backend-models"
+                  value={backend.model ?? ""}
+                  onChange={(event) => {
+                    onChange({ ...backend, model: event.target.value });
+                  }}
+                />
+                {isCustomModel && !modelValidationError ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void rememberCustom("model", backend.model ?? "")}
+                    className="h-9 shrink-0 px-2"
+                    title="Remember custom model for your organization"
+                    aria-label="Remember custom model"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </div>
+            </Field>
+            <datalist id="agent-backend-models">
+              {modelSuggestions.map((model) => (
+                <option key={model.id} value={model.id} label={model.label} />
+              ))}
+            </datalist>
+
+            {backend.type === "cli" ? (
+              <Field
+                label={
+                  <span className="inline-flex items-center gap-2">
+                    Reasoning effort
+                    {currentEffortValue ? <SourceBadge source={effortSource} /> : null}
+                  </span>
+                }
+                hint={effortValidationError ?? effortFieldHint}
+              >
+                <div className="flex items-center gap-1.5">
+                  <input
+                    aria-label="Reasoning effort"
+                    className={fieldClass}
+                    list="agent-backend-efforts"
+                    placeholder="Provider default"
+                    value={backend.settings?.reasoningEffort ?? ""}
+                    onChange={(event) => {
+                      const nextValue = event.target.value;
+                      const settings: AgentModelSettings = { ...backend.settings };
+                      if (nextValue) {
+                        settings.reasoningEffort = nextValue;
+                      } else {
+                        delete settings.reasoningEffort;
+                      }
+                      onChange({
+                        ...backend,
+                        settings: Object.keys(settings).length > 0 ? settings : undefined,
+                      });
+                    }}
+                  />
+                  {isCustomEffort && !effortValidationError ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void rememberCustom("reasoningEffort", currentEffortValue)}
+                      className="h-9 shrink-0 px-2"
+                      title="Remember custom reasoning effort for your organization"
+                      aria-label="Remember custom reasoning effort"
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  ) : null}
+                </div>
+              </Field>
+            ) : null}
+            <datalist id="agent-backend-efforts">
+              {effortSuggestions.map((effort) => (
+                <option key={effort.value} value={effort.value} label={effort.label} />
+              ))}
+            </datalist>
+          </div>
+
+          {modelsMessage ? (
+            <p
+              data-testid="capability-discovery-message"
+              className="text-xs text-amber-300/90 [html[data-appearance='light']_&]:text-amber-700"
+            >
+              {modelsMessage}
+            </p>
+          ) : null}
+          {customSaveNotice ? (
+            <p className="text-xs text-zinc-400">{customSaveNotice}</p>
           ) : null}
         </div>
       )}
@@ -376,38 +792,48 @@ export function AgentBackendPanel({
                 />
               </Field>
             ))}
-            {backend.type === "api" && (
-              <Field
-                label="Reasoning effort"
-                hint={
-                  isOpenAiApi
-                    ? "For OpenAI reasoning models (o1/o3/o4/gpt-5)."
-                    : "Supported for OpenAI API models."
-                }
-              >
-                <select
+            <Field
+              label={
+                <span className="inline-flex items-center gap-2">
+                  Reasoning effort
+                  {currentEffortValue ? <SourceBadge source={effortSource} /> : null}
+                </span>
+              }
+              hint={effortValidationError ?? effortFieldHint}
+            >
+              <div className="flex items-center gap-1.5">
+                <input
                   aria-label="Reasoning effort"
-                  className={`studio-select ${fieldClass}`}
-                  disabled={!isOpenAiApi}
-                  value={isOpenAiApi ? (backend.settings?.reasoningEffort ?? "") : ""}
+                  className={fieldClass}
+                  list="agent-backend-efforts"
+                  placeholder="Provider default"
+                  value={backend.settings?.reasoningEffort ?? ""}
                   onChange={(event) => {
                     const nextVal = event.target.value;
                     const settings: AgentModelSettings = { ...backend.settings };
-                    if (nextVal === "low" || nextVal === "medium" || nextVal === "high") {
+                    if (nextVal) {
                       settings.reasoningEffort = nextVal;
                     } else {
                       delete settings.reasoningEffort;
                     }
                     onChange({ ...backend, settings });
                   }}
-                >
-                  <option value="">Provider default</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </Field>
-            )}
+                />
+                {isCustomEffort && !effortValidationError ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void rememberCustom("reasoningEffort", currentEffortValue)}
+                    className="h-9 shrink-0 px-2"
+                    title="Remember custom reasoning effort for your organization"
+                    aria-label="Remember custom reasoning effort"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </div>
+            </Field>
           </div>
           <p className="text-xs text-zinc-400">
             Blank values use provider defaults. Temperature, Top P, and output limits are sent to supported runtimes.

@@ -14,6 +14,7 @@ import type {
   ToolRecord,
 } from "./index";
 import { modelSettingsSchema } from "./agentConfiguration";
+import { isValidReasoningEffortValue } from "./capabilityCatalog";
 
 export const INVALID_AGENT_NODE_TASK_INSTRUCTION = "INVALID_AGENT_NODE_TASK_INSTRUCTION" as const;
 export const INVALID_AGENT_NODE_MODEL_OVERRIDE = "INVALID_AGENT_NODE_MODEL_OVERRIDE" as const;
@@ -180,14 +181,10 @@ function validateMergedModelSettings(
 
   for (const [key, value] of Object.entries(defined)) {
     if (key === "reasoningEffort") {
-      if (
-        backend.type !== "api" ||
-        backend.provider.toLowerCase() !== "openai" ||
-        !["low", "medium", "high"].includes(String(value))
-      ) {
+      if (!isValidReasoningEffortValue(value)) {
         issues.push({
           code,
-          message: "Invalid or unsupported model setting override: reasoningEffort.",
+          message: "Invalid reasoningEffort override: must be 1–64 characters matching [A-Za-z0-9][A-Za-z0-9._:-]*.",
           path: `modelSettingsOverride.reasoningEffort`,
         });
       }

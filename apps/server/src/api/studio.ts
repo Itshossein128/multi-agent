@@ -14,6 +14,7 @@ import { WorkspaceService } from "./studio/workspaceService";
 import { ProjectService, WorkspaceEntityService } from "./studio/projectService";
 import { registerWorkflowRoutes } from "./studio/workflowRoutes";
 import { registerAgentRoutes } from "./studio/agentRoutes";
+import { InMemoryCustomCatalogRepository } from "./studio/capabilityRoutes";
 import { registerToolRoutes } from "./studio/toolRoutes";
 import { registerTaskRoutes } from "./studio/taskRoutes";
 import { registerWorkspaceRoutes } from "./studio/workspaceRoutes";
@@ -64,7 +65,7 @@ export function createStudioRouter(
   // Delegate route registration to domain-specific modules (SRP + OCP).
   registerWorkflowArchitectRoutes(app, architect);
   registerWorkflowRoutes(app, workflows);
-  registerAgentRoutes(app, agents, store);
+  registerAgentRoutes(app, agents, store, { customCatalog: new InMemoryCustomCatalogRepository() });
   registerToolRoutes(app, tools);
   registerTaskRoutes(app, tasks, store);
   registerWorkspaceRoutes(app, workspace);

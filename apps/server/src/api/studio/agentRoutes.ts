@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import type { AgentRecord } from "@multi-agent/types";
 import { requirePrincipalPermission, type PrincipalVariables } from "../shared/http";
 import { AgentService } from "./agentService";
+import { registerCapabilityRoutes, type RegisterCapabilityRoutesOptions } from "./capabilityRoutes";
 import type { StudioStore } from "../../../../../src/studio/contracts";
 import { StudioToolPolicyAdmin } from "../../studio/studioToolPolicyAdmin";
 import { checkStudioRestReferences, studioRestMutation } from "./studioRestMutation";
@@ -9,7 +10,13 @@ import { checkStudioRestReferences, studioRestMutation } from "./studioRestMutat
 /**
  * Register agent CRUD + diagnostics + impact routes on the studio app.
  */
-export function registerAgentRoutes(app: Hono<{ Variables: PrincipalVariables }>, agents: AgentService, store?: StudioStore) {
+export function registerAgentRoutes(
+  app: Hono<{ Variables: PrincipalVariables }>,
+  agents: AgentService,
+  store?: StudioStore,
+  capabilityOptions?: RegisterCapabilityRoutesOptions,
+) {
+  registerCapabilityRoutes(app, capabilityOptions);
   if (store) {
     const policy = new StudioToolPolicyAdmin(store);
     app.get("/agents/:id/studio-tool-policy", async (c) => c.json(await policy.get(c.req.param("id"), c.get("principal"))));

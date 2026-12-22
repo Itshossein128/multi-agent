@@ -64,10 +64,17 @@ export class OpenAIProvider implements LLMProvider {
 
   createModel(): BaseChatModel {
     const modelName = this.modelOverride || process.env.LLM_MODEL || 'gpt-4o';
+    const effort = this.settings.reasoningEffort;
+    const effortStr: string | undefined = effort;
+    const reasoningEffort: "low" | "medium" | "high" | undefined =
+      effortStr === "low" || effortStr === "medium" || effortStr === "high" ? effortStr : undefined;
+    if (effort !== undefined && effort !== "" && reasoningEffort === undefined) {
+      console.warn(`[llmFactory] Ignoring unsupported custom reasoningEffort "${effort}" for OpenAI.`);
+    }
     return new ChatOpenAI({
       modelName,
       openAIApiKey: this.credential || process.env.OPENAI_API_KEY || 'mock-key',
-      reasoningEffort: this.settings.reasoningEffort,
+      reasoningEffort,
       temperature: this.settings.temperature,
       topP: this.settings.topP,
       maxTokens: this.settings.maxTokens,

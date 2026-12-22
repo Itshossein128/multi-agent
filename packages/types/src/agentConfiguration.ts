@@ -1,4 +1,5 @@
 import type { AgentBackend, AgentModelSettings, AgentRecord, WorkflowDefinition } from "./index";
+import { isValidModelId, isValidProviderId, isValidReasoningEffortValue, type KnownReasoningEffort } from "./capabilityCatalog";
 import { isMemoryNamespace } from "./memory";
 
 interface SettingSchema { key: Exclude<keyof AgentModelSettings, "reasoningEffort">; label: string; min: number; max: number; step: number }
@@ -14,6 +15,20 @@ export const API_PROVIDER_SCHEMAS: Record<string, SettingSchema[]> = {
   google: sampling,
   gemini: sampling,
 };
+export function reasoningEffortOptions(backend: AgentBackend): KnownReasoningEffort[] {
+  if (backend.type === "cli" && backend.provider === "agy") {
+    if (/^(?:gemini-4-)?neon(?:-(?:low|medium|high|xhigh))?$/i.test(backend.model?.trim() ?? "")) {
+      return ["low", "medium", "high", "xhigh"];
+    }
+    return ["none", "low", "medium", "high", "xhigh", "max"];
+  }
+  if ((backend.type === "api" && backend.provider.toLowerCase() === "openai") ||
+      (backend.type === "cli" && backend.provider.toLowerCase() === "codex")) {
+    return ["low", "medium", "high"];
+  }
+  return [];
+}
+
 export function modelSettingsSchema(backend: AgentBackend): SettingSchema[] {
   if (backend.type === "local") return sampling;
   if (backend.type !== "api") return [];
@@ -52,8 +67,22 @@ export function validateAgent(agent: AgentRecord): string[] {
   const backend = agent?.backend;
   if (typeof agent?.name !== "string" || !agent.name.trim()) errors.push("Name is required.");
   if (!backend || !["api", "cli", "local", "process", "webhook"].includes(backend.type)) return [...errors, "A valid backend type is required."];
-  if (["api", "cli", "local"].includes(backend.type) && (typeof backend.provider !== "string" || !backend.provider.trim())) errors.push("Backend provider is required.");
-  if ((backend.type === "api" || backend.type === "local") && (typeof backend.model !== "string" || !backend.model.trim())) errors.push("Model is required for API and local backends.");
+  if (["api", "cli", "local"].includes(backend.type)) {
+    if (typeof backend.provider !== "string" || !backend.provider.trim()) {
+      errors.push("Backend provider is required.");
+    } else if (!isValidProviderId(backend.provider)) {
+      errors.push("Backend provider must be 1–128 characters without whitespace or control characters.");
+    }
+  }
+  if ((backend.type === "api" || backend.type === "local")) {
+    if (typeof backend.model !== "string" || !backend.model.trim()) {
+      errors.push("Model is required for API and local backends.");
+    } else if (!isValidModelId(backend.model)) {
+      errors.push("Model ID must be 1–128 characters without whitespace or control characters.");
+    }
+  } else if (backend.type === "cli" && backend.model !== undefined && backend.model !== "" && !isValidModelId(backend.model)) {
+    errors.push("Model ID must be 1–128 characters without whitespace or control characters.");
+  }
   if (backend.type === "process") {
     if (typeof backend.command !== "string" || !backend.command.trim() || /[\r\n\0]/.test(backend.command)) errors.push("Process backend requires a valid command.");
     if (backend.args && (!Array.isArray(backend.args) || backend.args.some((arg) => typeof arg !== "string" || arg.includes("\0")))) errors.push("Process arguments must be an array of strings.");
@@ -104,11 +133,8 @@ export function validateAgent(agent: AgentRecord): string[] {
     const fields = modelSettingsSchema(backend);
     for (const [key, value] of Object.entries(backend.settings)) {
       if (key === "reasoningEffort") {
-        const supported =
-          (backend.type === "api" && backend.provider.toLowerCase() === "openai")
-          || (backend.type === "cli" && backend.provider.toLowerCase() === "codex");
-        if (!supported || !["low", "medium", "high"].includes(String(value))) {
-          errors.push("Invalid or unsupported model setting: reasoningEffort.");
+        if (!isValidReasoningEffortValue(value)) {
+          errors.push("Invalid reasoningEffort: must be 1–64 characters matching [A-Za-z0-9][A-Za-z0-9._:-]*.");
         }
         continue;
       }
