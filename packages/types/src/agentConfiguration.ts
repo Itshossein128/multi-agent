@@ -17,7 +17,11 @@ export const API_PROVIDER_SCHEMAS: Record<string, SettingSchema[]> = {
 };
 export function reasoningEffortOptions(backend: AgentBackend): KnownReasoningEffort[] {
   if (backend.type === "cli" && backend.provider === "agy") {
-    if (/^(?:gemini-4-)?neon(?:-(?:low|medium|high|xhigh))?$/i.test(backend.model?.trim() ?? "")) {
+    const model = backend.model?.trim() ?? "";
+    if (
+      /^(?:gemini-4-)?(?:neon|hydrogen)(?:-(?:low|medium|high|xhigh))?$/i.test(model) ||
+      /^gemini-helium(?:-(?:low|medium|high|xhigh))?$/i.test(model)
+    ) {
       return ["low", "medium", "high", "xhigh"];
     }
     return ["none", "low", "medium", "high", "xhigh", "max"];

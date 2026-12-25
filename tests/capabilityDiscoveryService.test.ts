@@ -163,4 +163,99 @@ describe("CapabilityDiscoveryService", () => {
     expect(models.reasoningEfforts.map((e) => `${e.value}:${e.source}`)).toEqual(["high:curated", "ultra-1:manual"]);
     expect(models.source).toBe("mixed");
   });
+
+  test("agy discovery forwards proxy env vars, parses live helium models, and includes helium in curated fallback", async () => {
+    let seenEnv: Record<string, string | undefined> | undefined;
+    let seenTimeout: number | undefined;
+    const service = new CapabilityDiscoveryService({
+      env: {
+        CLI_WORKER_MODE: "local",
+        CLI_AGENT_ALLOWED_EXECUTABLES: "agy",
+        CLI_AGY_LOCAL_PROXY: "http://127.0.0.1:2080",
+        NO_PROXY: "127.0.0.1,localhost",
+        PATH: process.env.PATH,
+      },
+      cliRunner: async (_file, _args, options) => {
+        seenEnv = options.env;
+        seenTimeout = options.timeoutMs;
+        return {
+          stdout: [
+            "gemini-4-neon-high\tGemini Neon (High)",
+            "gemini-helium-high\tGemini Helium (High)",
+            "gemini-helium-medium\tGemini Helium (Medium)",
+          ].join("\n"),
+          stderr: "",
+        };
+      },
+    });
+
+    const live = await service.discoverModels({ type: "cli", provider: "agy" });
+    expect(live.models.map((m) => m.id)).toEqual([
+      "gemini-4-neon-high",
+      "gemini-helium-high",
+      "gemini-helium-medium",
+    ]);
+    expect(seenEnv?.HTTPS_PROXY).toBe("http://127.0.0.1:2080");
+    expect(seenEnv?.NO_PROXY).toBe("127.0.0.1,localhost");
+    expect(seenTimeout).toBeGreaterThanOrEqual(15_000);
+
+    const curatedOnly = new CapabilityDiscoveryService({
+      env: { CLI_WORKER_MODE: "container" },
+    });
+    const fallback = await curatedOnly.discoverModels({ type: "cli", provider: "agy" });
+    expect(fallback.models.map((m) => m.id)).toEqual(
+      expect.arrayContaining([
+        "gemini-helium-low",
+        "gemini-helium-medium",
+        "gemini-helium-high",
+        "gemini-helium-xhigh",
+      ]),
+    );
+  });
+
+  test("codex discovery reads local CODEX_HOME models_cache.json with live models and reasoning efforts", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-cache-test-"));
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, "models_cache.json"),
+        JSON.stringify({
+          models: [
+            {
+              slug: "gpt-6.3-astra",
+              display_name: "GPT-6.3-Astra",
+              visibility: "list",
+              supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }, { effort: "xhigh" }],
+            },
+            {
+              slug: "internal-hidden-model",
+              display_name: "Hidden",
+              visibility: "hide",
+            },
+          ],
+        }),
+      );
+      const service = new CapabilityDiscoveryService({
+        env: {
+          CLI_WORKER_MODE: "local",
+          CLI_AGENT_ALLOWED_EXECUTABLES: "codex",
+          CODEX_HOME: tmpDir,
+          PATH: process.env.PATH,
+        },
+      });
+      const result = await service.discoverModels({ type: "cli", provider: "codex" });
+      if (result.source === "live") {
+        expect(result.models.map((m) => m.id)).toEqual(["gpt-6.3-astra"]);
+        expect(result.models[0]?.reasoningEfforts).toEqual(["low", "medium", "high", "xhigh"]);
+        expect(result.message).toBeNull();
+      } else {
+        // When codex binary is absent in CI, curated fallback still includes codex models.
+        expect(result.models.map((m) => m.id)).toContain("gpt-6.3-astra");
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

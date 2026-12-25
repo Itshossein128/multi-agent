@@ -75,6 +75,9 @@ function approvalContext(approval: ApprovalRequest): HumanApprovalInterruptConte
     requestedAt: context.requestedAt,
     timeoutAt: context.timeoutAt,
     message: context.message ?? approval.message,
+    ...(Array.isArray(context.questions) && context.questions.length ? { questions: context.questions } : {}),
+    ...(typeof context.summary === "string" && context.summary.trim() ? { summary: context.summary } : {}),
+    ...(context.reviewPreview !== undefined ? { reviewPreview: context.reviewPreview } : {}),
   };
 }
 

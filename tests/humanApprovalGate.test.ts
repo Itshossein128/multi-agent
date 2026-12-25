@@ -51,6 +51,7 @@ function sampleGapReport(): ConsolidatedGapReport {
 function createSupervisorApprovalWorkflow(options: {
   timeoutSeconds?: number;
   approvalType?: "manual" | "timeout" | "required";
+  reviewInput?: boolean;
 } = {}): {
   workflow: WorkflowDefinition;
   intakeNode: any;
@@ -67,6 +68,7 @@ function createSupervisorApprovalWorkflow(options: {
     message: "Mandatory review of consolidated gap audit report before sandbox remediation",
     approvalType: options.approvalType ?? "required",
     timeoutSeconds: options.timeoutSeconds ?? 86400,
+    ...(options.reviewInput !== undefined ? { reviewInput: options.reviewInput } : {}),
     requiredRoles: ["admin", "project_manager", "lead_architect"],
     onTimeout: "fail_closed",
     allowedDecisions: ["approved", "rejected", "needs_clarification"],
@@ -397,5 +399,38 @@ describe("Human Approval Gate Lifecycle & Safety Tests (T025 - T028)", () => {
     expect(store.listApprovals(runId)[0].metadata).toMatchObject({ decision: "needs_clarification" });
     expect(store.events(runId).map((event) => event.type)).toContain("human_approval.needs_clarification");
     expect(store.events(runId).map((event) => event.nodeId)).not.toContain(remediationNode.id);
+  });
+
+  test("surfaces clarification questions, summary, and reviewPreview in HumanApprovalInterruptContext", async () => {
+    const store = new RunStore();
+    const executor = new RunExecutor(store);
+    const { workflow } = createSupervisorApprovalWorkflow({
+      reviewInput: true,
+    });
+    const runId = executor.start({
+      workflow,
+      agents: [],
+      input: {
+        branch: "needs-clarification",
+        summary: "Two auth requirements need product sign-off.",
+        questions: [
+          "Should SSO be required for all tenants or opt-in?",
+          "What session timeout should apply to inactive users?",
+        ],
+      },
+    });
+
+    await waitFor(() => store.get(runId)?.run.status === "waiting_for_human");
+    const [approval] = store.listApprovals(runId);
+    const interruptContext = approval.context as unknown as HumanApprovalInterruptContext;
+    expect(interruptContext.summary).toBe("Two auth requirements need product sign-off.");
+    expect(interruptContext.questions).toEqual([
+      "Should SSO be required for all tenants or opt-in?",
+      "What session timeout should apply to inactive users?",
+    ]);
+    expect(interruptContext.reviewPreview).toMatchObject({
+      branch: "needs-clarification",
+      summary: "Two auth requirements need product sign-off.",
+    });
   });
 });

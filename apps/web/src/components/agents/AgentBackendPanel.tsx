@@ -64,10 +64,21 @@ const CURATED_MODEL_SUGGESTIONS: Record<string, string[]> = {
     "gemini-4-neon-medium",
     "gemini-4-neon-high",
     "gemini-4-neon-xhigh",
+    "gemini-helium-low",
+    "gemini-helium-medium",
+    "gemini-helium-high",
+    "gemini-helium-xhigh",
+    "gemini-4-carbon-low",
+    "gemini-4-carbon-medium",
+    "gemini-4-carbon-high",
+    "gemini-4-hydrogen-low",
+    "gemini-4-hydrogen-medium",
+    "gemini-4-hydrogen-high",
+    "gemini-4-hydrogen-xhigh",
     "gemini-3-pro-high",
     "gemini-3-flash-low",
   ],
-  codex: ["o3", "o4-mini", "gpt-4.1", "gpt-5"],
+  codex: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-5-codex", "o3", "o4-mini", "gpt-4.1", "gpt-5"],
   "claude-code": [
     "claude-sonnet-4-20250514",
     "claude-opus-4-20250514",
@@ -473,7 +484,19 @@ export function AgentBackendPanel({
                   list="agent-backend-providers"
                   value={backend.provider}
                   onChange={(event) => {
-                    onChange({ ...backend, provider: event.target.value });
+                    const nextProvider = event.target.value;
+                    const prevNormalized = backend.provider.trim().toLowerCase();
+                    const nextNormalized = nextProvider.trim().toLowerCase();
+                    const prevModel = (backend.model ?? "").trim();
+                    const wasPreviousProviderModel =
+                      prevModel.length > 0 &&
+                      prevNormalized !== nextNormalized &&
+                      modelSuggestions.some((item) => item.id.toLowerCase() === prevModel.toLowerCase());
+                    onChange({
+                      ...backend,
+                      provider: nextProvider,
+                      ...(wasPreviousProviderModel ? { model: "" } : {}),
+                    });
                   }}
                 />
                 {isCustomProvider && !providerValidationError ? (

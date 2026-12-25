@@ -48,12 +48,16 @@ export function ApprovalGateModal({
   }
 
   const report: ConsolidatedGapReport | null = context.consolidatedGapReport ?? null;
+  const questions = Array.isArray(context.questions) ? context.questions.filter((q): q is string => typeof q === "string" && q.trim().length > 0) : [];
+  const summary = typeof context.summary === "string" && context.summary.trim() ? context.summary.trim() : null;
   const hasGapReport = Boolean(
     report &&
       (report.totalUserStories > 0 ||
         report.auditedCount > 0 ||
         report.allGaps.length > 0 ||
-        (report.remediationPlanSummary && report.remediationPlanSummary !== "No gaps reported")),
+        (report.remediationPlanSummary &&
+          report.remediationPlanSummary !== "No gaps reported" &&
+          report.remediationPlanSummary !== "Pending audit consolidation")),
   );
 
   const handleApprove = async () => {
@@ -252,6 +256,45 @@ export function ApprovalGateModal({
                   <dd className="font-mono text-xs">{context.runId}</dd>
                 </div>
               </dl>
+            </div>
+          )}
+
+          {summary && (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4 space-y-1.5 text-xs">
+              <div className="font-semibold uppercase tracking-wider text-zinc-400">
+                Summary
+              </div>
+              <p dir="auto" className="text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
+                {summary}
+              </p>
+            </div>
+          )}
+
+          {questions.length > 0 && (
+            <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-2 text-xs">
+              <div className="font-semibold uppercase tracking-wider text-indigo-300">
+                Clarification Questions ({questions.length})
+              </div>
+              <ol className="list-decimal list-inside space-y-1.5 text-zinc-100">
+                {questions.map((question, index) => (
+                  <li key={index} dir="auto" className="leading-relaxed whitespace-pre-wrap break-words">
+                    {question}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {context.reviewPreview !== undefined && (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4 space-y-1.5 text-xs">
+              <div className="font-semibold uppercase tracking-wider text-zinc-400">
+                Step Output Preview
+              </div>
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-950 p-2.5 text-[11px] text-zinc-300">
+                {typeof context.reviewPreview === "string"
+                  ? context.reviewPreview
+                  : JSON.stringify(context.reviewPreview, null, 2)}
+              </pre>
             </div>
           )}
 

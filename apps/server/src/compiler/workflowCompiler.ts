@@ -426,9 +426,18 @@ export function compileWorkflow(
                 ? new Date(Date.now() + timeoutSeconds * 1000).toISOString()
                 : new Date(Date.now() + 86400 * 1000).toISOString();
 
-              const inputRecord = (nodeInput ?? state.input) as Record<string, unknown> | undefined;
-              const lastOutcomeVal = state.lastOutcome?.value as Record<string, unknown> | undefined;
-              const lastVal = state.lastValue as Record<string, unknown> | undefined;
+              const coercedInput = coerceBranchCarrier(nodeInput);
+              const coercedLastVal = coerceBranchCarrier(state.lastValue);
+              const coercedLastOutcome = coerceBranchCarrier(state.lastOutcome?.value);
+              const inputRecord = (coercedInput && typeof coercedInput === "object" && !Array.isArray(coercedInput)
+                ? coercedInput
+                : (nodeInput ?? state.input)) as Record<string, unknown> | undefined;
+              const lastOutcomeVal = (coercedLastOutcome && typeof coercedLastOutcome === "object" && !Array.isArray(coercedLastOutcome)
+                ? coercedLastOutcome
+                : state.lastOutcome?.value) as Record<string, unknown> | undefined;
+              const lastVal = (coercedLastVal && typeof coercedLastVal === "object" && !Array.isArray(coercedLastVal)
+                ? coercedLastVal
+                : state.lastValue) as Record<string, unknown> | undefined;
               const memoryRecord = state.memory as Record<string, unknown> | undefined;
 
               const rawGapReport =
@@ -452,6 +461,40 @@ export function compileWorkflow(
                 preparedAt: requestedAt,
               };
 
+              const rawQuestions =
+                inputRecord?.questions ??
+                lastVal?.questions ??
+                lastOutcomeVal?.questions;
+              const questions = Array.isArray(rawQuestions)
+                ? rawQuestions
+                    .map((item) => {
+                      if (typeof item === "string") return item.trim();
+                      if (item && typeof item === "object" && !Array.isArray(item)) {
+                        const rec = item as Record<string, unknown>;
+                        const text = rec.prompt ?? rec.question ?? rec.text;
+                        return typeof text === "string" ? text.trim() : "";
+                      }
+                      return "";
+                    })
+                    .filter(Boolean)
+                    .slice(0, 10)
+                    .map((item) => String(redact(item)).slice(0, 1_000))
+                : [];
+
+              const rawSummary =
+                inputRecord?.summary ??
+                lastVal?.summary ??
+                lastOutcomeVal?.summary;
+              const summary = typeof rawSummary === "string" && rawSummary.trim()
+                ? String(redact(rawSummary.trim())).slice(0, 2_000)
+                : undefined;
+
+              const requiresHumanDecision = normalizedDefinition.archetypeConfig?.humanApprovalGateRequired;
+              const review = config.reviewInput === true && config.approvalType === "manual" && !requiresHumanDecision;
+              const reviewPreview = config.reviewInput === true
+                ? boundJsonValue(redact(coercedInput ?? nodeInput), 12_000)
+                : undefined;
+
               const interruptContext: HumanApprovalInterruptContext = {
                 gateId,
                 runId: effectiveRunId,
@@ -460,13 +503,13 @@ export function compileWorkflow(
                 requestedAt,
                 timeoutAt,
                 message: config.message ?? "Human approval required before code remediation",
+                ...(questions.length ? { questions } : {}),
+                ...(summary ? { summary } : {}),
+                ...(reviewPreview !== undefined ? { reviewPreview } : {}),
               };
 
               // interrupt() throws a graph-control exception on the first pass. It is
               // intentionally allowed through without becoming a node failure.
-              const requiresHumanDecision = normalizedDefinition.archetypeConfig?.humanApprovalGateRequired;
-              const review = config.reviewInput === true && config.approvalType === "manual" && !requiresHumanDecision;
-              const reviewPreview = review ? boundJsonValue(redact(nodeInput), 12_000) : undefined;
               const resume = interrupt({
                 gateId,
                 nodeId: node.id,
@@ -501,6 +544,7 @@ export function compileWorkflow(
                   response,
                   gateId,
                   nodeId: node.id,
+                  ...(questions.length ? { questions } : {}),
                   ...(review ? (decision === "approved" ? { reviewedInput: nodeInput } : {}) : { consolidatedGapReport }),
                 },
               };

@@ -44,6 +44,12 @@ export interface HumanApprovalInterruptContext {
   requestedAt: string;
   timeoutAt: string;
   message: string;
+  /** Optional clarification questions surfaced from the preceding node output. */
+  questions?: string[];
+  /** Optional concise summary surfaced from the preceding node output. */
+  summary?: string;
+  /** Optional bounded, redacted preview of the preceding node output for review. */
+  reviewPreview?: unknown;
 }
 
 export interface HumanApprovalDecisionPayload {
