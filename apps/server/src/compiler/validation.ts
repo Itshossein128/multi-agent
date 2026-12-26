@@ -1,4 +1,4 @@
-import type { AgentRecord, ToolCategory, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
+import type { AgentRecord, SkillRecord, ToolCategory, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
 import { agentHasConfiguredModel, evaluateWorkflowEdgeContracts, isWorkflowArchetypeValid, resolveWorkflowArchetype, validateAgent, validateTool, validateRawNodeContract } from "@multi-agent/types";
 import { NODE_VALIDATORS, type ValidationContext } from "./nodeValidators";
 import { validateExpandedTopology } from "./topologyValidation";
@@ -25,6 +25,7 @@ export const SAVE_BLOCKING_ISSUE_CODES: ReadonlySet<string> = new Set([
   "INVALID_CONTRACT_SCHEMA", "INVALID_CONTRACT_VERSION", "UNSUPPORTED_CONTRACT_VERSION",
   "UNSUPPORTED_SCHEMA_KEYWORD", "INVALID_PAYLOAD_BOUNDS", "INVALID_CONTRACT_EVIDENCE",
   "INVALID_ARCHETYPE", "LINEAR_PIPELINE_CYCLE_FORBIDDEN",
+  "INVALID_AGENT_NODE_WORKSPACE_ID",
 ]);
 
 /**
@@ -66,6 +67,8 @@ export interface WorkflowValidationLimits {
   allowToolSideEffects?: boolean;
   /** Optional catalog of accessible workflow ids for subgraph ref checks. */
   knownWorkflowIds?: ReadonlySet<string> | string[];
+  /** Optional catalog of accessible workspace ids for pinned workspace checks. */
+  knownWorkspaceIds?: ReadonlySet<string> | string[];
   /** Optional resolver for transitive subgraph depth / cycle analysis. */
   resolveWorkflowDefinition?: (workflowId: string) => WorkflowDefinition | null | undefined;
 }
@@ -92,7 +95,7 @@ const CONNECTION_TARGETS: Record<WorkflowNodeType, ReadonlySet<WorkflowNodeType>
   output: new Set(),
 };
 
-export function validateWorkflow(definition: WorkflowDefinition, agents: AgentRecord[], limits: WorkflowValidationLimits = {}, tools: ToolRecord[] = []): WorkflowIssue[] {
+export function validateWorkflow(definition: WorkflowDefinition, agents: AgentRecord[], limits: WorkflowValidationLimits = {}, tools: ToolRecord[] = [], skills?: SkillRecord[]): WorkflowIssue[] {
   const issues: WorkflowIssue[] = [];
   const add = (level: WorkflowIssue["level"], code: string, message: string, nodeId?: string, edgeId?: string) =>
     issues.push({ id: `${level}-${code}-${issues.length}`, code, level, severity: level, message, nodeId, edgeId });
@@ -168,7 +171,16 @@ export function validateWorkflow(definition: WorkflowDefinition, agents: AgentRe
     // Dispatch to the node-type-specific validator from the registry.
     const validator = NODE_VALIDATORS[node.type];
     if (validator) {
-      const ctx: ValidationContext = { add, definition, agents, tools, limits, maxBranches, supportedToolCategories };
+      const ctx: ValidationContext = {
+        add,
+        definition,
+        agents,
+        tools,
+        ...(skills !== undefined ? { skills } : {}),
+        limits,
+        maxBranches,
+        supportedToolCategories,
+      };
       validator(node, ctx);
     }
     if (node.retryPolicy && node.type !== "agent" && node.type !== "tool") {

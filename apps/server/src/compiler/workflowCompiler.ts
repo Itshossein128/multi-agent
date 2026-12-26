@@ -15,8 +15,10 @@ import {
   migrateNodeContract,
   parseResultEnvelope,
   resolveBranchRoute,
+  resolveEffectiveAgentStepConfig,
   resolveWorkflowArchetype,
   validateAgainstSchema,
+  type AgentNodeConfig,
   type MemoryNodeConfig,
   type ParallelJoinNodeConfig,
   type AgentRecord,
@@ -200,6 +202,11 @@ export interface CompileOptions {
   workflowId?: string;
   onAgentEvent?: (event: AgentExecutionEvent) => void;
   tools?: ToolRecord[];
+  skills?: import("@multi-agent/types").SkillRecord[];
+  /** Optional Studio store for task/node workspace instruction discovery at runtime. */
+  studioStore?: import("../../../../src/studio/contracts").StudioStore;
+  /** Optional run-bound task ID for workspace binding precedence tier 1. */
+  taskId?: string;
   toolRuntime?: AgentToolRuntime;
   /** Mutable per-run counter retained when an approval resumes with a newly compiled graph. */
   stepBudget?: { count: number };
@@ -271,7 +278,7 @@ export function compileWorkflow(
   agents: AgentRecord[],
   options: CompileOptions = {}
 ) {
-  const issues = validateWorkflow(definition, agents, options.guardrails ?? {}, options.tools);
+  const issues = validateWorkflow(definition, agents, options.guardrails ?? {}, options.tools, options.skills);
   if (issues.some((issue) => issue.severity === "error")) {
     throw new Error(issues.filter((issue) => issue.severity === "error").map((issue) => issue.message).join("; "));
   }
@@ -1160,6 +1167,12 @@ export function compileWorkflow(
                       const priorItemSession = itemSessionKey ? state.agentSessions?.[itemSessionKey] : undefined;
                       const itemState: RuntimeState = { ...state, lastValue: itemCarrier };
                       let itemUpdates: unknown[] = [];
+                      const fanoutSkillRes = await resolveStepSkillsAndWorkspace({
+                        agent: targetAgent,
+                        nodeConfig: { agentId: targetAgent.id },
+                        options,
+                        runId,
+                      });
                       itemOutput = options.agentRunner
                         ? await options.agentRunner(targetAgent, itemState, { runId, nodeId: itemNodeId, signal: itemSignal })
                         : await runWorkflowAgentNode(options, {
@@ -1195,6 +1208,7 @@ export function compileWorkflow(
                             sessionMode: itemSessionMode,
                             sessionKey: itemSessionKey,
                             resumeSession: priorItemSession,
+                            ...fanoutSkillRes,
                           });
                       if (itemUpdates.length) workingUpdates[index] = { agentId: targetAgent.id, nodeId: itemNodeId, updates: itemUpdates };
                     } else if (typeof fanoutConfig.workflowId === "string" && fanoutConfig.workflowId.trim()) {
@@ -1430,6 +1444,12 @@ export function compileWorkflow(
                       resumePromptMode: agentNodeConfig.resumePromptMode,
                       resumeSession: priorSession,
                       shortTermMemoryMaxTokens: agentNodeConfig.shortTermMemoryMaxTokens,
+                      ...(await resolveStepSkillsAndWorkspace({
+                        agent,
+                        nodeConfig: agentNodeConfig,
+                        options,
+                        runId,
+                      })),
                     });
               } else {
                 value = clarificationAnswers?.length
@@ -1455,6 +1475,12 @@ export function compileWorkflow(
                   agentId: agent.id,
                 });
               }
+              const stepSkillRes = await resolveStepSkillsAndWorkspace({
+                agent,
+                nodeConfig: agentNodeConfig,
+                options,
+                runId,
+              });
               value = options.agentRunner
                 ? await options.agentRunner(agent, executionState, { runId, nodeId: node.id, signal })
                 : await runWorkflowAgentNode(options, {
@@ -1486,6 +1512,15 @@ export function compileWorkflow(
                   resumePromptMode: agentNodeConfig.resumePromptMode,
                   resumeSession: priorSession,
                   shortTermMemoryMaxTokens: agentNodeConfig.shortTermMemoryMaxTokens,
+                  authorizedSkills: stepSkillRes.authorizedSkills,
+                  skillProvenance: stepSkillRes.skillProvenance,
+                  skillProvenanceItems: stepSkillRes.skillProvenanceItems,
+                  workspaceInstructionsText: stepSkillRes.workspaceInstructionsText,
+                  workspaceInstructionsTruncated: stepSkillRes.workspaceInstructionsTruncated,
+                  workspaceBinding: stepSkillRes.workspaceBinding,
+                  workspaceInstructionFiles: stepSkillRes.workspaceInstructionFiles,
+                  workspaceInstructionsProvenance: stepSkillRes.workspaceInstructionsProvenance,
+                  contextWarnings: stepSkillRes.contextWarnings,
                 });
             }
 
@@ -2134,6 +2169,22 @@ async function runAgentThroughRuntime(
     resumePromptMode?: import("@multi-agent/types").AgentResumePromptMode;
     resumeSession?: AgentSessionState;
     shortTermMemoryMaxTokens?: number;
+    authorizedSkills?: import("@multi-agent/types").SkillRecord[];
+    skillProvenance?: import("@multi-agent/types").InstructionProvenanceStatus;
+    skillProvenanceItems?: Array<{
+      id: string;
+      slug: string;
+      name: string;
+      version: number;
+      provenance: import("@multi-agent/types").InstructionProvenanceStatus;
+      source: "studio";
+    }>;
+    workspaceInstructionsText?: string;
+    workspaceInstructionsTruncated?: boolean;
+    workspaceBinding?: { source: "workspace" | "agent_root" | "unbound"; workspaceId?: string | null };
+    workspaceInstructionFiles?: import("@multi-agent/types").WorkspaceInstructionFile[];
+    workspaceInstructionsProvenance?: import("@multi-agent/types").InstructionProvenanceStatus;
+    contextWarnings?: string[];
   }
 ): Promise<unknown> {
   let lastContent: unknown;
@@ -2181,6 +2232,15 @@ async function runAgentThroughRuntime(
     resumePromptMode: meta.resumePromptMode,
     resumeSession: meta.resumeSession,
     shortTermMemoryMaxTokens: meta.shortTermMemoryMaxTokens,
+    authorizedSkills: meta.authorizedSkills,
+    skillProvenance: meta.skillProvenance,
+    skillProvenanceItems: meta.skillProvenanceItems,
+    workspaceInstructionsText: meta.workspaceInstructionsText,
+    workspaceInstructionsTruncated: meta.workspaceInstructionsTruncated,
+    workspaceBinding: meta.workspaceBinding,
+    workspaceInstructionFiles: meta.workspaceInstructionFiles,
+    workspaceInstructionsProvenance: meta.workspaceInstructionsProvenance,
+    contextWarnings: meta.contextWarnings,
     captureSession: true,
   })) {
     meta.onAgentEvent?.(event);
@@ -2195,6 +2255,212 @@ async function runAgentThroughRuntime(
     }
   }
   return lastContent;
+}
+
+export async function resolveStepSkillsAndWorkspace(params: {
+  agent: AgentRecord;
+  nodeConfig: AgentNodeConfig;
+  options: Pick<CompileOptions, "credentialPrincipal" | "skills" | "tools" | "studioStore" | "taskId">;
+  runId: string;
+}): Promise<{
+  authorizedSkills: import("@multi-agent/types").SkillRecord[];
+  skillProvenance: import("@multi-agent/types").InstructionProvenanceStatus;
+  skillProvenanceItems: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    version: number;
+    provenance: import("@multi-agent/types").InstructionProvenanceStatus;
+    source: "studio";
+  }>;
+  workspaceInstructionsText?: string;
+  workspaceInstructionsTruncated?: boolean;
+  workspaceBinding: { source: "workspace" | "agent_root" | "unbound"; workspaceId?: string | null };
+  workspaceInstructionFiles: import("@multi-agent/types").WorkspaceInstructionFile[];
+  workspaceInstructionsProvenance: import("@multi-agent/types").InstructionProvenanceStatus;
+  contextWarnings: string[];
+}> {
+  const { agent, nodeConfig, options } = params;
+  const warnings: string[] = [];
+  const callerTenantId = options.credentialPrincipal?.tenantId;
+  const registrySkills = (options.skills ?? []).filter(
+    (s) => s.isSystem === true || (Boolean(callerTenantId) && Boolean(s.tenantId) && s.tenantId === callerTenantId),
+  );
+  const effective = resolveEffectiveAgentStepConfig({
+    agent,
+    nodeConfig,
+    registryTools: options.tools ?? [],
+    registrySkills,
+  });
+
+  const authorizedSkills = effective.readSkillEnabled ? effective.skills : [];
+  const skillProvenance: import("@multi-agent/types").InstructionProvenanceStatus =
+    effective.skillIds.length === 0
+      ? "disabled"
+      : effective.readSkillEnabled
+        ? "available_on_demand"
+        : "not_loaded_by_backend";
+
+  const registryById = new Map(registrySkills.map((s) => [s.id, s]));
+  const effectiveSkillIdSet = new Set(effective.skillIds);
+  const skillProvenanceItems: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    version: number;
+    provenance: import("@multi-agent/types").InstructionProvenanceStatus;
+    source: "studio";
+  }> = [];
+  for (const skillId of agent.skills ?? []) {
+    const skill = registryById.get(skillId);
+    const active = effectiveSkillIdSet.has(skillId) && Boolean(skill && skill.enabled !== false);
+    const itemProvenance: import("@multi-agent/types").InstructionProvenanceStatus = !active
+      ? "disabled"
+      : effective.readSkillEnabled
+        ? "available_on_demand"
+        : "not_loaded_by_backend";
+    skillProvenanceItems.push({
+      id: skill?.id ?? skillId,
+      slug: skill?.slug ?? skillId,
+      name: skill?.name ?? skillId,
+      version: skill?.version ?? 1,
+      provenance: itemProvenance,
+      source: "studio",
+    });
+  }
+
+  // Server-side workspace binding precedence:
+  // 1. Run/task-bound workspace -> 2. Node-pinned workspaceId -> 3. Agent executionPolicy.workspaceRoot -> 4. Unbound
+  const wantWorkspaceDiscovery =
+    effective.includeWorkspaceInstructions || agent.backend.type === "cli";
+  if (!wantWorkspaceDiscovery) {
+    return {
+      authorizedSkills,
+      skillProvenance,
+      skillProvenanceItems,
+      workspaceBinding: { source: "unbound", workspaceId: null },
+      workspaceInstructionFiles: [],
+      workspaceInstructionsProvenance: "not_loaded_by_backend",
+      contextWarnings: warnings,
+    };
+  }
+
+  const { WorkspaceInstructionDiscoveryService } = await import("../studio/workspaceInstructionDiscoveryService");
+  const studioPrincipal = options.credentialPrincipal
+    ? { userId: options.credentialPrincipal.principalId, tenantId: options.credentialPrincipal.tenantId }
+    : undefined;
+
+  let workspaceBinding: { source: "workspace" | "agent_root" | "unbound"; workspaceId?: string | null } = {
+    source: "unbound",
+    workspaceId: null,
+  };
+  let files: import("@multi-agent/types").WorkspaceInstructionFile[] = [];
+  let workspaceInstructionsText: string | undefined;
+  let workspaceInstructionsTruncated = false;
+
+  try {
+    const discovery = new WorkspaceInstructionDiscoveryService(options.studioStore);
+    let resolvedWorkspaceId: string | null | undefined;
+    let resolvedProjectId: string | undefined;
+    let explicitWorkspaceRejected = false;
+
+    if (options.studioStore && studioPrincipal) {
+      if (options.taskId) {
+        const task = await options.studioStore.getTask(options.taskId, studioPrincipal);
+        if (task) {
+          resolvedProjectId = task.projectId;
+          resolvedWorkspaceId = task.workspaceId ?? null;
+        }
+      }
+      if (!resolvedWorkspaceId && !resolvedProjectId && nodeConfig.workspaceId) {
+        const ws = await options.studioStore.getWorkspace(nodeConfig.workspaceId, studioPrincipal);
+        if (!ws) {
+          explicitWorkspaceRejected = true;
+          warnings.push(`Pinned workspace "${nodeConfig.workspaceId}" is unavailable or belongs to another organization.`);
+        } else {
+          resolvedWorkspaceId = ws.id;
+          resolvedProjectId = ws.projectId;
+        }
+      }
+    } else if (nodeConfig.workspaceId) {
+      explicitWorkspaceRejected = true;
+      warnings.push(`Pinned workspace "${nodeConfig.workspaceId}" could not be verified without organization context.`);
+    }
+
+    if (resolvedWorkspaceId && options.studioStore && studioPrincipal) {
+      workspaceBinding = { source: "workspace", workspaceId: resolvedWorkspaceId };
+      if (agent.backend.type === "cli") {
+        const result = await discovery.discoverWorkspace(resolvedWorkspaceId, studioPrincipal);
+        files = result.files;
+        warnings.push(...result.warnings);
+      } else if (effective.includeWorkspaceInstructions) {
+        const injectTargets = await discovery.resolveWorkspaceTargets(resolvedWorkspaceId, studioPrincipal);
+        const injected = discovery.loadInjectedAgentsMd("workspace", injectTargets, studioPrincipal.tenantId, resolvedWorkspaceId);
+        workspaceInstructionsText = injected.text || undefined;
+        workspaceInstructionsTruncated = injected.truncated;
+        files = injected.files;
+        warnings.push(...injected.warnings);
+      }
+    } else if (resolvedProjectId && options.studioStore && studioPrincipal) {
+      workspaceBinding = { source: "workspace", workspaceId: null };
+      if (agent.backend.type === "cli") {
+        const result = await discovery.discoverDefaultProjectWorkspace(resolvedProjectId, studioPrincipal);
+        files = result.files;
+        warnings.push(...result.warnings);
+      } else if (effective.includeWorkspaceInstructions) {
+        const injectTargets = await discovery.resolveDefaultProjectTargets(resolvedProjectId, studioPrincipal);
+        const injected = discovery.loadInjectedAgentsMd("workspace", injectTargets, studioPrincipal.tenantId, null);
+        workspaceInstructionsText = injected.text || undefined;
+        workspaceInstructionsTruncated = injected.truncated;
+        files = injected.files;
+        warnings.push(...injected.warnings);
+      }
+    } else if (!explicitWorkspaceRejected && agent.executionPolicy?.workspaceRoot) {
+      workspaceBinding = { source: "agent_root", workspaceId: null };
+      const tenantForScan = studioPrincipal?.tenantId ?? callerTenantId ?? "";
+      if (agent.backend.type === "cli") {
+        const result = discovery.discoverAgentRoot(agent.executionPolicy.workspaceRoot, tenantForScan);
+        files = result.files;
+        warnings.push(...result.warnings);
+      } else if (effective.includeWorkspaceInstructions) {
+        const injected = discovery.loadInjectedAgentsMd(
+          "agent_root",
+          [{ repositoryName: "Workspace Root", rootDir: agent.executionPolicy.workspaceRoot, mode: "agent_root" }],
+          tenantForScan,
+        );
+        workspaceInstructionsText = injected.text || undefined;
+        workspaceInstructionsTruncated = injected.truncated;
+        files = injected.files;
+        warnings.push(...injected.warnings);
+      }
+    }
+  } catch (err) {
+    warnings.push(err instanceof Error ? err.message : "Workspace instruction discovery failed.");
+  }
+
+  const provider = ("provider" in agent.backend && agent.backend.provider)
+    ? agent.backend.provider
+    : agent.backend.type;
+  const workspaceInstructionsProvenance: import("@multi-agent/types").InstructionProvenanceStatus =
+    agent.backend.type === "cli"
+      ? files.some((f) => f.discoveredForProviders.includes(provider))
+        ? "auto_discovered_by_cli"
+        : "not_loaded_by_backend"
+      : workspaceInstructionsText
+        ? "injected_by_studio"
+        : "not_loaded_by_backend";
+
+  return {
+    authorizedSkills,
+    skillProvenance,
+    skillProvenanceItems,
+    workspaceInstructionsText,
+    workspaceInstructionsTruncated,
+    workspaceBinding,
+    workspaceInstructionFiles: files,
+    workspaceInstructionsProvenance,
+    contextWarnings: warnings,
+  };
 }
 
 type WorkflowAgentCallMeta = Parameters<typeof runAgentThroughRuntime>[2];

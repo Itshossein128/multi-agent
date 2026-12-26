@@ -539,6 +539,7 @@ export class AgentService {
   }
   async create(body: Partial<AgentRecord> & { name?: string }, principal: RequestPrincipal) {
     assertNoCredentials(body);
+    await this.assertSkillsAccessible(body.skills, principal);
     if (!body.id) return this.createNew(body, principal);
     const agent = migrateAgentRecord(body as AgentRecord);
     requireCredentialMutationPermission(principal, agent, await this.store.getAgent(agent.id, principal));
@@ -546,6 +547,7 @@ export class AgentService {
   }
   async createNew(body: Parameters<typeof createAgentRecord>[0], principal: RequestPrincipal) {
     assertNoCredentials(body);
+    await this.assertSkillsAccessible((body as { skills?: unknown } | undefined)?.skills, principal);
     const agent = createAgentRecord(body);
     requireCredentialMutationPermission(principal, agent);
     return this.store.insertAgent(agent, principal);
@@ -595,9 +597,30 @@ export class AgentService {
   async update(id: string, patch: Partial<Omit<AgentRecord, "id" | "createdAt">>, principal: RequestPrincipal) {
     assertNoCredentials(patch); const original = await this.get(id, principal);
     if (original.isSystem) throw new ApiError(403, "Cannot modify system agent");
+    if (patch.skills !== undefined) {
+      await this.assertSkillsAccessible(patch.skills, principal);
+    }
+    const migrated = migrateAgentRecord({ ...original, ...patch });
+    const next = { ...migrated, ...patch, ...(migrated.skills !== undefined ? { skills: migrated.skills } : {}), id: original.id, ownerId: original.ownerId,
+      tenantId: original.tenantId, isSystem: false, createdAt: original.createdAt, updatedAt: nowIso() };
     requireCredentialMutationPermission(principal, original, patch);
-    return this.store.saveAgent({ ...migrateAgentRecord({ ...original, ...patch }), ...patch, id: original.id, ownerId: original.ownerId,
-      tenantId: original.tenantId, isSystem: false, createdAt: original.createdAt, updatedAt: nowIso() }, principal);
+    return this.store.saveAgent(next, principal);
+  }
+
+  private async assertSkillsAccessible(skills: unknown, principal: RequestPrincipal): Promise<void> {
+    if (skills === undefined) return;
+    if (!Array.isArray(skills) || skills.some((id) => typeof id !== "string" || !id.trim())) {
+      throw new ApiError(400, "Skill IDs must be non-empty strings.");
+    }
+    if (skills.length === 0) return;
+    const visible = await this.store.listSkills(principal);
+    const visibleIds = new Set(visible.map((skill) => skill.id));
+    for (const skillId of skills) {
+      const normalized = skillId.trim();
+      if (!visibleIds.has(normalized)) {
+        throw new ApiError(400, `Skill "${normalized}" is unavailable or does not exist in this organization.`);
+      }
+    }
   }
   async delete(id: string, removeReferences: boolean, principal: RequestPrincipal) {
     const original = await this.get(id, principal);

@@ -20,6 +20,8 @@ import {
 
 export type ContextSource =
   | "system"
+  | "workspace_instructions"
+  | "skill_catalog"
   | "step_instruction"
   | "task"
   | "history"
@@ -58,6 +60,10 @@ export interface ContextAssemblyRequest {
   agent: AgentRecord;
   task: unknown;
   systemPrompt?: string;
+  /** Layer 3 bounded, redacted AGENTS.md text (API & local opt-in only; never CLI). */
+  workspaceInstructionsText?: string;
+  /** Layer 2 compact skill catalog summary (API ReAct/Auto only; never CLI or local). */
+  skillCatalogText?: string;
   /** Additive step task instruction; does not replace systemPrompt. */
   taskInstruction?: string;
   history?: HistoryEntry[];
@@ -137,6 +143,10 @@ function resolveInputBudget(model?: { contextWindowTokens?: number }, reservedOu
 
 export const PRIORITY = {
   SYSTEM: 100,
+  /** Layer 3: bounded, redacted workspace AGENTS.md instructions (opt-in API/local only). */
+  WORKSPACE_INSTRUCTIONS: 98,
+  /** Layer 2: compact on-demand skill catalog (API ReAct/Auto only). */
+  SKILL_CATALOG: 97,
   /** After base system, before task/input. */
   STEP_INSTRUCTION: 95,
   TASK: 90,
@@ -192,6 +202,36 @@ export class DefaultContextAssembler implements ContextAssembler {
       estimatedTokens: this.estimator.estimate(systemText),
       required: true,
     });
+
+    // Layer 3 — bounded workspace instructions (opt-in API/local only)
+    const workspaceInstructionsText =
+      typeof request.workspaceInstructionsText === "string"
+        ? request.workspaceInstructionsText.trim()
+        : "";
+    if (workspaceInstructionsText) {
+      items.push({
+        id: `workspace-instructions:${request.nodeId}`,
+        source: "workspace_instructions",
+        priority: PRIORITY.WORKSPACE_INSTRUCTIONS,
+        content: { type: "workspace_instructions", text: workspaceInstructionsText },
+        estimatedTokens: this.estimator.estimate(workspaceInstructionsText),
+        required: false,
+      });
+    }
+
+    // Layer 2 — compact skill catalog (API ReAct/Auto only)
+    const skillCatalogText =
+      typeof request.skillCatalogText === "string" ? request.skillCatalogText.trim() : "";
+    if (skillCatalogText) {
+      items.push({
+        id: `skill-catalog:${request.nodeId}`,
+        source: "skill_catalog",
+        priority: PRIORITY.SKILL_CATALOG,
+        content: { type: "skill_catalog", text: skillCatalogText },
+        estimatedTokens: this.estimator.estimate(skillCatalogText),
+        required: false,
+      });
+    }
 
     // Additive step instruction — after base system, before task/input
     const stepInstruction =
@@ -535,6 +575,8 @@ export class DefaultContextAssembler implements ContextAssembler {
     // 4. Build diagnostics
     const sources: Record<ContextSource, { count: number; tokens: number }> = {
       system: sourceStats["system"] ?? { count: 0, tokens: 0 },
+      workspace_instructions: sourceStats["workspace_instructions"] ?? { count: 0, tokens: 0 },
+      skill_catalog: sourceStats["skill_catalog"] ?? { count: 0, tokens: 0 },
       step_instruction: sourceStats["step_instruction"] ?? { count: 0, tokens: 0 },
       task: sourceStats["task"] ?? { count: 0, tokens: 0 },
       history: sourceStats["history"] ?? { count: 0, tokens: 0 },

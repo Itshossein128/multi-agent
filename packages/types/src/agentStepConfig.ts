@@ -11,6 +11,7 @@ import type {
   AgentRecord,
   AgentResumePromptMode,
   AgentSessionMode,
+  SkillRecord,
   ToolRecord,
 } from "./index";
 import { modelSettingsSchema } from "./agentConfiguration";
@@ -21,6 +22,10 @@ export const INVALID_AGENT_NODE_MODEL_OVERRIDE = "INVALID_AGENT_NODE_MODEL_OVERR
 export const UNSUPPORTED_STEP_MODEL_OVERRIDE = "UNSUPPORTED_STEP_MODEL_OVERRIDE" as const;
 export const INVALID_AGENT_NODE_ACTIVE_TOOLS = "INVALID_AGENT_NODE_ACTIVE_TOOLS" as const;
 export const UNSUPPORTED_STEP_ACTIVE_TOOLS = "UNSUPPORTED_STEP_ACTIVE_TOOLS" as const;
+export const INVALID_AGENT_NODE_ACTIVE_SKILLS = "INVALID_AGENT_NODE_ACTIVE_SKILLS" as const;
+export const INVALID_AGENT_NODE_WORKSPACE_INSTRUCTIONS =
+  "INVALID_AGENT_NODE_WORKSPACE_INSTRUCTIONS" as const;
+export const INVALID_AGENT_NODE_WORKSPACE_ID = "INVALID_AGENT_NODE_WORKSPACE_ID" as const;
 export const INCOMPATIBLE_STEP_CONFIG_FOR_AGENT = "INCOMPATIBLE_STEP_CONFIG_FOR_AGENT" as const;
 export const INVALID_AGENT_NODE_SESSION_MODE = "INVALID_AGENT_NODE_SESSION_MODE" as const;
 export const INVALID_AGENT_NODE_SESSION_KEY = "INVALID_AGENT_NODE_SESSION_KEY" as const;
@@ -42,6 +47,9 @@ export type StepConfigIssueCode =
   | typeof UNSUPPORTED_STEP_MODEL_OVERRIDE
   | typeof INVALID_AGENT_NODE_ACTIVE_TOOLS
   | typeof UNSUPPORTED_STEP_ACTIVE_TOOLS
+  | typeof INVALID_AGENT_NODE_ACTIVE_SKILLS
+  | typeof INVALID_AGENT_NODE_WORKSPACE_INSTRUCTIONS
+  | typeof INVALID_AGENT_NODE_WORKSPACE_ID
   | typeof INCOMPATIBLE_STEP_CONFIG_FOR_AGENT
   | typeof INVALID_AGENT_NODE_SESSION_MODE
   | typeof INVALID_AGENT_NODE_SESSION_KEY
@@ -65,6 +73,11 @@ export interface EffectiveAgentStepConfig {
   modelSettings: AgentModelSettings;
   toolIds: string[];
   tools: ToolRecord[];
+  skillIds: string[];
+  skills: SkillRecord[];
+  skillDeliveryMode: "available_on_demand" | "not_loaded_by_backend" | "none";
+  readSkillEnabled: boolean;
+  includeWorkspaceInstructions: boolean;
   executionMode: AgentExecutionMode;
   maxToolSteps: number;
   sessionMode: AgentSessionMode;
@@ -81,6 +94,8 @@ export interface ResolveEffectiveAgentStepConfigInput {
   nodeConfig: AgentNodeConfig;
   /** Registry tools visible for this resolve (tenant/project slice). */
   registryTools: Array<Pick<ToolRecord, "id"> & { enabled?: boolean }>;
+  /** Registry skills visible for this resolve (tenant/system slice). */
+  registrySkills?: SkillRecord[];
 }
 
 /** Backends that can apply modelSettingsOverride. */
@@ -101,19 +116,23 @@ function normalizeExecutionMode(mode: unknown): AgentExecutionMode | undefined {
 }
 
 function resolveModeAndSteps(input: {
+  backendType: string;
   toolIds: readonly string[];
+  skillIds: readonly string[];
   agentMode?: AgentExecutionMode | string;
   agentMaxToolSteps?: number;
   nodeMode?: AgentExecutionMode | string;
   nodeMaxToolSteps?: number;
-}): { executionMode: AgentExecutionMode; maxToolSteps: number } {
-  const executionMode =
+}): { executionMode: AgentExecutionMode; maxToolSteps: number; explicitMode?: AgentExecutionMode } {
+  const explicitMode =
     normalizeExecutionMode(input.nodeMode) ??
-    normalizeExecutionMode(input.agentMode) ??
-    (input.toolIds.length > 0 ? "react" : "single_turn");
+    normalizeExecutionMode(input.agentMode);
+  const autoReact =
+    input.toolIds.length > 0 || (input.backendType === "api" && input.skillIds.length > 0);
+  const executionMode = explicitMode ?? (autoReact ? "react" : "single_turn");
   const raw = input.nodeMaxToolSteps ?? input.agentMaxToolSteps ?? 5;
   const maxToolSteps = Math.min(10, Math.max(1, Math.trunc(Number(raw)) || 5));
-  return { executionMode, maxToolSteps };
+  return { executionMode, maxToolSteps, explicitMode };
 }
 
 function trimTaskInstruction(value: unknown): { instruction?: string; issue?: StepConfigIssue } {
@@ -293,6 +312,114 @@ function resolveToolIds(
   return { toolIds, tools };
 }
 
+function resolveSkillsAndWorkspace(
+  agent: AgentRecord,
+  nodeConfig: AgentNodeConfig,
+  registrySkills: SkillRecord[] | undefined,
+  issues: StepConfigIssue[],
+  asIncompatibility = false,
+): {
+  skillIds: string[];
+  skills: SkillRecord[];
+  includeWorkspaceInstructions: boolean;
+} {
+  const catalog = Array.isArray(registrySkills) ? registrySkills : [];
+  const byId = new Map(catalog.map((skill) => [skill.id, skill]));
+  const hasRegistry = registrySkills !== undefined;
+
+  const allowedIds: string[] = [];
+  const allowedSkills: SkillRecord[] = [];
+  for (const skillId of agent.skills ?? []) {
+    const skill = byId.get(skillId);
+    if (skill && skill.enabled !== false) {
+      allowedIds.push(skillId);
+      allowedSkills.push(skill);
+    } else if (!hasRegistry) {
+      // When registrySkills isn't supplied by legacy callers, keep attached IDs for passive validation.
+      allowedIds.push(skillId);
+    }
+  }
+
+  let skillIds: string[] = [...allowedIds];
+  let skills: SkillRecord[] = [...allowedSkills];
+  const activeSkills = nodeConfig.activeSkills;
+  const skillCode = asIncompatibility ? INCOMPATIBLE_STEP_CONFIG_FOR_AGENT : INVALID_AGENT_NODE_ACTIVE_SKILLS;
+
+  if (activeSkills !== undefined) {
+    if (!Array.isArray(activeSkills) || activeSkills.some((id) => typeof id !== "string" || !id.trim())) {
+      issues.push({
+        code: skillCode,
+        message: "activeSkills must be an array of nonempty strings.",
+        path: "activeSkills",
+      });
+      skillIds = [];
+      skills = [];
+    } else if (activeSkills.length === 0) {
+      skillIds = [];
+      skills = [];
+    } else {
+      const attachedSet = new Set(agent.skills ?? []);
+      const allowedSet = new Set(allowedIds);
+      const nextIds: string[] = [];
+      const nextSkills: SkillRecord[] = [];
+      for (let i = 0; i < activeSkills.length; i++) {
+        const id = activeSkills[i];
+        if (!attachedSet.has(id) || (hasRegistry && !allowedSet.has(id))) {
+          issues.push({
+            code: skillCode,
+            message: `activeSkills contains skill "${id}" that is not attached to or enabled on the base agent.`,
+            path: `activeSkills[${i}]`,
+          });
+          continue;
+        }
+        if (!nextIds.includes(id)) {
+          nextIds.push(id);
+          const skill = byId.get(id);
+          if (skill) nextSkills.push(skill);
+        }
+      }
+      skillIds = nextIds;
+      skills = nextSkills;
+    }
+  }
+
+  const wsCode = asIncompatibility
+    ? INCOMPATIBLE_STEP_CONFIG_FOR_AGENT
+    : INVALID_AGENT_NODE_WORKSPACE_INSTRUCTIONS;
+  let includeWorkspaceInstructions = false;
+  if (nodeConfig.includeWorkspaceInstructions !== undefined) {
+    if (typeof nodeConfig.includeWorkspaceInstructions !== "boolean") {
+      issues.push({
+        code: wsCode,
+        message: "includeWorkspaceInstructions must be a boolean.",
+        path: "includeWorkspaceInstructions",
+      });
+    } else if (nodeConfig.includeWorkspaceInstructions === true) {
+      if (agent.backend.type !== "api" && agent.backend.type !== "local") {
+        issues.push({
+          code: wsCode,
+          message: `includeWorkspaceInstructions is not supported for backend type "${agent.backend.type}" (CLI agents auto-discover workspace instructions natively).`,
+          path: "includeWorkspaceInstructions",
+        });
+      } else {
+        includeWorkspaceInstructions = true;
+      }
+    }
+  }
+
+  if (nodeConfig.workspaceId !== undefined && nodeConfig.workspaceId !== null) {
+    if (typeof nodeConfig.workspaceId !== "string" || !nodeConfig.workspaceId.trim()) {
+      issues.push({
+        code: INVALID_AGENT_NODE_WORKSPACE_ID,
+        message: "workspaceId must be a non-empty string or null.",
+        path: "workspaceId",
+      });
+    }
+  }
+
+  return { skillIds, skills, includeWorkspaceInstructions };
+}
+
 /**
  * Pure effective step-config resolution. Allocates new objects only;
  * never assigns into the shared AgentRecord.
@@ -326,13 +453,31 @@ export function resolveEffectiveAgentStepConfig(
 
   const { toolIds, tools } = resolveToolIds(agent, nodeConfig, registryTools, incompatibilities, true);
 
-  const { executionMode, maxToolSteps } = resolveModeAndSteps({
+  const { skillIds, skills, includeWorkspaceInstructions } = resolveSkillsAndWorkspace(
+    agent,
+    nodeConfig,
+    input.registrySkills,
+    incompatibilities,
+    true,
+  );
+
+  const { executionMode, maxToolSteps, explicitMode } = resolveModeAndSteps({
+    backendType: agent.backend.type,
     toolIds,
+    skillIds,
     agentMode: agent.executionMode,
     agentMaxToolSteps: agent.maxToolSteps,
     nodeMode: nodeConfig.executionMode,
     nodeMaxToolSteps: nodeConfig.maxToolSteps,
   });
+
+  const skillDeliveryMode: EffectiveAgentStepConfig["skillDeliveryMode"] =
+    skillIds.length === 0
+      ? "none"
+      : agent.backend.type === "api" && explicitMode !== "single_turn"
+        ? "available_on_demand"
+        : "not_loaded_by_backend";
+  const readSkillEnabled = skillDeliveryMode === "available_on_demand";
 
   const sessionConfig = validateSessionAndInputConfig(nodeConfig, incompatibilities);
   const effectiveShortTermMaxTokens =
@@ -344,6 +489,11 @@ export function resolveEffectiveAgentStepConfig(
     modelSettings,
     toolIds,
     tools,
+    skillIds,
+    skills,
+    skillDeliveryMode,
+    readSkillEnabled,
+    includeWorkspaceInstructions,
     executionMode,
     maxToolSteps,
     sessionMode: sessionConfig.sessionMode,
@@ -491,6 +641,9 @@ export function validateAgentNodeStepConfig(input: ResolveEffectiveAgentStepConf
 
   // Tools: use validation codes.
   resolveToolIds(agent, nodeConfig, registryTools, issues, false);
+
+  // Skills & workspace instructions: use validation codes.
+  resolveSkillsAndWorkspace(agent, nodeConfig, input.registrySkills, issues, false);
 
   // Session continuation & input mode validation.
   validateSessionAndInputConfig(nodeConfig, issues);

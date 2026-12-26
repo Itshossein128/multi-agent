@@ -1,4 +1,4 @@
-import type { AgentNodeConfig, AgentRecord, ConditionNodeConfig, DynamicFanoutNodeConfig, ToolNodeConfig, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
+import type { AgentNodeConfig, AgentRecord, ConditionNodeConfig, DynamicFanoutNodeConfig, SkillRecord, ToolNodeConfig, ToolRecord, WorkflowDefinition, WorkflowNode, WorkflowNodeType } from "@multi-agent/types";
 import { validMemoryKey, agentHasConfiguredModel, validateNodeResultSources, validateAgent, validateAgentNodeStepConfig, validateDynamicFanoutNodeConfig, validateTool } from "@multi-agent/types";
 import { isManagedMcpWrite } from "../../../../src/tools/mcpManagedPolicy";
 import type { WorkflowIssue, WorkflowValidationLimits } from "./validation";
@@ -8,6 +8,7 @@ export interface ValidationContext {
   definition: WorkflowDefinition;
   agents: AgentRecord[];
   tools: ToolRecord[];
+  skills?: SkillRecord[];
   limits: WorkflowValidationLimits;
   maxBranches: number;
   supportedToolCategories: Set<string>;
@@ -52,8 +53,27 @@ function validateAgentNode(node: WorkflowNode, ctx: ValidationContext) {
       agent,
       nodeConfig: config,
       registryTools: ctx.tools,
+      ...(ctx.skills !== undefined ? { registrySkills: ctx.skills } : {}),
     })) {
       ctx.add("error", issue.code, issue.message, node.id);
+    }
+  }
+  if (
+    typeof config.workspaceId === "string" &&
+    config.workspaceId.trim().length > 0 &&
+    ctx.limits.knownWorkspaceIds !== undefined
+  ) {
+    const allowed = ctx.limits.knownWorkspaceIds instanceof Set
+      ? ctx.limits.knownWorkspaceIds
+      : new Set(ctx.limits.knownWorkspaceIds);
+    const trimmedWorkspaceId = config.workspaceId.trim();
+    if (!allowed.has(trimmedWorkspaceId)) {
+      ctx.add(
+        "error",
+        "INVALID_AGENT_NODE_WORKSPACE_ID",
+        `Pinned workspace "${trimmedWorkspaceId}" is unavailable or belongs to another organization.`,
+        node.id,
+      );
     }
   }
   if (node.retryPolicy && (!agent || agent.backend.type === "cli" || (Array.isArray(agent.tools) && agent.tools.length > 0))) {

@@ -85,6 +85,7 @@ export function WorkflowSwitcher() {
   const definition = useWorkflowStore((state) => state.definition);
   const agents = useWorkflowStore(state => state.agents);
   const tools = useWorkflowStore(state => state.tools);
+  const skills = useWorkflowStore(state => state.skills);
   const upsertAgentRecord = useWorkflowStore(state => state.upsertAgentRecord);
   const dirty = useWorkflowStore((state) => state.isDirty);
   const saveState = useWorkflowStore((state) => state.saveState);
@@ -213,6 +214,7 @@ export function WorkflowSwitcher() {
             initialMode={createMode}
             agents={agents}
             tools={tools}
+            skills={skills}
             readOnly={isViewer}
             submitError={error}
             isSubmitting={busy}

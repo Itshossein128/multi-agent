@@ -33,7 +33,8 @@ import {
 import { getUpstreamNodeIds, supportsActiveTools as supportsActiveToolSelection, type AgentModelSettings, type WorkflowDefaultInputFormat, type WorkflowInputFormat } from "@multi-agent/types";
 import { validateJsonObjectSample, type ExtendedInputNodeConfig } from "@/lib/workflowRunInput";
 import { nodeLabel } from "@/lib/workflow/validation";
-import { useOrgPath } from "@/components/organization/OrgProvider";
+import { useOptionalOrg, useOrgPath } from "@/components/organization/OrgProvider";
+import { useOrgWorkspaces } from "@/hooks/useWorkspaceInstructions";
 import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { cn } from "@/lib/utils";
 import {
@@ -82,6 +83,7 @@ function UpstreamResultsField({ node }: { node: WorkflowNode }) {
   const definition = useWorkflowStore((s) => s.definition);
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
+  const skills = useWorkflowStore((s) => s.skills);
   const updateNodeConfig = useWorkflowStore((s) => s.updateNodeConfig);
   const upstreamIds = getUpstreamNodeIds(definition, node.id);
   const configuredIds = (node.config as AgentNodeConfig | ToolNodeConfig).nodeResultIds;
@@ -138,8 +140,11 @@ export function AgentForm({
   const config = node.config as AgentNodeConfig;
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
+  const skills = useWorkflowStore((s) => s.skills);
   const updateNodeConfig = useWorkflowStore((s) => s.updateNodeConfig);
   const orgUrl = useOrgPath();
+  const orgId = useOptionalOrg()?.org.id;
+  const orgWorkspaces = useOrgWorkspaces(orgId);
   const router = useRouter();
 
   const agent = agents.find((a) => a.id === config.agentId);
@@ -409,6 +414,141 @@ export function AgentForm({
                 )}
               </Field>
             )}
+
+            {agent && ((agent.skills?.length ?? 0) > 0 || config.activeSkills !== undefined) && (
+              <Field label="Active skills">
+                <select
+                  data-testid="step-active-skills-mode"
+                  value={
+                    config.activeSkills === undefined
+                      ? "inherit"
+                      : config.activeSkills.length === 0
+                        ? "empty"
+                        : "subset"
+                  }
+                  style={selectChevronStyle()}
+                  onChange={(event) => {
+                    const mode = event.target.value as ActiveToolsMode;
+                    if (mode === "inherit") {
+                      updateNodeConfig(node.id, { activeSkills: undefined });
+                    } else if (mode === "empty") {
+                      updateNodeConfig(node.id, { activeSkills: [] });
+                    } else {
+                      updateNodeConfig(node.id, {
+                        activeSkills: config.activeSkills?.length
+                          ? config.activeSkills
+                          : [...(agent.skills ?? [])],
+                      });
+                    }
+                  }}
+                  className={selectClass}
+                >
+                  <option value="inherit">Inherit agent skills</option>
+                  <option value="empty">No skills for this step</option>
+                  <option value="subset">Subset of agent skills</option>
+                </select>
+                {Array.isArray(config.activeSkills) && config.activeSkills.length > 0 && (
+                  <div
+                    className="mt-2 space-y-1.5 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2"
+                    data-testid="step-active-skills-subset"
+                  >
+                    {Array.from(new Set([...(agent.skills ?? []), ...config.activeSkills])).map((skillId) => {
+                      const resolved = skills.find((s) => s.id === skillId);
+                      const onAgent = (agent.skills ?? []).includes(skillId);
+                      const label = resolved ? `${resolved.name} (${resolved.slug})` : skillId;
+                      const checked = (config.activeSkills ?? []).includes(skillId);
+                      return (
+                        <label
+                          key={skillId}
+                          className={cn(
+                            "flex items-center gap-2 text-xs cursor-pointer",
+                            onAgent ? "text-zinc-300" : "text-amber-300",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className={checkboxClass}
+                            checked={checked}
+                            onChange={(event) => {
+                              const current = new Set(config.activeSkills ?? []);
+                              if (event.target.checked) current.add(skillId);
+                              else current.delete(skillId);
+                              updateNodeConfig(node.id, { activeSkills: [...current] });
+                            }}
+                          />
+                          <span>
+                            {label}
+                            {!onAgent ? " (not attached to linked agent)" : ""}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </Field>
+            )}
+
+            {agent && (agent.backend.type === "api" || agent.backend.type === "local") ? (
+              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="step-include-workspace-instructions"
+                  className={checkboxClass}
+                  checked={config.includeWorkspaceInstructions === true}
+                  onChange={(event) =>
+                    updateNodeConfig(node.id, {
+                      includeWorkspaceInstructions: event.target.checked ? true : undefined,
+                    })
+                  }
+                />
+                <span>Include workspace AGENTS.md (bounded ≤ 32 KB, redacted)</span>
+              </label>
+            ) : agent?.backend.type === "cli" ? (
+              <div className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-zinc-950/50 px-2.5 py-2 text-[11px] text-zinc-400">
+                <p>
+                  CLI agents ({agent.backend.provider}) auto-discover repository instruction files natively — Studio never double-injects them.
+                </p>
+                {config.includeWorkspaceInstructions === true && (
+                  <button
+                    type="button"
+                    data-testid="clear-cli-workspace-instructions"
+                    onClick={() => updateNodeConfig(node.id, { includeWorkspaceInstructions: undefined })}
+                    className="rounded border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-900/50"
+                  >
+                    Clear incompatible workspace injection flag
+                  </button>
+                )}
+              </div>
+            ) : null}
+
+            <Field label="Pinned workspace (optional)">
+              <select
+                data-testid="step-workspace-id"
+                style={selectChevronStyle()}
+                className={selectClass}
+                value={config.workspaceId ?? ""}
+                onChange={(event) => {
+                  const trimmed = event.target.value.trim();
+                  updateNodeConfig(node.id, { workspaceId: trimmed || null });
+                }}
+              >
+                <option value="">Use run/task workspace or agent root</option>
+                {config.workspaceId &&
+                  !orgWorkspaces.some((ws) => ws.id === config.workspaceId) && (
+                    <option value={config.workspaceId}>
+                      {config.workspaceId} (unavailable)
+                    </option>
+                  )}
+                {orgWorkspaces.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.name}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[10px] text-zinc-500">
+                Tier 2 precedence after run/task-bound workspace; leave unset to use run/task workspace or agent root.
+              </p>
+            </Field>
 
             <Field label="Node execution mode override">
               <select

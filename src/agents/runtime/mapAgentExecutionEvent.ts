@@ -3,6 +3,7 @@ import type { AgentExecutionEvent } from "./types";
 
 const TYPE_MAP: Record<AgentExecutionEvent["type"], RunEventType> = {
   "agent.started": "agent.started",
+  "agent.context_resolved": "agent.context_resolved",
   "agent.output": "log",
   "agent.completed": "agent.completed",
   "agent.failed": "agent.failed",
@@ -21,7 +22,7 @@ const SHARED_EVENT_TYPES = new Set<RunEventType>([
   "run.created", "run.started", "run.paused", "run.resumed", "run.completed", "run.failed", "run.cancelled",
   "branch.cancelled", "branch.skipped",
   "node.started", "node.completed", "node.failed", "node.retrying", "edge.traversed",
-  "agent.started", "agent.completed", "agent.failed", "llm.started", "llm.completed", "llm.failed",
+  "agent.started", "agent.context_resolved", "agent.completed", "agent.failed", "llm.started", "llm.completed", "llm.failed",
   "tool.started", "tool.completed", "tool.failed", "human_approval.requested", "human_approval.approved",
   "human_approval.rejected", "human_approval.resolved", "node.loop_limit_reached", "node.loop_iteration",
   "parallel.branch_started", "parallel.branch_completed", "parallel.branch_failed",

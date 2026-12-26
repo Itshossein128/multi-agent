@@ -40,6 +40,7 @@ import { AgentMemoryPanel } from "./AgentMemoryPanel";
 import { AgentTestPanel } from "./AgentTestPanel";
 import { AgentBackendPanel, ExecutionPolicyPanel } from "./AgentBackendPanel";
 import { AgentToolsPanel, AgentWorkflowUsage } from "./AgentResources";
+import { AgentSkillsPanel } from "@/components/skills/AgentSkillsPanel";
 import { AgentExecutionHistory } from "./AgentExecutionHistory";
 import { Field, fieldClass, Section } from "./AgentFields";
 import { AgentHeartbeatPanel } from "./AgentHeartbeatPanel";
@@ -962,8 +963,8 @@ export function AgentDetail({ agentId }: { agentId: string }) {
                     />
                   </Field>
                   <Field
-                    label="System prompt"
-                    hint={`${agent.systemPrompt.length} characters · ${agent.systemPrompt.split("\n").length} lines`}
+                    label="Base Role Prompt"
+                    hint={`Layer 1 — identity, persona, and core boundaries only. Reusable playbooks belong in Skills (Layer 2) and repo rules belong in AGENTS.md (Layer 3). · ${agent.systemPrompt.length} characters · ${agent.systemPrompt.split("\n").length} lines`}
                   >
                     <textarea
                       className={`${fieldClass} min-h-80 font-mono leading-relaxed`}
@@ -1076,12 +1077,22 @@ export function AgentDetail({ agentId }: { agentId: string }) {
             ) : null}
 
             {section === "Tools" ? (
-              <AgentToolsPanel
-                agent={agent}
-                tools={detail.tools.data ?? []}
-                editing={editing && !busy}
-                onChange={(tools) => update({ tools })}
-              />
+              <div className="space-y-6">
+                <AgentToolsPanel
+                  agent={agent}
+                  tools={detail.tools.data ?? []}
+                  editing={editing && !busy}
+                  onChange={(tools) => update({ tools })}
+                />
+                <div className="border-t border-zinc-800/80 pt-5">
+                  <AgentSkillsPanel
+                    skills={detail.skills.data ?? []}
+                    selectedSkillIds={agent.skills ?? []}
+                    disabled={!editing || busy}
+                    onChange={(skills) => update({ skills })}
+                  />
+                </div>
+              </div>
             ) : null}
 
             {section === "Memory" ? (

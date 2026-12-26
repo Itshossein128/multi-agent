@@ -207,6 +207,8 @@ describe("buildAgentContextPreview & token estimation", () => {
 
     expect(firstVisit.sections.map((s) => s.id)).toEqual([
       "base_system_prompt",
+      "workspace_instructions",
+      "available_skills",
       "step_instructions",
       "incoming_input",
       "upstream_results",
@@ -222,12 +224,12 @@ describe("buildAgentContextPreview & token estimation", () => {
     expect(firstVisit.supportsResumeView).toBe(true);
     expect(firstVisit.sections[0]!.status).toBe("included");
     expect(firstVisit.sections[0]!.estimatedTokens).toBeGreaterThan(0);
-    expect(firstVisit.sections[3]!.content).toContain("Planner Step");
-    expect(firstVisit.sections[3]!.content).toContain("Missing node");
-    expect(firstVisit.sections[4]!.content).toContain("long_term:style-guide");
-    expect(firstVisit.sections[6]!.content).toContain("Peer Reviewer");
-    expect(firstVisit.sections[7]!.content).toContain("65536");
-    expect(firstVisit.sections[7]!.content).toContain("Evidence capture: enabled");
+    expect(firstVisit.sections[5]!.content).toContain("Planner Step");
+    expect(firstVisit.sections[5]!.content).toContain("Missing node");
+    expect(firstVisit.sections[6]!.content).toContain("long_term:style-guide");
+    expect(firstVisit.sections[8]!.content).toContain("Peer Reviewer");
+    expect(firstVisit.sections[9]!.content).toContain("65536");
+    expect(firstVisit.sections[9]!.content).toContain("Evidence capture: enabled");
 
     expect(firstVisit.tools).toEqual([
       expect.objectContaining({ id: "tool-search", status: "restricted" }),
@@ -249,7 +251,7 @@ describe("buildAgentContextPreview & token estimation", () => {
     });
     expect(resumeDelta.sections[0]!.status).toBe("omitted_on_resume");
     expect(resumeDelta.sections[0]!.estimatedTokens).toBe(0);
-    expect(resumeDelta.sections[1]!.status).toBe("included");
+    expect(resumeDelta.sections[3]!.status).toBe("included");
     expect(resumeDelta.budget.estimatedInputTokens).toBeLessThan(firstVisit.budget.estimatedInputTokens);
 
     // Resume in full mode retains base_system_prompt

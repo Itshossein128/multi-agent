@@ -314,6 +314,7 @@ export class PostgresRunStore implements RunStoreContract {
         workflow: row.workflow_snapshot as WorkflowDefinition | undefined,
         agents: row.agents_snapshot as AgentRecord[] | undefined,
         tools: row.tools_snapshot as import("@multi-agent/types").ToolRecord[] | undefined,
+        skills: row.skills_snapshot as import("@multi-agent/types").SkillRecord[] | undefined,
       }, undefined, row.memory_access ? row.memory_access as MemoryAccessContext : undefined);
       const hydrated = this.memory.get(run.id);
       if (hydrated && row.episodic_memory_status) hydrated.episodicMemoryStatus = row.episodic_memory_status;
@@ -351,7 +352,7 @@ export class PostgresRunStore implements RunStoreContract {
   create(
     run: Run,
     memoryOwner?: MemoryOwner,
-    snapshots?: { workflow?: WorkflowDefinition; agents?: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[] },
+    snapshots?: { workflow?: WorkflowDefinition; agents?: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[]; skills?: import("@multi-agent/types").SkillRecord[] },
     principal?: RequestPrincipal,
     memoryAccess?: MemoryAccessContext,
   ) {
@@ -400,13 +401,13 @@ export class PostgresRunStore implements RunStoreContract {
             await this.query(
               `INSERT INTO studio_runs (
                  id, workflow_id, task_id, status, started_at, completed_at, input, output, result, error, current_node_id, metadata,
-                 memory_owner_principal_id, memory_owner_tenant_id, workflow_snapshot, agents_snapshot, tools_snapshot, updated_at,
+                 memory_owner_principal_id, memory_owner_tenant_id, workflow_snapshot, agents_snapshot, tools_snapshot, skills_snapshot, updated_at,
                  owner_id, tenant_id, memory_access, execution_owner_id, execution_lease_expires_at, execution_heartbeat_at
-               ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6::timestamptz,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12::jsonb,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,now(),$18,$19,$20::jsonb,$21,$22::timestamptz,$23::timestamptz)
+               ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6::timestamptz,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12::jsonb,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18::jsonb,now(),$19,$20,$21::jsonb,$22,$23::timestamptz,$24::timestamptz)
                ON CONFLICT (id) DO UPDATE SET
                  status = EXCLUDED.status, completed_at = EXCLUDED.completed_at, input = EXCLUDED.input, output = EXCLUDED.output,
                  result = EXCLUDED.result, error = EXCLUDED.error, current_node_id = EXCLUDED.current_node_id, metadata = EXCLUDED.metadata,
-                 tools_snapshot = EXCLUDED.tools_snapshot, updated_at = now()`,
+                 tools_snapshot = EXCLUDED.tools_snapshot, skills_snapshot = EXCLUDED.skills_snapshot, updated_at = now()`,
               [
                 run.id,
                 run.workflowId,
@@ -425,6 +426,7 @@ export class PostgresRunStore implements RunStoreContract {
                 snapshots?.workflow ? JSON.stringify(snapshots.workflow) : null,
                 snapshots?.agents ? JSON.stringify(snapshots.agents) : null,
                 snapshots?.tools ? JSON.stringify(snapshots.tools) : null,
+                snapshots?.skills ? JSON.stringify(snapshots.skills) : null,
                 run.ownerId ?? principal?.userId ?? null,
                 run.tenantId ?? principal?.tenantId ?? null,
                 memoryAccess ? JSON.stringify(memoryAccess) : null,
@@ -449,13 +451,13 @@ export class PostgresRunStore implements RunStoreContract {
         await this.query(
           `INSERT INTO studio_runs (
              id, workflow_id, task_id, status, started_at, completed_at, input, output, result, error, current_node_id, metadata,
-             memory_owner_principal_id, memory_owner_tenant_id, workflow_snapshot, agents_snapshot, tools_snapshot, updated_at,
+             memory_owner_principal_id, memory_owner_tenant_id, workflow_snapshot, agents_snapshot, tools_snapshot, skills_snapshot, updated_at,
              owner_id, tenant_id, memory_access
-           ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6::timestamptz,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12::jsonb,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,now(),$18,$19,$20::jsonb)
+           ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6::timestamptz,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12::jsonb,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18::jsonb,now(),$19,$20,$21::jsonb)
            ON CONFLICT (id) DO UPDATE SET
              status = EXCLUDED.status, completed_at = EXCLUDED.completed_at, input = EXCLUDED.input, output = EXCLUDED.output,
              result = EXCLUDED.result, error = EXCLUDED.error, current_node_id = EXCLUDED.current_node_id, metadata = EXCLUDED.metadata,
-             tools_snapshot = EXCLUDED.tools_snapshot, updated_at = now()`,
+             tools_snapshot = EXCLUDED.tools_snapshot, skills_snapshot = EXCLUDED.skills_snapshot, updated_at = now()`,
           [
             run.id,
             run.workflowId,
@@ -474,6 +476,7 @@ export class PostgresRunStore implements RunStoreContract {
             snapshots?.workflow ? JSON.stringify(snapshots.workflow) : null,
             snapshots?.agents ? JSON.stringify(snapshots.agents) : null,
             snapshots?.tools ? JSON.stringify(snapshots.tools) : null,
+            snapshots?.skills ? JSON.stringify(snapshots.skills) : null,
             run.ownerId ?? principal?.userId ?? null,
             run.tenantId ?? principal?.tenantId ?? null,
             memoryAccess ? JSON.stringify(memoryAccess) : null,
@@ -831,7 +834,7 @@ export class PostgresRunStore implements RunStoreContract {
              ORDER BY started_at ASC
              FOR UPDATE SKIP LOCKED
           )
-          RETURNING id, status, server_initiated, initiator_kind, workflow_id, task_id, workflow_snapshot, agents_snapshot, tools_snapshot, input, output, result, metadata, paused_context, memory_access, owner_id, tenant_id, started_at, completed_at`,
+          RETURNING id, status, server_initiated, initiator_kind, workflow_id, task_id, workflow_snapshot, agents_snapshot, tools_snapshot, skills_snapshot, input, output, result, metadata, paused_context, memory_access, owner_id, tenant_id, started_at, completed_at`,
         [ownerId, leaseDurationMs, statuses]
       );
       await client.query("COMMIT");
@@ -878,6 +881,7 @@ export class PostgresRunStore implements RunStoreContract {
               workflow: row.workflow_snapshot as WorkflowDefinition | undefined,
               agents: row.agents_snapshot as AgentRecord[] | undefined,
               tools: row.tools_snapshot as import("@multi-agent/types").ToolRecord[] | undefined,
+              skills: row.skills_snapshot as import("@multi-agent/types").SkillRecord[] | undefined,
             },
             undefined,
             row.memory_access ? (row.memory_access as MemoryAccessContext) : undefined
@@ -1050,6 +1054,9 @@ export class PostgresRunStore implements RunStoreContract {
   }
   getToolSnapshot(runId: string) {
     return this.memory.getToolSnapshot(runId);
+  }
+  getSkillSnapshot(runId: string) {
+    return this.memory.getSkillSnapshot(runId);
   }
 
   markEpisodicMemoryPending(runId: string) {

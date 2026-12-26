@@ -1,4 +1,4 @@
-import type { AgentRecord, ApprovalRequest, NodeResultEnvelope, Run, RunEvent, RunStatus, WorkflowDefinition } from "@multi-agent/types";
+import type { AgentRecord, ApprovalRequest, NodeResultEnvelope, Run, RunEvent, RunStatus, SkillRecord, WorkflowDefinition } from "@multi-agent/types";
 import type { MemoryAccessContext } from "../../../../../src/memory/contracts";
 import type { RequestPrincipal } from "../../auth/principal";
 
@@ -21,7 +21,8 @@ export interface RunEntry {
   workflowSnapshot?: WorkflowDefinition;
   agentsSnapshot?: AgentRecord[];
   toolsSnapshot?: import("@multi-agent/types").ToolRecord[];
-  pausedContext?: { workflow: WorkflowDefinition; agents: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[]; memoryAccess?: MemoryAccessContext; stepBudget?: { count: number }; pendingHuman?: { nodeId: string; envelope: NodeResultEnvelope } };
+  skillsSnapshot?: SkillRecord[];
+  pausedContext?: { workflow: WorkflowDefinition; agents: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[]; skills?: SkillRecord[]; memoryAccess?: MemoryAccessContext; stepBudget?: { count: number }; pendingHuman?: { nodeId: string; envelope: NodeResultEnvelope } };
 }
 
 export interface RunListFilters {
@@ -38,7 +39,7 @@ export interface RunStoreContract {
   create(
     run: Run,
     memoryOwner?: MemoryOwner,
-    snapshots?: { workflow?: WorkflowDefinition; agents?: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[] },
+    snapshots?: { workflow?: WorkflowDefinition; agents?: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[]; skills?: SkillRecord[] },
     principal?: RequestPrincipal,
     memoryAccess?: MemoryAccessContext,
   ): Run;
@@ -62,6 +63,7 @@ export interface RunStoreContract {
   getWorkflowSnapshot?(runId: string): WorkflowDefinition | undefined;
   getAgentSnapshot?(runId: string): AgentRecord[] | undefined;
   getToolSnapshot?(runId: string): import("@multi-agent/types").ToolRecord[] | undefined;
+  getSkillSnapshot?(runId: string): SkillRecord[] | undefined;
   markEpisodicMemoryPending?(runId: string): void;
   setEpisodicMemoryStatus?(runId: string, status: "processed" | "failed"): void;
   markProceduralMemoryPending?(runId: string): void;

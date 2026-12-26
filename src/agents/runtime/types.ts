@@ -5,7 +5,10 @@ import type {
   AgentResumePromptMode,
   AgentSessionMode,
   AgentSessionState,
+  InstructionProvenanceStatus,
+  SkillRecord,
   ToolRecord,
+  WorkspaceInstructionFile,
 } from "@multi-agent/types";
 import type { MemoryAccessContext } from "../../memory/contracts";
 import type { ShortTermHistories } from "./shortTermMemory";
@@ -17,6 +20,7 @@ import type { AgentToolRuntime } from "../../tools/toolRuntime";
 
 export type AgentExecutionEventType =
   | "agent.started"
+  | "agent.context_resolved"
   | "agent.output"
   | "agent.completed"
   | "agent.failed"
@@ -127,6 +131,31 @@ export interface AgentExecutionInput {
    * API agents use shortTermHistories for Studio-managed history replay.
    */
   directConversation?: boolean;
+  /** Authorized snapshotted Studio skills for this step (API ReAct/Auto read_skill). */
+  authorizedSkills?: SkillRecord[];
+  /** Skill provenance status computed by compiler/step resolver. */
+  skillProvenance?: InstructionProvenanceStatus;
+  /** Complete per-skill provenance items for `agent.context_resolved` (including CLI/local/single_turn/disabled). */
+  skillProvenanceItems?: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    version: number;
+    provenance: InstructionProvenanceStatus;
+    source: "studio";
+  }>;
+  /** Opt-in bounded, redacted workspace AGENTS.md text (API/local only; never CLI). */
+  workspaceInstructionsText?: string;
+  /** Whether workspace AGENTS.md content was truncated at the aggregate cap. */
+  workspaceInstructionsTruncated?: boolean;
+  /** Server-resolved workspace binding provenance metadata for `agent.context_resolved`. */
+  workspaceBinding?: { source: "workspace" | "agent_root" | "unbound"; workspaceId?: string | null };
+  /** Discovered or injected workspace instruction files for provenance events. */
+  workspaceInstructionFiles?: WorkspaceInstructionFile[];
+  /** Workspace instructions provenance status computed by compiler/step resolver. */
+  workspaceInstructionsProvenance?: InstructionProvenanceStatus;
+  /** Non-fatal discovery/resolution warnings to surface in `agent.context_resolved`. */
+  contextWarnings?: string[];
 }
 
 /**

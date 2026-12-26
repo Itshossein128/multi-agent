@@ -1,5 +1,5 @@
 /** Studio persistence client. Entities live on the execution server; activeWorkflowId stays local. */
-import { assertNoCredentials, createAgentRecord, createEmptyDefinition, createToolRecord, deserializeWorkflowDefinition, isWorkflowArchetypeValid, migrateAgentRecord, migrateToolRecord, migrateWorkflowToolNodes, nowIso, removeAgentNodes, removeToolNodes, serializeWorkflowDefinition, uid, type AgentDiagnostics, type AgentImpactSummary, type AgentRecord, type McpDiscoverResponse, type McpImportToolsRequest, type McpImportToolsResponse, type McpServerSummary, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowArchitectCapabilities, type WorkflowArchitectCommitRequest, type WorkflowArchitectCommitResponse, type WorkflowArchitectSynthesizeRequest, type WorkflowDefinition, type WorkflowScaffoldProposal } from "@multi-agent/types";
+import { assertNoCredentials, createAgentRecord, createEmptyDefinition, createToolRecord, deserializeWorkflowDefinition, isWorkflowArchetypeValid, migrateAgentRecord, migrateSkillRecord, migrateToolRecord, migrateWorkflowToolNodes, nowIso, removeAgentNodes, removeToolNodes, serializeWorkflowDefinition, uid, type AgentDiagnostics, type AgentImpactSummary, type AgentRecord, type McpDiscoverResponse, type McpImportToolsRequest, type McpImportToolsResponse, type McpServerSummary, type SkillRecord, type ToolRecord, type WorkflowArchetypeCategory, type WorkflowArchitectCapabilities, type WorkflowArchitectCommitRequest, type WorkflowArchitectCommitResponse, type WorkflowArchitectSynthesizeRequest, type WorkflowDefinition, type WorkflowScaffoldProposal, type WorkspaceInstructionDiscoveryResult } from "@multi-agent/types";
 import { starterWorkflow, type StarterSelection } from "@/lib/workflow/starters";
 import { publicAgent } from "../lib/publicAgent";
 import { executionApiBase, getCurrentOrgSlug } from "@/lib/orgRoute";
@@ -74,7 +74,29 @@ export interface CreateAgentInput {
   executionMode?: AgentRecord["executionMode"];
   maxToolSteps?: number;
   tools?: string[];
+  skills?: string[];
   enabled?: boolean;
+}
+
+export interface SkillUsageSummary {
+  agents: Array<{ id: string; name: string }>;
+  workflows: Array<{ id: string; name: string; nodeIds: string[] }>;
+}
+
+export interface SkillDetailPayload {
+  skill: SkillRecord;
+  usage: SkillUsageSummary;
+}
+
+export interface CreateSkillInput {
+  slug: string;
+  name: string;
+  description: string;
+  instructions: string;
+  tags?: string[];
+  recommendedToolIds?: string[];
+  enabled?: boolean;
+  metadata?: Record<string, string | number | boolean>;
 }
 
 /**
@@ -309,6 +331,53 @@ export function createWorkflowService(dependencies: WorkflowServiceDependencies 
       await ensureImported();
       const query = options?.removeReferences ? "?removeReferences=true" : "";
       await request(`/tools/${encodeURIComponent(toolId)}${query}`, { method: "DELETE" });
+    },
+    async listSkills(): Promise<SkillRecord[]> {
+      await ensureImported();
+      const data = await request<{ skills: SkillRecord[] } | SkillRecord[]>("/skills");
+      const raw = Array.isArray(data) ? data : data.skills ?? [];
+      return raw.map(migrateSkillRecord);
+    },
+    async getSkill(skillId: string): Promise<SkillDetailPayload | null> {
+      await ensureImported();
+      try {
+        const data = await request<{ skill: SkillRecord; usage: SkillUsageSummary }>(
+          `/skills/${encodeURIComponent(skillId)}`,
+        );
+        return { skill: migrateSkillRecord(data.skill), usage: data.usage };
+      } catch (error) {
+        if (isNotFound(error)) return null;
+        throw error;
+      }
+    },
+    async createSkill(input: CreateSkillInput): Promise<SkillRecord> {
+      await ensureImported();
+      assertNoCredentials(input);
+      const data = await request<{ skill: SkillRecord }>("/skills", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return migrateSkillRecord(data.skill);
+    },
+    async updateSkill(skillId: string, patch: Partial<CreateSkillInput>): Promise<SkillRecord> {
+      await ensureImported();
+      assertNoCredentials(patch);
+      const data = await request<{ skill: SkillRecord }>(`/skills/${encodeURIComponent(skillId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      return migrateSkillRecord(data.skill);
+    },
+    async deleteSkill(skillId: string, options?: { removeReferences?: boolean }): Promise<void> {
+      await ensureImported();
+      const query = options?.removeReferences ? "?removeReferences=true" : "";
+      await request(`/skills/${encodeURIComponent(skillId)}${query}`, { method: "DELETE" });
+    },
+    async getAgentWorkspaceInstructions(agentId: string): Promise<WorkspaceInstructionDiscoveryResult> {
+      await ensureImported();
+      return request<WorkspaceInstructionDiscoveryResult>(
+        `/agents/${encodeURIComponent(agentId)}/workspace-instructions`,
+      );
     },
     async listMcpServers(): Promise<{ servers: McpServerSummary[] }> {
       await ensureImported();

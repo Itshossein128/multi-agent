@@ -43,7 +43,7 @@ export class ExecutionPolicyError extends Error {
   }
 }
 
-function firstAbsoluteEnvPath(env: NodeJS.ProcessEnv, keys: string[]): string | undefined {
+function firstAbsoluteEnvPath(env: Readonly<Record<string, string | undefined>>, keys: string[]): string | undefined {
   for (const key of keys) {
     const raw = env[key]?.trim();
     if (!raw) continue;
@@ -63,7 +63,7 @@ function firstAbsoluteEnvPath(env: NodeJS.ProcessEnv, keys: string[]): string | 
  */
 export function withResolvedWorkspaceRoot(
   agent: AgentRecord,
-  env: NodeJS.ProcessEnv = process.env,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): AgentRecord {
   const backend = agent.backend;
   if (backend.type !== "cli" && backend.type !== "process") return agent;

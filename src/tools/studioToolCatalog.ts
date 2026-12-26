@@ -599,6 +599,9 @@ const descriptors = [
   }
 ];
 
+export const READ_SKILL_CALL_NAME = "read_skill" as const;
+export const READ_SKILL_TOOL_ID = "studio:read_skill" as const;
+
 export function studioToolId(name: string): string {
   return `studio:${name}`;
 }
@@ -607,12 +610,50 @@ export function studioOperation(id: string): StudioOperation | undefined {
   return STUDIO_OPERATIONS.find((operation) => studioToolId(operation) === id);
 }
 
+export function isBuiltInReadSkillTool(id: string): boolean {
+  return id === READ_SKILL_TOOL_ID;
+}
+
 export function normalizedToolCallName(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^[^a-zA-Z_]+/, "_").slice(0, 64) || "tool";
 }
 
 export function isReservedStudioCallName(name: string): boolean {
-  return STUDIO_OPERATIONS.some((operation) => operation === normalizedToolCallName(name).toLowerCase());
+  const normalized = normalizedToolCallName(name).toLowerCase();
+  if (normalized === READ_SKILL_CALL_NAME) return true;
+  return STUDIO_OPERATIONS.some((operation) => operation === normalized);
+}
+
+export function readSkillToolDescriptor(): ToolRecord {
+  return {
+    id: READ_SKILL_TOOL_ID,
+    name: READ_SKILL_CALL_NAME,
+    description:
+      "Read the full markdown instructions for one enabled reusable skill listed in the Available Skills catalog.",
+    category: "function",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["slug"],
+      properties: {
+        slug: {
+          type: "string",
+          minLength: 1,
+          maxLength: 64,
+          description: "The slug of one of the available skills listed in the Available Skills catalog.",
+        },
+      },
+    },
+    outputSchema: { type: "object" },
+    enabled: true,
+    impact: "read-only",
+    executionPolicy: { requiresApproval: false, idempotency: "optional", retryable: true },
+    configuration: {},
+    metadata: {},
+    createdAt: "2026-12-26T00:00:00.000Z",
+    updatedAt: "2026-12-26T00:00:00.000Z",
+    isSystem: true,
+  };
 }
 
 export function isProtectedStudioTool(tool: Pick<ToolRecord, "id" | "name">): boolean {

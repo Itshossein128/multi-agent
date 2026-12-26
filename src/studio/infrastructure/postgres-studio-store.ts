@@ -2,6 +2,7 @@ import {
   nowIso,
   uid,
   type AgentRecord,
+  type SkillRecord,
   type ToolRecord,
   type WorkflowDefinition,
   type TaskComment,
@@ -671,6 +672,121 @@ export class PostgresStudioStore implements StudioStore {
     }
   }
 
+  async listSkills(principal?: StudioPrincipal): Promise<SkillRecord[]> {
+    const result = principal
+      ? await this.query(
+          "SELECT record FROM studio_skills WHERE is_system = true OR tenant_id = $1 ORDER BY updated_at DESC, id",
+          [principal.tenantId],
+        )
+      : await this.query("SELECT record FROM studio_skills ORDER BY updated_at DESC, id");
+    return result.rows.map((row) => row.record as SkillRecord);
+  }
+
+  async getSkill(id: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined> {
+    const result = principal
+      ? await this.query(
+          "SELECT record FROM studio_skills WHERE id = $1 AND (is_system = true OR tenant_id = $2)",
+          [id, principal.tenantId],
+        )
+      : await this.query("SELECT record FROM studio_skills WHERE id = $1", [id]);
+    return (result.rows[0]?.record as SkillRecord | undefined) ?? undefined;
+  }
+
+  async getSkillBySlug(slug: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined> {
+    const normalized = slug.trim().toLowerCase();
+    const result = principal
+      ? await this.query(
+          "SELECT record FROM studio_skills WHERE slug = $1 AND (is_system = true OR tenant_id = $2) ORDER BY is_system ASC LIMIT 1",
+          [normalized, principal.tenantId],
+        )
+      : await this.query("SELECT record FROM studio_skills WHERE slug = $1 LIMIT 1", [normalized]);
+    return (result.rows[0]?.record as SkillRecord | undefined) ?? undefined;
+  }
+
+  async saveSkill(skill: SkillRecord, principal?: StudioPrincipal): Promise<SkillRecord> {
+    if (principal) {
+      const existing = await this.query("SELECT is_system, tenant_id, owner_id FROM studio_skills WHERE id = $1", [skill.id]);
+      let targetOwnerId: string | null = principal.userId;
+      if (existing.rows.length) {
+        const row = existing.rows[0];
+        if (row.is_system) throw new Error("Cannot modify system skill");
+        if (!row.tenant_id || row.tenant_id !== principal.tenantId) {
+          throw new Error("Access denied to skill");
+        }
+        targetOwnerId = row.owner_id ? String(row.owner_id) : null;
+      }
+      skill = { ...skill, ownerId: targetOwnerId ?? undefined, tenantId: principal.tenantId, isSystem: false };
+      const written = await this.query(
+        `INSERT INTO studio_skills (id, tenant_id, owner_id, is_system, slug, name, enabled, version, record, created_at, updated_at)
+         VALUES ($1, $2, $3, false, $4, $5, $6, $7, $8::jsonb, $9::timestamptz, $10::timestamptz)
+         ON CONFLICT (id) DO UPDATE SET
+           slug = EXCLUDED.slug,
+           name = EXCLUDED.name,
+           enabled = EXCLUDED.enabled,
+           version = EXCLUDED.version,
+           record = EXCLUDED.record,
+           updated_at = EXCLUDED.updated_at
+         WHERE studio_skills.tenant_id = EXCLUDED.tenant_id AND NOT studio_skills.is_system
+         RETURNING id`,
+        [
+          skill.id,
+          principal.tenantId,
+          targetOwnerId,
+          skill.slug,
+          skill.name,
+          skill.enabled,
+          skill.version,
+          JSON.stringify(skill),
+          skill.createdAt,
+          skill.updatedAt,
+        ],
+      );
+      if (!written.rowCount) throw new Error("Access denied to skill");
+      return skill;
+    }
+
+    const written = await this.query(
+      `INSERT INTO studio_skills (id, tenant_id, owner_id, is_system, slug, name, enabled, version, record, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::timestamptz, $11::timestamptz)
+       ON CONFLICT (id) DO UPDATE SET
+         slug = EXCLUDED.slug,
+         name = EXCLUDED.name,
+         enabled = EXCLUDED.enabled,
+         version = EXCLUDED.version,
+         record = EXCLUDED.record,
+         updated_at = EXCLUDED.updated_at
+       WHERE studio_skills.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id AND studio_skills.is_system = EXCLUDED.is_system
+       RETURNING id`,
+      [
+        skill.id,
+        skill.tenantId ?? null,
+        skill.ownerId ?? null,
+        skill.isSystem ?? false,
+        skill.slug,
+        skill.name,
+        skill.enabled,
+        skill.version,
+        JSON.stringify(skill),
+        skill.createdAt,
+        skill.updatedAt,
+      ],
+    );
+    if (!written.rowCount) throw new Error("Access denied to resource");
+    return skill;
+  }
+
+  async deleteSkill(id: string, principal?: StudioPrincipal): Promise<boolean> {
+    if (principal) {
+      const result = await this.query(
+        "DELETE FROM studio_skills WHERE id = $1 AND is_system = false AND tenant_id = $2",
+        [id, principal.tenantId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    }
+    const result = await this.query("DELETE FROM studio_skills WHERE id = $1", [id]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
   private statusClause(status: StudioEntityStatusFilter | undefined, startIndex: number): { sql: string; values: unknown[] } {
     if (!status || status === "active") return { sql: ` AND status = $${startIndex}`, values: ["active"] };
     if (status === "retired") return { sql: ` AND status = $${startIndex}`, values: ["retired"] };
@@ -1140,6 +1256,7 @@ export class PostgresStudioStore implements StudioStore {
       await client.query("DELETE FROM studio_workflows WHERE tenant_id = $1", [organizationId]);
       await client.query("DELETE FROM studio_agents WHERE tenant_id = $1 AND NOT is_system", [organizationId]);
       await client.query("DELETE FROM studio_tools WHERE tenant_id = $1 AND NOT is_system", [organizationId]);
+      await client.query("DELETE FROM studio_skills WHERE tenant_id = $1 AND NOT is_system", [organizationId]);
       await client.query("UPDATE studio_users SET tenant_id = NULL WHERE tenant_id = $1", [organizationId]);
       await client.query("DELETE FROM studio_organizations WHERE id = $1", [organizationId]);
       if (ownsClient) await client.query("COMMIT");

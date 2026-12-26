@@ -21,6 +21,7 @@ export * from "./edgeContractDiagnostics";
 export * from "./agentContextPreview";
 export * from "./replayPlaygroundFork";
 export * from "./authoringTopology";
+export * from "./skillConfiguration";
 import type { ToolRecord } from "./toolConfiguration";
 import type { NodeContract, NodeResultEnvelope } from "./nodeContract";
 import type { WorkflowArchetypeCategory, WorkflowArchetypeConfig } from "./archetype";
@@ -163,6 +164,8 @@ export interface AgentRecord {
   backend: AgentBackend;
   systemPrompt: string;
   tools: string[];
+  /** Optional attached Studio Skill IDs (Layer 2 playbooks). */
+  skills?: string[];
   /**
    * Explicit loop mode override. When absent, derived from tools.length
    * (non-empty ⇒ react, empty ⇒ single_turn).
@@ -217,6 +220,7 @@ export interface LegacyAgentRecord {
   provider?: string;
   systemPrompt?: string;
   tools?: string[];
+  skills?: string[];
   enabled?: boolean;
   memory?: AgentMemoryConfig;
   metadata?: Record<string, string | number | boolean>;
@@ -319,6 +323,9 @@ export function migrateAgentRecord(raw: unknown): AgentRecord {
     backend: backend as AgentBackend,
     systemPrompt: typeof record.systemPrompt === "string" ? record.systemPrompt : "",
     tools: Array.isArray(record.tools) ? record.tools.filter((t): t is string => typeof t === "string") : [],
+    skills: Array.isArray(record.skills)
+      ? [...new Set(record.skills.filter((s): s is string => typeof s === "string").map((s) => s.trim()).filter(Boolean))]
+      : [],
     executionPolicy: record.executionPolicy,
     enabled: record.enabled !== false,
     memory: record.memory,
@@ -361,6 +368,19 @@ export interface AgentNodeConfig {
    * nonempty ⇒ subset of allowed∩usable (else invalid)
    */
   activeTools?: string[];
+  /**
+   * undefined ⇒ inherit enabled skills attached to base agent
+   * [] ⇒ explicitly disable all Studio skills for this step
+   * nonempty ⇒ subset of agent.skills (else invalid)
+   */
+  activeSkills?: string[];
+  /**
+   * Opt-in Studio injection of bounded, redacted workspace AGENTS.md content
+   * for API and local agents. Ignored/rejected on CLI agents (zero double-injection).
+   */
+  includeWorkspaceInstructions?: boolean;
+  /** Optional node-pinned Studio Workspace ID (tier 2 of workspace binding precedence). */
+  workspaceId?: string | null;
   /** Session continuation mode across loops ("stateless" | "node" | "shared"). */
   sessionMode?: AgentSessionMode;
   /** Shared session key (required when sessionMode === "shared"). */
@@ -890,6 +910,7 @@ export function createAgentRecord(input?: {
   description?: string;
   systemPrompt?: string;
   tools?: string[];
+  skills?: string[];
   executionPolicy?: AgentExecutionPolicy;
   executionMode?: AgentExecutionMode;
   maxToolSteps?: number;
@@ -906,6 +927,7 @@ export function createAgentRecord(input?: {
     backend,
     systemPrompt: input?.systemPrompt ?? "",
     tools: input?.tools ? [...input.tools] : [],
+    skills: input?.skills ? [...new Set(input.skills.map((s) => s.trim()).filter(Boolean))] : [],
     ...(input?.executionPolicy ? { executionPolicy: { ...input.executionPolicy } } : {}),
     ...(input?.executionMode ? { executionMode: input.executionMode } : {}),
     ...(typeof input?.maxToolSteps === "number" ? { maxToolSteps: input.maxToolSteps } : {}),
@@ -954,6 +976,11 @@ export function createNode(
           ? { modelSettingsOverride: { ...agentOpts.modelSettingsOverride } }
           : {}),
         ...(agentOpts.activeTools !== undefined ? { activeTools: [...agentOpts.activeTools] } : {}),
+        ...(agentOpts.activeSkills !== undefined ? { activeSkills: [...agentOpts.activeSkills] } : {}),
+        ...(typeof agentOpts.includeWorkspaceInstructions === "boolean"
+          ? { includeWorkspaceInstructions: agentOpts.includeWorkspaceInstructions }
+          : {}),
+        ...(agentOpts.workspaceId !== undefined ? { workspaceId: agentOpts.workspaceId } : {}),
         ...(agentOpts.sessionMode === "stateless" ||
         agentOpts.sessionMode === "node" ||
         agentOpts.sessionMode === "shared"
@@ -1285,6 +1312,29 @@ export function removeToolNodes(workflow: WorkflowDefinition, toolId: string): W
   return { ...workflow, nodes, edges: workflow.edges.filter(edge => !removed.has(edge.source) && !removed.has(edge.target)) };
 }
 
+/** Whether a workflow node explicitly references a Studio Skill ID. */
+export function referencesSkill(node: WorkflowNode, skillId: string): boolean {
+  if (node.type !== "agent") return false;
+  const active = (node.config as AgentNodeConfig).activeSkills;
+  return Array.isArray(active) && active.includes(skillId);
+}
+
+/** Remove a Studio Skill ID from every agent node's `activeSkills`, preserving explicit `[]` vs `undefined`. */
+export function removeSkillReferences(workflow: WorkflowDefinition, skillId: string): WorkflowDefinition {
+  const nodes = workflow.nodes.map((node) => {
+    if (!referencesSkill(node, skillId)) return node;
+    const config = node.config as AgentNodeConfig;
+    return {
+      ...node,
+      config: {
+        ...config,
+        activeSkills: config.activeSkills?.filter((id) => id !== skillId),
+      },
+    };
+  });
+  return { ...workflow, nodes };
+}
+
 export function getUpstreamNodeIds(definition: WorkflowDefinition, nodeId: string): Set<string> {
   const sourcesByTarget = new Map<string, string[]>();
   for (const { source, target } of definition.edges) {
@@ -1388,6 +1438,7 @@ export type RunEventType =
   | "node.retrying"
   | "edge.traversed"
   | "agent.started"
+  | "agent.context_resolved"
   | "agent.completed"
   | "agent.failed"
   | "llm.started"
@@ -1459,6 +1510,7 @@ export interface RunCreateRequest {
   workflow: WorkflowDefinition;
   agents: AgentRecord[];
   tools?: ToolRecord[];
+  skills?: import("./skillConfiguration").SkillRecord[];
   input?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
   taskId?: string;
@@ -1501,6 +1553,9 @@ export {
   UNSUPPORTED_STEP_MODEL_OVERRIDE,
   INVALID_AGENT_NODE_ACTIVE_TOOLS,
   UNSUPPORTED_STEP_ACTIVE_TOOLS,
+  INVALID_AGENT_NODE_ACTIVE_SKILLS,
+  INVALID_AGENT_NODE_WORKSPACE_INSTRUCTIONS,
+  INVALID_AGENT_NODE_WORKSPACE_ID,
   supportsActiveTools,
   INCOMPATIBLE_STEP_CONFIG_FOR_AGENT,
   INVALID_AGENT_NODE_SESSION_MODE,

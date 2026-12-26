@@ -31,6 +31,7 @@ export interface SubgraphRunnerDeps {
   principal: StudioPrincipal;
   agents: AgentRecord[];
   tools?: ToolRecord[];
+  skills?: import("@multi-agent/types").SkillRecord[];
   /** Shared compile options forwarded into the nested compile (minus nesting-specific fields). */
   baseOptions?: Omit<CompileOptions, "subgraphRunner" | "nestingDepth">;
 }
@@ -140,6 +141,7 @@ export function createStudioSubgraphRunner(deps: SubgraphRunnerDeps): NonNullabl
       ...baseOptions,
       workflowId: child.id,
       tools: tools ?? baseOptions?.tools,
+      skills: deps.skills ?? baseOptions?.skills,
       nestingDepth: args.nestingDepth,
       subgraphPath: [...(baseOptions?.subgraphPath ?? []), args.parentNodeId],
       signal: args.signal ?? baseOptions?.signal,

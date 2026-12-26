@@ -134,8 +134,8 @@ export class RunExecutor {
       guardrails: this.guardrails,
       credentialPrincipalForRun: (runId) => this.credentialPrincipalForRun(runId),
       appendAgentEvent: (runId, event) => this.appendAgentEvent(runId, event),
-      runGraph: (runId, compiled, input, workflow, agents, memoryAccess, tools, stepBudget) =>
-        this.graphRunner.runGraph(runId, compiled, input, workflow, agents, this.approvalManager, memoryAccess, tools, stepBudget, this.store.signal(runId), this.branchControllers.get(runId), this.guardrails.recursionLimit),
+      runGraph: (runId, compiled, input, workflow, agents, memoryAccess, tools, stepBudget, skills) =>
+        this.graphRunner.runGraph(runId, compiled, input, workflow, agents, this.approvalManager, memoryAccess, tools, stepBudget, this.store.signal(runId), this.branchControllers.get(runId), this.guardrails.recursionLimit, skills),
       signal: (runId) => this.store.signal(runId),
       fail: (runId, error) => this.fail(runId, error),
       assertRunAccess: (runId) => this.assertRunAccess(runId),
@@ -369,8 +369,21 @@ export class RunExecutor {
     return this.fallbackCheckpointer;
   }
 
-  start(request: RunCreateRequest, memoryAccess?: MemoryAccessContext, principal?: RequestPrincipal, options?: { deferExecution?: boolean }) {
-    const issues = validateWorkflow(request.workflow, request.agents, this.guardrails, request.tools);
+  start(
+    request: RunCreateRequest,
+    memoryAccess?: MemoryAccessContext,
+    principal?: RequestPrincipal,
+    options?: { deferExecution?: boolean; knownWorkspaceIds?: ReadonlySet<string> | string[] },
+  ) {
+    const issues = validateWorkflow(
+      request.workflow,
+      request.agents,
+      options?.knownWorkspaceIds !== undefined
+        ? { ...this.guardrails, knownWorkspaceIds: options.knownWorkspaceIds }
+        : this.guardrails,
+      request.tools,
+      request.skills,
+    );
     const errors = issues.filter(issue => issue.level === "error");
     if (errors.length) throw new ContractViolationError("WORKFLOW_CONFIGURATION_INVALID", errors.map(issue => `${issue.code}: ${issue.message}`).join(" "));
     this.assertRunInputContract(request);
@@ -442,7 +455,7 @@ export class RunExecutor {
     this.store.create(
       run,
       memoryOwnerId && memoryOwnerTenantId ? { principalId: memoryOwnerId, tenantId: memoryOwnerTenantId } : undefined,
-      { workflow: request.workflow, agents: request.agents, tools: request.tools },
+      { workflow: request.workflow, agents: request.agents, tools: request.tools, skills: request.skills },
       principal,
       memoryAccess,
     );
@@ -462,12 +475,13 @@ export class RunExecutor {
     const workflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
     const agents = this.store.getAgentSnapshot?.(runId) ?? entry.agentsSnapshot;
     const tools = this.store.getToolSnapshot?.(runId) ?? entry.toolsSnapshot;
+    const skills = this.store.getSkillSnapshot?.(runId) ?? entry.skillsSnapshot;
     if (!workflow || !agents) return false;
     const access = memoryAccess ?? entry.memoryAccess;
     // A run may only be restored with a memory grant from its own organization.
     assertMemoryAccessMatchesRun(entry.run, access);
     this.pendingRequests.set(runId, {
-      request: { workflow, agents, tools, input: entry.run.input ?? {}, metadata: entry.run.metadata, taskId: entry.run.taskId },
+      request: { workflow, agents, tools, skills, input: entry.run.input ?? {}, metadata: entry.run.metadata, taskId: entry.run.taskId },
       memoryAccess: access,
       principal: entry.run.ownerId && entry.run.tenantId ? { userId: entry.run.ownerId, tenantId: entry.run.tenantId } : undefined,
     });
@@ -483,6 +497,8 @@ export class RunExecutor {
       workflow?: WorkflowDefinition;
       agents?: AgentRecord[];
       tools?: import("@multi-agent/types").ToolRecord[];
+      skills?: import("@multi-agent/types").SkillRecord[];
+      knownWorkspaceIds?: ReadonlySet<string> | string[];
       mode?: "resume" | "restart";
     },
   ) {
@@ -498,6 +514,7 @@ export class RunExecutor {
     const workflow = overrides?.workflow ?? this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
     const agents = overrides?.agents ?? this.store.getAgentSnapshot?.(runId) ?? entry.agentsSnapshot;
     const tools = overrides?.tools ?? this.store.getToolSnapshot?.(runId) ?? entry.toolsSnapshot;
+    const skills = overrides?.skills ?? this.store.getSkillSnapshot?.(runId) ?? entry.skillsSnapshot;
     // Empty agent snapshots are valid for tool/approval-only workflows.
     // Missing snapshots still fail closed; start() validates required agent links.
     if (!workflow || !agents) throw new Error("Run definition snapshot is not available for retry");
@@ -507,14 +524,20 @@ export class RunExecutor {
     delete metadata.resumedFromStep;
     if (retryMode === "restart") metadata.retryMode = "restart";
     else delete metadata.retryMode;
-    return this.start({
-      workflow,
-      agents,
-      tools,
-      input: entry.run.input ?? {},
-      metadata,
-      taskId: entry.run.taskId,
-    }, memoryAccess, entry.run.ownerId && entry.run.tenantId ? { userId: entry.run.ownerId, tenantId: entry.run.tenantId } : undefined);
+    return this.start(
+      {
+        workflow,
+        agents,
+        tools,
+        skills,
+        input: entry.run.input ?? {},
+        metadata,
+        taskId: entry.run.taskId,
+      },
+      memoryAccess,
+      entry.run.ownerId && entry.run.tenantId ? { userId: entry.run.ownerId, tenantId: entry.run.tenantId } : undefined,
+      overrides?.knownWorkspaceIds !== undefined ? { knownWorkspaceIds: overrides.knownWorkspaceIds } : undefined,
+    );
   }
 
   async listCheckpoints(
@@ -538,6 +561,7 @@ export class RunExecutor {
     }
     const agents = this.store.getAgentSnapshot?.(runId) ?? entry.agentsSnapshot ?? [];
     const tools = this.store.getToolSnapshot?.(runId) ?? entry.toolsSnapshot;
+    const skills = this.store.getSkillSnapshot?.(runId) ?? entry.skillsSnapshot;
     let compiled;
     try {
       compiled = compileWorkflow(workflow, agents, {
@@ -547,6 +571,7 @@ export class RunExecutor {
         checkpointer,
         workflowId: workflow.id,
         tools,
+        skills,
         workflowMemory: this.workflowMemory,
       });
     } catch {
@@ -560,6 +585,7 @@ export class RunExecutor {
         checkpointer,
         workflowId: snapshotWorkflow.id,
         tools,
+        skills,
         workflowMemory: this.workflowMemory,
       });
     }
@@ -582,6 +608,8 @@ export class RunExecutor {
       workflow: WorkflowDefinition;
       agents: AgentRecord[];
       tools?: import("@multi-agent/types").ToolRecord[];
+      skills?: import("@multi-agent/types").SkillRecord[];
+      knownWorkspaceIds?: ReadonlySet<string> | string[];
     },
     memoryAccess?: MemoryAccessContext,
     principal?: RequestPrincipal,
@@ -629,6 +657,7 @@ export class RunExecutor {
         recoveryActions: ["restart_from_start", "test_this_step"],
       });
     }
+    const resolvedSkills = overrides.skills ?? this.store.getSkillSnapshot?.(runId) ?? entry.skillsSnapshot;
     let inspect;
     try {
       inspect = compileWorkflow(overrides.workflow, overrides.agents, {
@@ -638,6 +667,7 @@ export class RunExecutor {
         checkpointer,
         workflowId: overrides.workflow.id,
         tools: overrides.tools,
+        skills: resolvedSkills,
         workflowMemory: this.workflowMemory,
       });
     } catch (error) {
@@ -670,6 +700,7 @@ export class RunExecutor {
       workflow: overrides.workflow,
       agents: overrides.agents,
       tools: overrides.tools,
+      skills: resolvedSkills,
       input: entry.run.input ?? {},
       taskId: entry.run.taskId,
       metadata: {
@@ -679,7 +710,10 @@ export class RunExecutor {
         forkAttempt: match.attempt,
         ...(request.entryPayloadOverride !== undefined ? { forkEntryPayloadOverride: request.entryPayloadOverride } : {}),
       },
-    }, memoryAccess, principal ?? (entry.run.ownerId && entry.run.tenantId ? { userId: entry.run.ownerId, tenantId: entry.run.tenantId } : undefined), { deferExecution: true });
+    }, memoryAccess, principal ?? (entry.run.ownerId && entry.run.tenantId ? { userId: entry.run.ownerId, tenantId: entry.run.tenantId } : undefined), {
+      deferExecution: true,
+      ...(overrides.knownWorkspaceIds !== undefined ? { knownWorkspaceIds: overrides.knownWorkspaceIds } : {}),
+    });
     this.pumpQueue();
     return {
       runId: childRunId,
@@ -1241,6 +1275,9 @@ export class RunExecutor {
         signal: this.store.signal(runId),
         workflowId: request.workflow.id,
         tools: request.tools,
+        skills: request.skills,
+        ...(this.studioStore && principal ? { studioStore: this.studioStore } : {}),
+        ...(request.taskId ? { taskId: request.taskId } : {}),
         stepBudget,
         guardrails: {
           maxWorkflowSteps: this.guardrails.maxWorkflowSteps,
@@ -1270,6 +1307,7 @@ export class RunExecutor {
                 principal: { userId: principal.userId, tenantId: principal.tenantId },
                 agents: request.agents,
                 tools: request.tools,
+                skills: request.skills,
                 baseOptions: compileOptionsBase,
               }),
             }
@@ -1467,7 +1505,7 @@ export class RunExecutor {
       // `memory` is workflow/shared execution state; `workingMemory` is the
       // separate run-scoped knowledge channel. Both start empty for a fresh run
       // or are hydrated from the cloned checkpoint when resuming a retry (`graphInput === null`).
-      await this.graphRunner.runGraph(runId, compiled, graphInput, request.workflow, request.agents, this.approvalManager, memoryAccess, request.tools, stepBudget, this.store.signal(runId), this.branchControllers.get(runId), this.guardrails.recursionLimit);
+      await this.graphRunner.runGraph(runId, compiled, graphInput, request.workflow, request.agents, this.approvalManager, memoryAccess, request.tools, stepBudget, this.store.signal(runId), this.branchControllers.get(runId), this.guardrails.recursionLimit, request.skills);
     } catch (error) { this.fail(runId, error); } finally { clearTimeout(timeout); }
   }
 

@@ -14,6 +14,7 @@ import {
   type ApprovalNodeConfig,
   type ConditionNodeConfig,
   type MemoryNodeConfig,
+  type SkillRecord,
   type StepTrialEffectKind,
   type StepTrialRequest,
   type StepTrialResponse,
@@ -33,7 +34,7 @@ import type { RunStoreContract } from "./runStore";
 import { redact } from "../adapters/langGraphEventAdapter";
 import { boundJsonValue, boundedBytesFromEnvironment } from "../../../../src/runtime/boundedValue";
 import { createStudioSubgraphRunner } from "../compiler/subgraphRunner";
-import { resolveAgentToolsForRuntime } from "../compiler/workflowCompiler";
+import { resolveAgentToolsForRuntime, resolveStepSkillsAndWorkspace } from "../compiler/workflowCompiler";
 import { memoryOutput, WorkflowMemoryStore } from "./workflowMemory";
 import { ApiError, CodedApiError } from "../api/shared/http";
 
@@ -215,7 +216,7 @@ async function loadAuthoritativeWorkflow(
   deps: StepTrialDependencies,
   workflowId: string,
   principal: RequestPrincipal,
-): Promise<{ workflow: WorkflowDefinition; agents: AgentRecord[]; tools: ToolRecord[] }> {
+): Promise<{ workflow: WorkflowDefinition; agents: AgentRecord[]; tools: ToolRecord[]; skills: SkillRecord[] }> {
   if (!deps.studioStore) throw new ApiError(404, "Workflow not found.");
   const workflow = await deps.studioStore.getWorkflow(workflowId, principal);
   if (!workflow) throw new ApiError(404, "Workflow not found.");
@@ -228,8 +229,11 @@ async function loadAuthoritativeWorkflow(
     const agent = await deps.studioStore.getAgent(id, principal);
     if (agent) agents.push(agent);
   }
-  const tools = await deps.studioStore.listTools(principal);
-  return { workflow, agents, tools };
+  const [tools, skills] = await Promise.all([
+    deps.studioStore.listTools(principal),
+    deps.studioStore.listSkills(principal),
+  ]);
+  return { workflow, agents, tools, skills };
 }
 
 export async function getRecentStepInput(
@@ -319,6 +323,7 @@ async function executeAgentTrial(
   principal: RequestPrincipal,
   memoryAccess: MemoryAccessContext | undefined,
   tools: ToolRecord[],
+  skills: SkillRecord[],
   workflowId: string,
   signal?: AbortSignal,
 ): Promise<Pick<StepTrialResponse, "output" | "llmUsage" | "toolCalls" | "error" | "errorCode" | "contractViolation">> {
@@ -334,6 +339,27 @@ async function executeAgentTrial(
   let llmUsage: StepTrialResponse["llmUsage"];
   const config = node.config as AgentNodeConfig;
   const credentialPrincipal: TrustedCredentialPrincipal = { tenantId: principal.tenantId, principalId: principal.userId };
+  if (typeof config.workspaceId === "string" && config.workspaceId.trim().length > 0 && deps.studioStore) {
+    const ws = await deps.studioStore.getWorkspace(config.workspaceId.trim(), principal);
+    if (!ws) {
+      throw new CodedApiError(
+        400,
+        `Pinned workspace "${config.workspaceId.trim()}" is unavailable or belongs to another organization.`,
+        "INVALID_AGENT_NODE_WORKSPACE_ID",
+      );
+    }
+  }
+  const stepSkillRes = await resolveStepSkillsAndWorkspace({
+    agent,
+    nodeConfig: config,
+    options: {
+      credentialPrincipal,
+      tools,
+      skills,
+      studioStore: deps.studioStore,
+    },
+    runId: trialRunId,
+  });
   try {
     for await (const event of deps.agentRuntime.execute({
       agent,
@@ -351,6 +377,15 @@ async function executeAgentTrial(
       taskInstruction: config.taskInstruction,
       modelSettingsOverride: config.modelSettingsOverride,
       activeTools: config.activeTools,
+      authorizedSkills: stepSkillRes.authorizedSkills,
+      skillProvenance: stepSkillRes.skillProvenance,
+      skillProvenanceItems: stepSkillRes.skillProvenanceItems,
+      workspaceInstructionsText: stepSkillRes.workspaceInstructionsText,
+      workspaceInstructionsTruncated: stepSkillRes.workspaceInstructionsTruncated,
+      workspaceBinding: stepSkillRes.workspaceBinding,
+      workspaceInstructionFiles: stepSkillRes.workspaceInstructionFiles,
+      workspaceInstructionsProvenance: stepSkillRes.workspaceInstructionsProvenance,
+      contextWarnings: stepSkillRes.contextWarnings,
       context: { taskInstruction: config.taskInstruction },
     })) {
       if (signal?.aborted) {
@@ -402,7 +437,7 @@ export async function executeStepTrial(
   if (!body?.workflowId || !body?.nodeId) throw new ApiError(400, "workflowId and nodeId are required.");
   if (options.signal?.aborted) throw new ApiError(400, "Trial cancelled.");
   const started = Date.now();
-  const { workflow, agents, tools } = await loadAuthoritativeWorkflow(deps, body.workflowId, principal);
+  const { workflow, agents, tools, skills } = await loadAuthoritativeWorkflow(deps, body.workflowId, principal);
   const node = workflow.nodes.find((item) => item.id === body.nodeId);
   if (!node) throw new ApiError(404, "Node not found.");
   if ((STEP_TRIAL_UNSUPPORTED_NODE_TYPES as readonly string[]).includes(node.type) || !isStepTrialRunnableNodeType(node.type)) {
@@ -506,7 +541,7 @@ export async function executeStepTrial(
       const agentId = (node.config as AgentNodeConfig).agentId;
       const agent = agents.find((item) => item.id === agentId);
       if (!agent) throw new ApiError(404, "Agent not found.");
-      const result = await executeAgentTrial(deps, agent, node, body.input, principal, options.memoryAccess, tools, workflow.id, options.signal);
+      const result = await executeAgentTrial(deps, agent, node, body.input, principal, options.memoryAccess, tools, skills, workflow.id, options.signal);
       if (!result.error) {
         const contractViolation = validateNodeOutput(node, result.output);
         if (contractViolation !== undefined) {
@@ -542,6 +577,7 @@ export async function executeStepTrial(
         principal: { userId: principal.userId, tenantId: principal.tenantId },
         agents,
         tools,
+        skills,
         baseOptions: {
           runtime: deps.agentRuntime as AgentRuntime,
           toolRuntime: deps.toolRuntime,
@@ -551,6 +587,8 @@ export async function executeStepTrial(
           credentialPrincipal: { tenantId: principal.tenantId, principalId: principal.userId },
           memoryAccess: options.memoryAccess,
           signal: options.signal,
+          studioStore: deps.studioStore,
+          skills,
         },
       });
       if (1 > MAX_SUBGRAPH_DEPTH) {

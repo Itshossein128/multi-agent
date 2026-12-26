@@ -2,6 +2,16 @@
 
 آخرین اجرای ثبت‌شده در این workspace در 2026-09-25 انجام شده است. این فایل نتیجه‌ی commandها را ثبت می‌کند؛ در صورت تغییر کد باید دوباره اجرا و تاریخ آن به‌روزرسانی شود.
 
+## Feature 031 — Skills و Workspace Instructions (2026-12-26)
+
+| بررسی | نتیجه | توضیح |
+| --- | --- | --- |
+| Feature 031 suites | موفق — 5 suite و 28 تست | `skillConfiguration`، `studioSkillsPersistence`، `workspaceInstructionDiscovery`، `skillsRuntimeExecution`، `skillsWorkspaceUi` |
+| Typecheck | موفق — `pnpm typecheck:tests` | بدون خطا |
+| Server build | موفق — `pnpm --filter server build` | |
+| Web build | موفق — `pnpm --filter web build` | پس از `pnpm --filter @multi-agent/types build` (web از `dist` می‌خواند) |
+| Jest کامل | 266 suite موفق، 5 ناموفق در اجرای اول | سه suite (`agentExecutor`، `phase5Runtime`، `agentContextPreview`) به‌دلیل رویداد `agent.context_resolved` و دو بخش جدید preview به‌روزرسانی و موفق شدند. دو suite باقی‌مانده با این feature بی‌ارتباط‌اند: `cliCodexReasoningEffort` (اعتبارسنجی `reasoningEffort` اکنون هر مقدار با الگوی کاتالوگ سفارشی را می‌پذیرد) و `organizationServerRouteMatrix` (مسیرهای `/agents/capabilities` و `/agents/models` بدون query `type` وضعیت 400 برمی‌گردانند) |
+
 ## نتیجه (اجرای 2026-09-24 — دسته‌های مرتبط مجدداً اجرا شده)
 
 | بررسی | نتیجه | توضیح |

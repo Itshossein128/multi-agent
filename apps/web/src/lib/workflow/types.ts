@@ -16,6 +16,7 @@ export {
   type ToolCategory,
   type ToolImpact,
   type ToolRecord,
+  type SkillRecord,
   type ApprovalNodeConfig,
   validMemoryKey,
   type MemoryNodeConfig,

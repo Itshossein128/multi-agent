@@ -3,6 +3,7 @@
  */
 import "server-only";
 
+import type { WorkspaceInstructionDiscoveryResult, WorkspaceInstructionKind } from "@multi-agent/types";
 import { createInternalPrincipalAssertion, type AuthenticatedPrincipal } from "../../../../src/auth/internalPrincipal";
 
 const API_URL = process.env.EXECUTION_SERVER_URL ?? process.env.EXECUTION_API_URL ?? process.env.NEXT_PUBLIC_EXECUTION_API_URL ?? "http://localhost:4000";
@@ -273,6 +274,47 @@ export function putWorkspaceRepositories(
   return studioRequest<WorkspaceRepositoryMembershipDto[]>(
     `/workspaces/${encodeURIComponent(workspaceId)}/repositories`,
     { method: "PUT", body: JSON.stringify({ repositories }) },
+    principal,
+  );
+}
+
+export interface WorkspaceInstructionFileContentDto {
+  file: {
+    kind: WorkspaceInstructionKind;
+    repositoryId?: string;
+    repositoryName?: string;
+    branch?: string;
+    relativePath: string;
+    byteSize: number;
+    sha256: string;
+    truncated: boolean;
+    discoveredForProviders: string[];
+    content: string;
+  };
+}
+
+export function getWorkspaceInstructions(
+  workspaceId: string,
+  principal: AuthenticatedPrincipal,
+) {
+  return studioRequest<WorkspaceInstructionDiscoveryResult>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/instructions`,
+    undefined,
+    principal,
+  );
+}
+
+export function getWorkspaceInstructionFile(
+  workspaceId: string,
+  relativePath: string,
+  repoId: string | undefined,
+  principal: AuthenticatedPrincipal,
+) {
+  const params = new URLSearchParams({ path: relativePath });
+  if (repoId) params.set("repoId", repoId);
+  return studioRequest<WorkspaceInstructionFileContentDto>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/instructions/file?${params.toString()}`,
+    undefined,
     principal,
   );
 }

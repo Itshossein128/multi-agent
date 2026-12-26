@@ -51,7 +51,7 @@ test("memory is bounded and isolated by run and node, with read/write modes enfo
   expect(JSON.stringify([...memoryStore])).toBe(before);
   await collect(runtime.execute({ ...base, agent: { ...agent, memory: { ...agent.memory, mode: "write" } } }));
   expect(histories).toEqual([[], [{ input: "first", output: "answer" }], [{ input: "second", output: "answer" }], [], [], [{ input: "third", output: "answer" }], []]);
-  expect(events.map((event) => event.type)).toEqual(["memory.read", "agent.completed", "memory.write"]);
+  expect(events.map((event) => event.type)).toEqual(["memory.read", "agent.context_resolved", "agent.completed", "memory.write"]);
 });
 
 test("model schemas validate settings and executor forwards settings, history and cancellation", async () => {

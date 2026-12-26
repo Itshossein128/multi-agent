@@ -134,7 +134,8 @@ describe("AgentRuntime", () => {
     }
 
     expect(calls).toEqual(["create:api", "executed"]);
-    expect(events[0]?.type).toBe("agent.completed");
+    expect(events[0]?.type).toBe("agent.context_resolved");
+    expect(events.map((e) => e.type)).toContain("agent.completed");
   });
 
   test("blocks CLI execution until a server-side policy explicitly permits it", async () => {

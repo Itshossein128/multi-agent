@@ -1,5 +1,5 @@
 import type { ToolRecord } from "@multi-agent/types";
-import { enforceSchema, type JsonSchema } from "@multi-agent/types";
+import { MAX_SKILL_INSTRUCTIONS_BYTES, enforceSchema, sanitizePreviewText, utf8ByteLength, type JsonSchema } from "@multi-agent/types";
 import { toolExecutorFactory } from "./toolExecutorFactory";
 import type { ToolExecutorFactory } from "./toolExecutorFactory";
 import { boundJsonValue, boundedBytesFromEnvironment } from "../runtime/boundedValue";
@@ -7,7 +7,7 @@ import type { CredentialGateway } from "../security/credentialGateway";
 import { mcpManagedPolicy } from "./mcpManagedPolicy";
 import type { StudioCallContext, StudioToolRuntimeAdapter } from "./studioToolContracts";
 import { STUDIO_TASK_LEGACY, studioFailure } from "./studioToolContracts";
-import { isProtectedStudioTool } from "./studioToolCatalog";
+import { isBuiltInReadSkillTool, isProtectedStudioTool } from "./studioToolCatalog";
 
 import { ToolPolicyError } from "./errors";
 export { ToolPolicyError } from "./errors";
@@ -52,6 +52,9 @@ export class ToolRuntime {
   }
 
   async execute(tool: ToolRecord, input: Record<string, unknown>, parentSignal?: AbortSignal, context?: StudioCallContext): Promise<Record<string, unknown>> {
+    if (isBuiltInReadSkillTool(tool.id)) {
+      return executeReadSkill(input, context);
+    }
     if (this.studio?.handles(tool)) {
       const timeout = AbortSignal.timeout(this.timeoutMs);
       return this.studio.invoke(tool, input, context ?? {}, parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout);
@@ -95,3 +98,44 @@ export class ToolRuntime {
   }
 }
 function configuredTimeout() { const value = Number(process.env.TOOL_MAX_DURATION_MS ?? 30_000); return Number.isInteger(value) && value >= 1_000 && value <= 60 * 60_000 ? value : 30_000; }
+
+function executeReadSkill(input: Record<string, unknown>, context?: StudioCallContext): Record<string, unknown> {
+  const rawSlug = typeof input?.slug === "string" ? input.slug.trim().toLowerCase() : "";
+  if (!rawSlug || rawSlug.length > 64) {
+    return studioFailure("RESOURCE_UNAVAILABLE", "Requested skill is unavailable for this step.");
+  }
+  const authorized = Array.isArray(context?.authorizedSkills) ? context!.authorizedSkills : [];
+  const callerTenantId = context?.credentialPrincipal?.tenantId;
+  const matched = authorized.find(
+    (skill) =>
+      skill.enabled !== false &&
+      skill.slug.trim().toLowerCase() === rawSlug &&
+      (skill.isSystem === true || (Boolean(callerTenantId) && Boolean(skill.tenantId) && skill.tenantId === callerTenantId)),
+  );
+  if (!matched) {
+    return studioFailure("RESOURCE_UNAVAILABLE", "Requested skill is unavailable for this step.");
+  }
+  const redacted = sanitizePreviewText(matched.instructions);
+  const rawBytes = utf8ByteLength(redacted);
+  let instructions = redacted;
+  let truncated = false;
+  if (rawBytes > MAX_SKILL_INSTRUCTIONS_BYTES) {
+    const buf = Buffer.from(redacted, "utf8");
+    let end = MAX_SKILL_INSTRUCTIONS_BYTES;
+    while (end > 0 && (buf[end]! & 0xc0) === 0x80) end -= 1;
+    instructions = buf.subarray(0, end).toString("utf8");
+    truncated = true;
+  }
+  return {
+    ok: true,
+    data: {
+      id: matched.id,
+      slug: matched.slug,
+      name: matched.name,
+      version: matched.version,
+      instructions,
+      byteSize: utf8ByteLength(instructions),
+      truncated,
+    },
+  };
+}

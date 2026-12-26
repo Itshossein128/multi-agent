@@ -371,6 +371,7 @@ export class TriggerOutboxProcessor {
           throw new Error(`Target agent "${specificTargetAgentId}" not found for tenant "${event.tenantId}"`);
         }
         const tools = await this.store.listTools(principal);
+        const skills = await this.store.listSkills(principal);
         const { createSingleAgentWorkflow } = await import("@multi-agent/types");
         const workflow = createSingleAgentWorkflow(agent, `Task [${task.title}]: Mention of @${agent.name}`);
         return this.executor.start(
@@ -378,6 +379,7 @@ export class TriggerOutboxProcessor {
             workflow,
             agents: [agent],
             tools,
+            skills,
             input: { taskId: task.id, title: task.title, ...(event.payload ?? {}) },
             taskId: task.id,
             metadata: {
@@ -426,13 +428,17 @@ export class TriggerOutboxProcessor {
         if (task.workflowId) {
           const workflow = await this.store.getWorkflow(task.workflowId, principal);
           if (workflow) {
-            const agents = await this.store.listAgents(principal);
-            const tools = await this.store.listTools(principal);
+            const [agents, tools, skills] = await Promise.all([
+              this.store.listAgents(principal),
+              this.store.listTools(principal),
+              this.store.listSkills(principal),
+            ]);
             return this.executor.start(
               {
                 workflow,
                 agents,
                 tools,
+                skills,
                 input: { taskId: task.id, title: task.title, ...(event.payload ?? {}) },
                 taskId: task.id,
                 metadata: {
@@ -452,7 +458,10 @@ export class TriggerOutboxProcessor {
         if (agentId) {
           const agent = await this.store.getAgent(agentId, principal);
           if (agent) {
-            const tools = await this.store.listTools(principal);
+            const [tools, skills] = await Promise.all([
+              this.store.listTools(principal),
+              this.store.listSkills(principal),
+            ]);
             const { createSingleAgentWorkflow } = await import("@multi-agent/types");
             const workflow = createSingleAgentWorkflow(agent, `Task: ${task.title}`);
             return this.executor.start(
@@ -460,6 +469,7 @@ export class TriggerOutboxProcessor {
                 workflow,
                 agents: [agent],
                 tools,
+                skills,
                 input: { taskId: task.id, title: task.title, ...(event.payload ?? {}) },
                 taskId: task.id,
                 metadata: {
@@ -522,14 +532,18 @@ export class TriggerOutboxProcessor {
         const result = await tasks.start(task.id, actor, { triggerDispatchKey, input: webhookInput, requirePreparedWorkspace: true });
         return result.runId;
       }
-      const agents = await this.store.listAgents(principal);
-      const tools = await this.store.listTools(principal);
+      const [agents, tools, skills] = await Promise.all([
+        this.store.listAgents(principal),
+        this.store.listTools(principal),
+        this.store.listSkills(principal),
+      ]);
 
       const runId = this.executor.start(
         {
           workflow,
           agents,
           tools,
+          skills,
           input: event.payload ?? {},
           metadata: {
             triggerDispatchKey,
@@ -552,7 +566,10 @@ export class TriggerOutboxProcessor {
       if (!agent) {
         throw new Error(`Target agent "${event.targetId}" not found for tenant "${event.tenantId}"`);
       }
-      const tools = await this.store.listTools(principal);
+      const [tools, skills] = await Promise.all([
+        this.store.listTools(principal),
+        this.store.listSkills(principal),
+      ]);
       const { createSingleAgentWorkflow } = await import("@multi-agent/types");
       const workflow = createSingleAgentWorkflow(agent, `Trigger: ${event.eventType}`);
 
@@ -561,6 +578,7 @@ export class TriggerOutboxProcessor {
           workflow,
           agents: [agent],
           tools,
+          skills,
           input: event.payload ?? {},
           metadata: {
             triggerDispatchKey,

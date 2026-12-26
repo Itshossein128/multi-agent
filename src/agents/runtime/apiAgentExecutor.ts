@@ -1,13 +1,13 @@
-import { nowIso, type AgentRecord, type AgentModelSettings, type ToolRecord } from "@multi-agent/types";
+import { nowIso, sanitizePreviewText, type AgentRecord, type AgentModelSettings, type ToolRecord } from "@multi-agent/types";
 import { AIMessage, ToolMessage } from "@langchain/core/messages";
 import type { AgentExecutionEvent, AgentExecutionInput, AgentExecutor } from "./types";
 import { AgentExecutionFailedError } from "./errors";
 import { llmFactory } from "../core/llmFactory";
 import { ExecutionTelemetry } from "../../observability/telemetry";
 import { NO_API_CREDENTIALS, type ApiProviderCredentialResolver } from "../../security/providerCredentials";
-import { AGENT_TOOL_LIMIT_EXCEEDED, resolveEffectiveReactSettings } from "./reactSettings";
+import { AGENT_TOOL_LIMIT_EXCEEDED, normalizeExecutionMode, resolveEffectiveReactSettings } from "./reactSettings";
 import { asBindToolsInput, buildBoundToolSchemas, resolveToolCallName } from "./toolBinding";
-import { isProtectedStudioTool, studioToolDescriptor, studioToolId } from "../../tools/studioToolCatalog";
+import { isBuiltInReadSkillTool, isProtectedStudioTool, readSkillToolDescriptor, studioToolDescriptor, studioToolId } from "../../tools/studioToolCatalog";
 import { studioFailure } from "../../tools/studioToolContracts";
 import { ToolPolicyError } from "../../tools/errors";
 import { buildThinkingLogs, noneThinkingLog, splitModelContent, thinkingFromAdditional, type ThinkingLogPayload } from "./thinkingText";
@@ -115,10 +115,39 @@ export class ApiAgentExecutor implements AgentExecutor {
 
       const resolvedTools = (input.resolvedTools ?? []).filter((tool) => tool.enabled !== false);
       const effectiveToolIds = resolvedTools.map((tool) => tool.id);
-      const toolContext = { runId: input.runId, nodeId: input.nodeId, agentId: agent.id,
-        credentialPrincipal: input.credentialPrincipal, authorizedToolIds: effectiveToolIds };
-      const discover = () => input.toolRuntime?.discoverStudioTools?.(resolvedTools, toolContext) ?? Promise.resolve(resolvedTools);
+      const authorizedSkills = (input.authorizedSkills ?? []).filter((skill) => skill.enabled !== false);
+      const explicitMode =
+        normalizeExecutionMode(input.nodeExecutionMode) ??
+        normalizeExecutionMode(agent.executionMode);
+      const shouldBindReadSkill =
+        agent.backend.type === "api" &&
+        authorizedSkills.length > 0 &&
+        explicitMode !== "single_turn";
+      const toolContext = {
+        runId: input.runId,
+        nodeId: input.nodeId,
+        agentId: agent.id,
+        credentialPrincipal: input.credentialPrincipal,
+        authorizedToolIds: effectiveToolIds,
+        ...(shouldBindReadSkill ? { authorizedSkills } : {}),
+      };
+      const readSkillTool = shouldBindReadSkill ? readSkillToolDescriptor() : undefined;
+      const discover = async () => {
+        const base =
+          (await input.toolRuntime?.discoverStudioTools?.(resolvedTools, toolContext)) ??
+          resolvedTools;
+        if (readSkillTool && !base.some((tool) => isBuiltInReadSkillTool(tool.id))) {
+          return [...base, readSkillTool];
+        }
+        return base;
+      };
       let visibleTools = await discover();
+      const callableTools = [...resolvedTools];
+      const callableToolIds = [...effectiveToolIds];
+      if (readSkillTool && !callableToolIds.includes(readSkillTool.id)) {
+        callableTools.push(readSkillTool);
+        callableToolIds.push(readSkillTool.id);
+      }
       const assignedToolIds = Array.isArray(agent.tools) ? agent.tools : [];
       const stepRestrictedTools = input.activeTools !== undefined;
       const settings = resolveEffectiveReactSettings({
@@ -141,7 +170,7 @@ export class ApiAgentExecutor implements AgentExecutor {
             "ReAct mode expects assigned tools, but none resolved as enabled ToolRecords."
           );
         }
-      } else if (settings.mode === "react" && effectiveToolIds.length > 0 && !input.toolRuntime) {
+      } else if (settings.mode === "react" && (effectiveToolIds.length > 0 || shouldBindReadSkill) && !input.toolRuntime) {
         throw new AgentExecutionFailedError(
           "ReAct mode requires a ToolRuntime, but none was injected for this agent node."
         );
@@ -274,10 +303,19 @@ export class ApiAgentExecutor implements AgentExecutor {
                 updatedAt: "",
               }
             : undefined;
-          const authorized = resolveAuthorizedTool(call.name, resolvedTools, effectiveToolIds) ?? known ?? legacyKnown;
+          const authorized = resolveAuthorizedTool(call.name, callableTools, callableToolIds) ?? known ?? legacyKnown;
           const toolCallId = call.id || `call_${toolRounds}_${callIndex}_${call.name}`;
+          const isReadSkill = authorized ? isBuiltInReadSkillTool(authorized.id) : false;
           const protectedTool = authorized ? isProtectedStudioTool(authorized) : call.name === "studio_task_tool";
-          const sanitizedArgs = protectedTool ? {} : sanitizeForTelemetry(call.args);
+          const requestedSlug =
+            isReadSkill && typeof (call.args as { slug?: unknown } | undefined)?.slug === "string"
+              ? sanitizePreviewText(String((call.args as { slug: string }).slug).trim()).slice(0, 64)
+              : undefined;
+          const sanitizedArgs = protectedTool
+            ? {}
+            : isReadSkill
+              ? { slug: requestedSlug ?? "" }
+              : sanitizeForTelemetry(call.args);
 
           if (!authorized) {
             appendSummaryLine(
@@ -303,6 +341,7 @@ export class ApiAgentExecutor implements AgentExecutor {
           yield baseEvent("tool.started", input, {
             toolId: authorized.id,
             name: authorized.name,
+            ...(isReadSkill ? { toolName: "read_skill" } : {}),
             ...(protectedTool ? {} : { arguments: sanitizedArgs }),
             iteration: iterationDisplay,
             toolCallId,
@@ -324,19 +363,39 @@ export class ApiAgentExecutor implements AgentExecutor {
             );
             const durationMs = Date.now() - toolStartedAt;
             const failed = output.ok === false || output.success === false;
-            const sanitizedOutput = protectedTool ? undefined : sanitizeForTelemetry(output);
             const code = (output.error as { code?: string } | undefined)?.code;
-            appendSummaryLine(protectedTool ? `[${iterationDisplay}] ${authorized.name} -> ${code ?? (failed ? "failed" : "ok")}`
-              : `[${iterationDisplay}] ${authorized.name}(${compactSummaryValue(sanitizedArgs, 180)}) -> ok: ${compactSummaryValue(sanitizedOutput, 360)}`);
+            const skillData = isReadSkill && !failed && output.data && typeof output.data === "object"
+              ? (output.data as Record<string, unknown>)
+              : undefined;
+            const skillMeta = isReadSkill
+              ? failed
+                ? { slug: requestedSlug ?? "", ok: false, ...(code ? { code } : {}) }
+                : {
+                    id: typeof skillData?.id === "string" ? skillData.id : undefined,
+                    slug: typeof skillData?.slug === "string" ? skillData.slug : (requestedSlug ?? ""),
+                    version: typeof skillData?.version === "number" ? skillData.version : undefined,
+                    ok: true,
+                    byteSize: typeof skillData?.byteSize === "number" ? skillData.byteSize : 0,
+                    truncated: skillData?.truncated === true,
+                  }
+              : undefined;
+            const sanitizedOutput = protectedTool || isReadSkill ? undefined : sanitizeForTelemetry(output);
+            appendSummaryLine(
+              protectedTool
+                ? `[${iterationDisplay}] ${authorized.name} -> ${code ?? (failed ? "failed" : "ok")}`
+                : isReadSkill
+                  ? `[${iterationDisplay}] read_skill(${requestedSlug ?? ""}) -> ${failed ? (code ?? "failed") : `ok v${String(skillMeta?.version ?? 1)}`}`
+                  : `[${iterationDisplay}] ${authorized.name}(${compactSummaryValue(sanitizedArgs, 180)}) -> ok: ${compactSummaryValue(sanitizedOutput, 360)}`,
+            );
             yield baseEvent(failed ? "tool.failed" : "tool.completed", input, {
               toolId: authorized.id,
-              ...(protectedTool ? { code } : { output: sanitizedOutput }),
+              ...(isReadSkill ? { toolName: "read_skill", skill: skillMeta, ...(failed && code ? { code, error: (output.error as { message?: string } | undefined)?.message } : {}) } : protectedTool ? { code } : { output: sanitizedOutput }),
               durationMs,
               toolCallId,
             });
             transcript.push(
               new ToolMessage({
-                content: protectedTool ? JSON.stringify(output) : serializeToolObservation(output),
+                content: protectedTool || isReadSkill ? JSON.stringify(output) : serializeToolObservation(output),
                 tool_call_id: toolCallId,
               })
             );
@@ -647,6 +706,12 @@ function assembledContextToMessages(ctx: import("./contextAssembler").AssembledC
     switch (item.source) {
       case "system":
         systemMsgs.push({ role: "system", content: content.text ?? systemPromptFor(agent) });
+        break;
+      case "workspace_instructions":
+      case "skill_catalog":
+        if (typeof content.text === "string" && content.text.trim()) {
+          systemMsgs.push({ role: "system", content: content.text });
+        }
         break;
       case "step_instruction":
         if (typeof content.text === "string" && content.text.trim()) {

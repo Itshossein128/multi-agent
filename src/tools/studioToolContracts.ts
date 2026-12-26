@@ -1,4 +1,4 @@
-import type { ToolRecord } from "@multi-agent/types";
+import type { SkillRecord, ToolRecord } from "@multi-agent/types";
 
 export const STUDIO_TOOL_REQUEST_BYTES = 1024 * 1024;
 export const STUDIO_TOOL_RESULT_BYTES = 256 * 1024;
@@ -34,6 +34,8 @@ export interface StudioCallContext {
   nodeId?: string;
   agentId?: string;
   authorizedToolIds?: readonly string[];
+  /** Step-scoped snapshotted Studio skills authorized for read-only `read_skill` lookup. */
+  authorizedSkills?: readonly SkillRecord[];
   credentialPrincipal?: { tenantId: string; principalId: string };
   idempotencyKey?: string;
   approvalGranted?: boolean;

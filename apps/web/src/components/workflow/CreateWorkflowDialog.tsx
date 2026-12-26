@@ -12,6 +12,7 @@ import {
 import {
   ARCHETYPE_DESCRIPTORS,
   type AgentRecord,
+  type SkillRecord,
   type ToolRecord,
   type WorkflowArchetypeCategory,
   type WorkflowDefinition,
@@ -39,6 +40,7 @@ export interface CreateWorkflowDialogProps {
   isSubmitting?: boolean;
   agents?: AgentRecord[];
   tools?: ToolRecord[];
+  skills?: SkillRecord[];
   readOnly?: boolean;
   submitError?: string;
 }
@@ -77,6 +79,7 @@ function OpenWorkflowDialog({
   isSubmitting = false,
   agents = [],
   tools = [],
+  skills = [],
   readOnly = false,
   submitError,
 }: CreateWorkflowDialogProps) {
@@ -418,6 +421,7 @@ function OpenWorkflowDialog({
           agentId={null}
           agents={allAgents}
           tools={tools}
+          skills={skills}
           defaultName={inlineCreateRole.roleLabel}
           defaultSystemPrompt={`You are the ${inlineCreateRole.roleLabel} agent.`}
           readOnly={readOnly}

@@ -123,6 +123,13 @@ export function validateAgent(agent: AgentRecord): string[] {
   if (agent.enabled !== undefined && typeof agent.enabled !== "boolean") errors.push("Enabled must be a boolean.");
   if (typeof agent.systemPrompt !== "string" || typeof agent.description !== "string") errors.push("Prompt and description must be strings.");
   if (!Array.isArray(agent.tools) || agent.tools.some((id) => typeof id !== "string" || !id.trim())) errors.push("Tool IDs must be nonempty strings.");
+  if (agent.skills !== undefined) {
+    if (!Array.isArray(agent.skills) || agent.skills.some((id) => typeof id !== "string" || !id.trim())) {
+      errors.push("Skill IDs must be nonempty strings.");
+    } else if (new Set(agent.skills).size !== agent.skills.length) {
+      errors.push("Skill IDs must be unique.");
+    }
+  }
   if (agent.executionMode !== undefined && agent.executionMode !== "single_turn" && agent.executionMode !== "react") {
     errors.push('executionMode must be "single_turn" or "react".');
   }

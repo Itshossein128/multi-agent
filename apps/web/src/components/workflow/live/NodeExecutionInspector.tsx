@@ -21,6 +21,30 @@ function Evidence({ value }: { value: unknown }) {
   return <ReadableContent text={text} />;
 }
 
+function formatProvenanceBadge(provenance: string, provider: string): string {
+  const providerName: Record<string, string> = {
+    codex: "Codex",
+    "claude-code": "Claude Code",
+    agy: "Antigravity",
+    cursor: "Cursor",
+    grok: "Grok",
+  };
+  switch (provenance) {
+    case "injected_by_studio":
+      return "Injected by Studio";
+    case "available_on_demand":
+      return "On-demand via read_skill";
+    case "auto_discovered_by_cli":
+      return `Auto-loaded by ${providerName[provider] ?? provider}`;
+    case "not_loaded_by_backend":
+      return "Not loaded by backend";
+    case "disabled":
+      return "Disabled";
+    default:
+      return provenance;
+  }
+}
+
 export function NodeExecutionInspector({
   nodeId,
   node,
@@ -173,6 +197,127 @@ export function NodeExecutionInspector({
         {showThinking(node?.type, thinkingEvents) && <section aria-label="Thinking"><h3 className="mb-2 text-sm font-semibold text-zinc-200">Thinking</h3>
           <ThinkingTranscript attempts={thinkingAttempts.length > 0 ? thinkingAttempts : [{ attempt: 1, outcome: view.liveStatus === "failed" ? "failed" : view.liveStatus === "completed" ? "completed" : "in_progress", availability: view.liveStatus === "running" ? "pending" : "unavailable", text: "", segments: [], recordIncomplete: false }]} />
         </section>}
+        {display.contextProvenance && (
+          <section
+            aria-label="Active Instructions & Skills"
+            data-testid="inspector-context-provenance"
+            className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 space-y-2.5 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-zinc-200">Active Instructions &amp; Skills</h3>
+              <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                {display.contextProvenance.executionMode}
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-medium text-zinc-300">Workspace Instructions</span>
+                <span
+                  data-testid="inspector-ws-provenance"
+                  className="rounded border border-sky-500/35 bg-sky-950/50 px-1.5 py-0.5 text-[10px] text-sky-200"
+                >
+                  {formatProvenanceBadge(
+                    display.contextProvenance.workspaceInstructions.provenance,
+                    display.contextProvenance.provider,
+                  )}
+                </span>
+              </div>
+              {display.contextProvenance.workspaceInstructions.files.length === 0 ? (
+                <p className="text-[11px] text-zinc-500">No workspace instruction files in scope.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {display.contextProvenance.workspaceInstructions.files.map((file) => (
+                    <li
+                      key={`${file.repositoryId ?? "root"}:${file.relativePath}`}
+                      className="flex flex-wrap items-center justify-between gap-1 rounded border border-zinc-800/80 bg-zinc-950/60 px-2 py-1 text-[11px]"
+                    >
+                      <span className="truncate font-mono text-zinc-200">
+                        {file.repositoryName ? `[${file.repositoryName}] ` : ""}
+                        {file.relativePath}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5 text-[10px] text-zinc-500">
+                        <span>
+                          {file.byteSize < 1024 ? `${file.byteSize} B` : `${(file.byteSize / 1024).toFixed(1)} KB`}
+                        </span>
+                        <code title={file.sha256}>sha256:{file.sha256.slice(0, 8)}</code>
+                        <span className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-300">
+                          {formatProvenanceBadge(file.provenance, display.contextProvenance!.provider)}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-1 border-t border-zinc-800/70 pt-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-medium text-zinc-300">Skills</span>
+                <span
+                  data-testid="inspector-skills-provenance"
+                  className="rounded border border-emerald-500/35 bg-emerald-950/50 px-1.5 py-0.5 text-[10px] text-emerald-200"
+                >
+                  {formatProvenanceBadge(
+                    display.contextProvenance.skills.provenance,
+                    display.contextProvenance.provider,
+                  )}
+                </span>
+              </div>
+              {display.contextProvenance.skills.items.length === 0 ? (
+                <p className="text-[11px] text-zinc-500">No Studio skills active for this attempt.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {display.contextProvenance.skills.items.map((item) => {
+                    const matchingInvocations = display.invokedSkills.filter((inv) => inv.slug === item.slug);
+                    const invocation = matchingInvocations.find((inv) => inv.ok) ?? matchingInvocations[0];
+                    return (
+                      <li
+                        key={item.id}
+                        data-testid={`inspector-skill-${item.slug}`}
+                        data-skill-invoked={invocation ? "true" : "false"}
+                        className={`flex flex-wrap items-center justify-between gap-1 rounded border px-2 py-1 text-[11px] ${
+                          invocation
+                            ? invocation.ok
+                              ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-100"
+                              : "border-rose-500/50 bg-rose-950/40 text-rose-100"
+                            : "border-zinc-800/80 bg-zinc-950/60 text-zinc-300"
+                        }`}
+                      >
+                        <span className="truncate font-medium">
+                          {item.name}{" "}
+                          <code className="text-[10px] opacity-80">{item.slug}</code>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 text-[10px]">
+                          <span className="opacity-75">v{invocation?.version ?? item.version}</span>
+                          {invocation ? (
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-semibold ${
+                                invocation.ok
+                                  ? "bg-emerald-500/20 text-emerald-200"
+                                  : "bg-rose-500/20 text-rose-200"
+                              }`}
+                            >
+                              {invocation.ok ? "Invoked" : "Denied"}
+                            </span>
+                          ) : item.provenance === "available_on_demand" ? (
+                            <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-zinc-400">
+                              Available (unused)
+                            </span>
+                          ) : (
+                            <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-zinc-400">
+                              {formatProvenanceBadge(item.provenance, display.contextProvenance!.provider)}
+                            </span>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
         <section><h3 className="mb-2 text-sm font-semibold text-zinc-200">Stream</h3><Evidence value={display.streamText || undefined} /></section>
         <section><h3 className="mb-2 text-sm font-semibold text-zinc-200">Tools</h3>
           {display.toolCalls.length === 0 && <p className="text-xs text-zinc-400">No recorded tool calls.</p>}

@@ -110,6 +110,7 @@ function WorkflowEditorContent() {
   const isDirty = useWorkflowStore((s) => s.isDirty);
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
+  const skills = useWorkflowStore((s) => s.skills);
   const upsertAgentRecord = useWorkflowStore((s) => s.upsertAgentRecord);
   const cloneAgentForNode = useWorkflowStore((s) => s.cloneAgentForNode);
   const bindNewAgentToNode = useWorkflowStore((s) => s.bindNewAgentToNode);
@@ -373,6 +374,7 @@ function WorkflowEditorContent() {
                   nodeId={inlineAgentDrawer.nodeId}
                   agents={agents}
                   tools={tools}
+                  skills={skills}
                   currentWorkflow={definition}
                   readOnly={isViewer}
                   onClose={() => setInlineAgentDrawer(null)}

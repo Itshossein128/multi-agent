@@ -1,6 +1,7 @@
 import type { StudioToolPolicy } from "../tools/studioToolContracts";
 import type {
   AgentRecord,
+  SkillRecord,
   ToolRecord,
   WorkflowDefinition,
   TaskPriority,
@@ -297,6 +298,12 @@ export interface StudioStore {
   getTool(id: string, principal?: StudioPrincipal): Promise<ToolRecord | null>;
   saveTool(tool: ToolRecord, principal?: StudioPrincipal): Promise<ToolRecord>;
   deleteTool(id: string, principal?: StudioPrincipal): Promise<void>;
+
+  listSkills(principal?: StudioPrincipal): Promise<SkillRecord[]>;
+  getSkill(id: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined>;
+  getSkillBySlug(slug: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined>;
+  saveSkill(skill: SkillRecord, principal?: StudioPrincipal): Promise<SkillRecord>;
+  deleteSkill(id: string, principal?: StudioPrincipal): Promise<boolean>;
 
   listTasks(principal?: StudioPrincipal): Promise<StudioTask[]>;
   getTask(id: string, principal?: StudioPrincipal): Promise<StudioTask | null>;

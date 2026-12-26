@@ -4,7 +4,7 @@
  */
 
 import type { ToolRecord } from "@multi-agent/types";
-import { isReservedStudioCallName, normalizedToolCallName, studioOperation, studioToolId } from "../../tools/studioToolCatalog";
+import { isBuiltInReadSkillTool, isReservedStudioCallName, normalizedToolCallName, studioOperation, studioToolId } from "../../tools/studioToolCatalog";
 
 export interface BoundToolSchema {
   toolId: string;
@@ -40,7 +40,7 @@ export function buildBoundToolSchemas(tools: ToolRecord[]): BoundToolSchema[] {
   for (const tool of enabled) {
     let base = sanitizeCallName(typeof tool.name === "string" && tool.name.trim() ? tool.name : tool.id);
     let callName = base;
-    if (used.has(callName) || (!studioOperation(tool.id) && isReservedStudioCallName(base))) {
+    if (used.has(callName) || (!studioOperation(tool.id) && !isBuiltInReadSkillTool(tool.id) && isReservedStudioCallName(base))) {
       const suffix = tool.id.replace(/[^a-zA-Z0-9]/g, "").slice(-8) || "x";
       base = base.slice(0, 48);
       callName = sanitizeCallName(`${base}_${suffix}`);

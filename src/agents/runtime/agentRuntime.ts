@@ -2,7 +2,15 @@ import { AgentExecutorFactory } from "./agentExecutorFactory";
 import type { AgentExecutionEvent, AgentExecutionInput } from "./types";
 import type { RuntimeMemoryDependencies } from "../../memory/contracts";
 import type { HistoryEntry } from "./shortTermMemory";
-import { validateAgent, nowIso } from "@multi-agent/types";
+import {
+  formatSkillCatalogSummary,
+  nowIso,
+  resolveModelContextWindow,
+  utf8ByteLength,
+  validateAgent,
+  type InstructionProvenanceStatus,
+} from "@multi-agent/types";
+import { normalizeExecutionMode } from "./reactSettings";
 import { RuntimeMemory } from "./runtimeMemory";
 import {
   boundHistory,
@@ -156,6 +164,24 @@ export class AgentRuntime {
     }
 
     // Assemble context through the central ContextAssembler
+    const windowInfo = resolveModelContextWindow(input.agent.backend);
+    const explicitMode =
+      normalizeExecutionMode(input.nodeExecutionMode) ??
+      normalizeExecutionMode(input.agent.executionMode);
+    const authorizedSkills = (input.authorizedSkills ?? []).filter((skill) => skill.enabled !== false);
+    const shouldInjectCatalog =
+      input.agent.backend.type === "api" &&
+      authorizedSkills.length > 0 &&
+      explicitMode !== "single_turn";
+    const catalogSummary = shouldInjectCatalog
+      ? formatSkillCatalogSummary(authorizedSkills)
+      : { text: "", byteSize: 0, truncated: false, includedCount: 0, totalCount: 0 };
+    const shouldInjectWorkspace =
+      (input.agent.backend.type === "api" || input.agent.backend.type === "local") &&
+      typeof input.workspaceInstructionsText === "string" &&
+      input.workspaceInstructionsText.trim().length > 0;
+    const workspaceTextForAssembler = shouldInjectWorkspace ? input.workspaceInstructionsText!.trim() : "";
+
     const assembler = new DefaultContextAssembler({ memoryDependencies: this.memoryDependencies, now: () => Date.now() });
     const assembled = await assembler.assemble({
       runId: input.runId,
@@ -165,6 +191,8 @@ export class AgentRuntime {
       agent: input.agent,
       task: input.input,
       systemPrompt: input.agent.systemPrompt,
+      workspaceInstructionsText: workspaceTextForAssembler || undefined,
+      skillCatalogText: catalogSummary.text || undefined,
       taskInstruction: input.taskInstruction,
       history: history as HistoryEntry[],
       longTermMemoryContext: memoryContext,
@@ -179,10 +207,94 @@ export class AgentRuntime {
         ...(input.runtimeState ?? {}),
       },
       memoryAccess: input.memoryAccess,
-      model: input.agent.backend.type === "api"
-        ? { provider: input.agent.backend.provider, model: input.agent.backend.model }
+      model: input.agent.backend.type === "api" || input.agent.backend.type === "local"
+        ? {
+            provider: input.agent.backend.provider,
+            model: input.agent.backend.model,
+            contextWindowTokens: windowInfo.contextWindowTokens,
+          }
         : undefined,
     });
+
+    // Emit redaction-safe, streamText-safe `agent.context_resolved` provenance event
+    const effectiveMode =
+      input.agent.backend.type === "api"
+        ? (explicitMode ?? ((input.resolvedTools?.length ?? 0) > 0 || shouldInjectCatalog ? "react" : "single_turn"))
+        : (explicitMode ?? "single_turn");
+    const wsFiles = (input.workspaceInstructionFiles ?? []).slice(0, 32);
+    const wsFilesTruncated = (input.workspaceInstructionFiles?.length ?? 0) > 32;
+    const wsProvenance: InstructionProvenanceStatus =
+      input.workspaceInstructionsProvenance ??
+      (shouldInjectWorkspace
+        ? "injected_by_studio"
+        : input.agent.backend.type === "cli" && wsFiles.length > 0
+          ? "auto_discovered_by_cli"
+          : "not_loaded_by_backend");
+    const skillProvenance: InstructionProvenanceStatus =
+      input.skillProvenance ??
+      (shouldInjectCatalog
+        ? "available_on_demand"
+        : authorizedSkills.length > 0 ||
+            input.skillProvenanceItems?.some((item) => item.provenance === "not_loaded_by_backend")
+          ? "not_loaded_by_backend"
+          : input.skillProvenanceItems?.some((item) => item.provenance === "available_on_demand")
+            ? "available_on_demand"
+            : "disabled");
+    const allSkillItems = input.skillProvenanceItems
+      ? input.skillProvenanceItems
+      : authorizedSkills.map((skill) => ({
+          id: skill.id,
+          slug: skill.slug,
+          name: skill.name,
+          version: skill.version,
+          provenance: skillProvenance,
+          source: "studio" as const,
+        }));
+    const skillItems = allSkillItems.slice(0, 32);
+    const skillsListTruncated = allSkillItems.length > 32;
+    const provider = ("provider" in input.agent.backend && input.agent.backend.provider)
+      ? input.agent.backend.provider
+      : input.agent.backend.type;
+    yield {
+      type: "agent.context_resolved",
+      timestamp: nowIso(),
+      agentId: input.agent.id,
+      nodeId: input.nodeId,
+      runId: input.runId,
+      payload: {
+        backendType: input.agent.backend.type,
+        provider,
+        executionMode: effectiveMode,
+        workspaceBinding: input.workspaceBinding ?? { source: "unbound", workspaceId: null },
+        workspaceInstructions: {
+          provenance: wsProvenance,
+          byteSize: shouldInjectWorkspace ? utf8ByteLength(workspaceTextForAssembler) : 0,
+          tokenCount: assembled.diagnostics.sources.workspace_instructions.tokens,
+          truncated: Boolean(input.workspaceInstructionsTruncated || wsFilesTruncated),
+          files: wsFiles.map((f) => ({
+            kind: f.kind,
+            ...(f.repositoryId ? { repositoryId: f.repositoryId } : {}),
+            ...(f.repositoryName ? { repositoryName: f.repositoryName } : {}),
+            relativePath: f.relativePath,
+            sha256: f.sha256,
+            byteSize: f.byteSize,
+            provenance:
+              input.agent.backend.type === "cli"
+                ? (f.discoveredForProviders.includes(provider) ? "auto_discovered_by_cli" : "not_loaded_by_backend")
+                : wsProvenance,
+            discoveredForProviders: f.discoveredForProviders,
+          })),
+        },
+        skills: {
+          provenance: skillProvenance,
+          catalogByteSize: catalogSummary.byteSize,
+          tokenCount: assembled.diagnostics.sources.skill_catalog.tokens,
+          truncated: Boolean(catalogSummary.truncated || skillsListTruncated),
+          items: skillItems,
+        },
+        warnings: (input.contextWarnings ?? []).slice(0, 16),
+      },
+    };
 
     const executor = this.executorFactory.create(input.agent.backend);
     let output: unknown;

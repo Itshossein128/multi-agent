@@ -27,8 +27,8 @@ LangGraph StateGraph
 - Auth.js در Next.js هویت کاربر را از session resolve می‌کند. BFF فقط headerهای مجاز را forward کرده و یک assertion کوتاه‌عمر HMAC نسخه‌ی ۲ با `{ userId, organizationId, exp, nonce, v: 2 }` می‌سازد. شناسه و دسترسی سازمانی با membership کاربر resolve می‌شود و حملات replay با رد nonceهای تکراری مهار می‌شوند.
 - Execution Server assertion را verify می‌کند و ownership/organization را در Store و APIها اعمال می‌کند. نبودن یا نامعتبر بودن assertion باید fail-closed باشد.
 - مدل چندمستاجری بر پایه‌ی `studio_organizations` و `studio_organization_memberships` استوار است. دسترسی‌ها بر اساس چهار نقش سازمانی (`owner`, `admin`, `member`, `viewer`) و مجوزهای صریح اعتبارسنجی می‌شوند.
-- لایه‌ی پایگاه‌داده از PostgreSQL Row Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`) در تمام ۲۸ جدول سازمانی استفاده می‌کند؛ اتصالات وب با نقش کمینه‌دسترسی `studio_app` و workerها با `studio_worker` اجرا می‌شوند.
-- فرآیند حذف سازمان (`ORG_DELETION_ENABLED`) نیازمند تأیید دقیق نام توسط مالک است، فوراً سازمان را در وضعیت `deleting` قرار می‌دهد تا از نوشتن مجدد جلوگیری شود، تمام ۲۸ منبع ذخیره‌سازی را پاکسازی می‌کند و رکوردهای audit بروکر را بدون اطلاعات حساس حفظ می‌نماید.
+- لایه‌ی پایگاه‌داده از PostgreSQL Row Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`) در تمام ۳۸ جدول سازمانی (از جمله `studio_skills` در مهاجرت `034_studio_skills.sql`) استفاده می‌کند؛ اتصالات وب با نقش کمینه‌دسترسی `studio_app` و workerها با `studio_worker` اجرا می‌شوند.
+- فرآیند حذف سازمان (`ORG_DELETION_ENABLED`) نیازمند تأیید دقیق نام توسط مالک است، فوراً سازمان را در وضعیت `deleting` قرار می‌دهد تا از نوشتن مجدد جلوگیری شود، تمامی منابع ذخیره‌سازی سازمانی (از جمله `studio_skills` غیرسیستمی) را پاکسازی می‌کند و رکوردهای audit بروکر را بدون اطلاعات حساس حفظ می‌نماید.
 - Workflow validation و انتخاب agent/tool در سرور انجام می‌شود. داده‌ی client فقط پیشنهاد یا درخواست است.
 - credentialهای provider در AgentRecord، WorkflowDefinition، ToolRecord، run input، event و `WorkerSpec.env` ذخیره نمی‌شوند.
 - در production هیچ long-lived secretی از process environment برای providerها و ابزارها استفاده نمی‌شود؛ execution server فقط lease تک‌مصرف و کوتاه‌عمر از credential broker خارجی می‌گیرد و نبود آن fail-closed است.
@@ -42,7 +42,7 @@ LangGraph StateGraph
 `ApiAgentExecutor` می‌تواند در حالت `react` یک حلقهٔ محدود reason–act–observe اجرا کند:
 
 - فیلدهای اختیاری `executionMode` (`single_turn` | `react`) و `maxToolSteps` (۱–۱۰، پیش‌فرض مؤثر ۵) روی `AgentRecord` و override سطح node روی `AgentNodeConfig`.
-- بدون مقدار صریح: اگر `tools` خالی باشد `single_turn`، وگرنه `react`.
+- بدون مقدار صریح (`Auto`): اگر `tools` مؤثر خالی باشد و هیچ مهارت فعال Studio (`skills`) روی گام وجود نداشته باشد `single_turn`، وگرنه `react` (برای عامل‌های API، وجود دست‌کم یک مهارت فعال حتی با `activeTools: []` حالت `react` و ابزار فقط‌خواندنی `read_skill` را فعال می‌کند؛ فقط `single_turn` صریح آن را غیرفعال می‌سازد).
 - Compiler فقط `toolRuntime` و `resolvedTools` (تقاطع `agent.tools` ∩ registry ∩ enabled) را به‌صورت trusted injection می‌دهد؛ اجرای واقعی فقط از `ToolRuntime.execute` است (بدون `approvalGranted` خودکار برای ابزارهای mutating).
 - سقف گام fail-closed است با کد `AGENT_TOOL_LIMIT_EXCEEDED`. رویدادهای تو در توی `tool.*` زیر `nodeId` عامل برای inspector منتشر می‌شوند.
 - CLI/worker agents همچنان single-turn می‌مانند.
@@ -151,6 +151,18 @@ Legacy workflowهایی که contract ندارند همچنان معتبرند. 
 - API: `GET/POST /runs/:runId/conversations…` و SSE `…/events`
 - ادامهٔ CLI از session واقعی provider؛ API از `"Studio-managed history"`؛ بدون auto-fallback روی `SESSION_UNAVAILABLE`
 - نگهداری session: `CONVERSATION_SESSION_RETENTION_DAYS` (پیش‌فرض ۳۰ روز)
+
+## مدل سه‌لایه‌ای دستورالعمل‌ها: Base Role Prompt، Skills و Workspace Instructions (`AGENTS.md`)
+
+پلتفرم دستورالعمل‌های عامل‌ها را در سه لایهٔ مجزا نگه می‌دارد:
+
+1. **لایهٔ ۱ — Base Role Prompt** (`AgentRecord.systemPrompt`): فقط هویت، نقش و مرزهای رفتاری ثابت عامل.
+2. **لایهٔ ۲ — Studio Skills Registry** (`studio_skills` / مهاجرت `034_studio_skills.sql`): playbookهای مارک‌داون قابل استفادهٔ مجدد در سطح سازمان با RLS استاندارد (`studio_current_tenant_id()` و `FORCE ROW LEVEL SECURITY`)، اعتبارسنجی ضد-credential، نسخه‌بندی خودکار، و پاکسازی اتمیک ارجاعات هنگام حذف.
+   - برای عامل‌های API در حالت `Auto` (حتی با `activeTools: []`) یا `react`، فقط یک فهرست فشرده (`skill_catalog`, اولویت `97`, سقف ۸ KB) تزریق می‌شود و بارگذاری کامل از طریق ابزار سیستمی فقط‌خواندنی و بدون approval با نام رزروشدهٔ `read_skill` انجام می‌گیرد (شمرده شدن در `maxToolSteps`، ایزولاسیون بر اساس `studio_runs.skills_snapshot`، خطای یکسان `RESOURCE_UNAVAILABLE`).
+   - عامل‌های `local`، `cli` و `single_turn` صریح در v1 وضعیت `not_loaded_by_backend` را صادقانه گزارش می‌کنند.
+3. **لایهٔ ۳ — Workspace Instructions (`AGENTS.md`)**: فقط‌خواندنی و متعلق به دیسک/گیت مخزن.
+   - `WorkspaceInstructionDiscoveryService` تمام الگوهای قطعی v1 (`AGENTS.md`، `CLAUDE.md`، `.agents/rules/*.md`، `.cursor/rules/*.mdc`، `.agents/skills/*/SKILL.md`، `.claude/skills/*/SKILL.md`، `.grok/skills/*/SKILL.md`) را با بررسی canonical `lstat`/`realpathSync.native`، `assertWorkspacePathBelongsToOrganization`، `SandboxExecutionBarrier`، سقف عمق/تعداد/بایت، و redact کردن اسرار کشف می‌کند.
+   - تزریق اختیاری (`includeWorkspaceInstructions`) برای عامل‌های `api` و `local` فقط فایل‌های `AGENTS.md` را تا سقف ۳۲ KB در اولویت `98` (`workspace_instructions`) می‌افزاید. برای عامل‌های CLI هیچ‌گاه تزریق مضاعف انجام نمی‌شود و فایل‌های سازگار با provider با وضعیت `auto_discovered_by_cli` در رویداد `agent.context_resolved` ثبت می‌شوند.
 
 ## Observability
 

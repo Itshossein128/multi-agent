@@ -1,6 +1,8 @@
 import { parseResultEnvelope, type RunEvent } from "@multi-agent/types";
 import type {
   CanvasNodeLiveStatus,
+  InvokedSkillView,
+  NodeContextProvenanceView,
   NodeExecutionAttemptView,
   NodeExecutionView,
   NodeLiveTelemetry,
@@ -429,15 +431,75 @@ function text(value: unknown): string {
   return typeof item.text === "string" ? item.text : typeof item.content === "string" ? item.content : "";
 }
 
+function parseContextProvenance(payload: Record<string, unknown>): NodeContextProvenanceView | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const ws = record(payload.workspaceInstructions);
+  const sk = record(payload.skills);
+  const binding = record(payload.workspaceBinding);
+  const wsFiles = Array.isArray(ws.files) ? (ws.files as NodeContextProvenanceView["workspaceInstructions"]["files"]) : [];
+  const skillItems = Array.isArray(sk.items) ? (sk.items as NodeContextProvenanceView["skills"]["items"]) : [];
+  return {
+    backendType: typeof payload.backendType === "string" ? payload.backendType : "unknown",
+    provider: typeof payload.provider === "string" ? payload.provider : "unknown",
+    executionMode: typeof payload.executionMode === "string" ? payload.executionMode : "single_turn",
+    workspaceBinding: {
+      source:
+        binding.source === "workspace" || binding.source === "agent_root" || binding.source === "unbound"
+          ? binding.source
+          : "unbound",
+      workspaceId: typeof binding.workspaceId === "string" ? binding.workspaceId : null,
+    },
+    workspaceInstructions: {
+      provenance: (typeof ws.provenance === "string" ? ws.provenance : "not_loaded_by_backend") as NodeContextProvenanceView["workspaceInstructions"]["provenance"],
+      byteSize: typeof ws.byteSize === "number" ? ws.byteSize : 0,
+      tokenCount: typeof ws.tokenCount === "number" ? ws.tokenCount : 0,
+      truncated: ws.truncated === true,
+      files: wsFiles,
+    },
+    skills: {
+      provenance: (typeof sk.provenance === "string" ? sk.provenance : "disabled") as NodeContextProvenanceView["skills"]["provenance"],
+      catalogByteSize: typeof sk.catalogByteSize === "number" ? sk.catalogByteSize : 0,
+      tokenCount: typeof sk.tokenCount === "number" ? sk.tokenCount : 0,
+      truncated: sk.truncated === true,
+      items: skillItems,
+    },
+    warnings: Array.isArray(payload.warnings)
+      ? payload.warnings.filter((w): w is string => typeof w === "string")
+      : [],
+  };
+}
+
+function extractInvokedSkill(event: RunEvent): InvokedSkillView | undefined {
+  if (event.type !== "tool.completed" && event.type !== "tool.failed") return undefined;
+  const payload = record(event.payload);
+  const isReadSkill =
+    payload.toolName === "read_skill" ||
+    event.toolId === "studio:read_skill" ||
+    payload.toolId === "studio:read_skill";
+  if (!isReadSkill) return undefined;
+  const skill = record(payload.skill);
+  const slug = typeof skill.slug === "string" ? skill.slug : "";
+  if (!slug) return undefined;
+  return {
+    slug,
+    ...(typeof skill.id === "string" ? { id: skill.id } : {}),
+    ...(typeof skill.version === "number" ? { version: skill.version } : {}),
+    ok: skill.ok !== undefined ? skill.ok === true : event.type === "tool.completed",
+    toolCallId: typeof payload.toolCallId === "string" ? payload.toolCallId : event.id,
+    sequence: event.sequence,
+  };
+}
+
 export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionView"] = (nodeId, input, node) => {
   const events = selectNodeEvents(input.events, nodeId);
   const scopedEvents = events.map(event => event.nodeId ? event : { ...event, nodeId });
   const view: NodeExecutionView = {
     nodeId, liveStatus: projectRunCanvas({ ...input, events: scopedEvents }).nodeStatus.get(nodeId) ?? "idle",
-    attemptCount: 0, attempts: [], streamText: "", thoughtsText: "", thinkingAttempts: [], toolCalls: [], events,
+    attemptCount: 0, attempts: [], streamText: "", thoughtsText: "", thinkingAttempts: [], toolCalls: [], invokedSkills: [], events,
     approval: input.approvals?.find(approval => approval.nodeId === nodeId && approval.status === "requested"),
     input: node?.type === "input" ? input.run?.input : undefined,
   };
+  const invokedSkills: InvokedSkillView[] = [];
   const tools = new Map<string, NodeToolCallView>();
   const toolEventIds = new Map<string, string>();
   let promptTokensTotal = 0;
@@ -508,8 +570,13 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
         call.completedAt = event.timestamp;
         call.result = payload.result !== undefined ? payload.result : payload.output;
         if (typeof payload.error === "string") call.error = payload.error;
+        const invoked = extractInvokedSkill(event);
+        if (invoked) invokedSkills.push(invoked);
       }
       tools.set(id, call); toolEventIds.set(event.id, id);
+    } else if (event.type === "agent.context_resolved") {
+      const parsed = parseContextProvenance(payload);
+      if (parsed) view.contextProvenance = parsed;
     } else {
       const state = record(payload.state);
       const candidate = payload.result ?? payload.envelope ?? payload.outcome ?? record(payload.nodeOutcomes)[nodeId] ?? record(state.nodeOutcomes)[nodeId];
@@ -517,7 +584,7 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
       if (parsed.kind === "valid") view.result = parsed.envelope;
       else if (parsed.kind === "malformed") view.contractViolation = parsed.diagnostics;
     }
-    if (event.type === "log" || event.type.startsWith("agent.") || event.type.startsWith("llm.")) {
+    if (event.type !== "agent.context_resolved" && (event.type === "log" || event.type.startsWith("agent.") || event.type.startsWith("llm."))) {
       const content = text(payload.delta ?? payload.chunk ?? payload.content ?? payload.text ?? payload.output);
       // Completion payloads are snapshots, not another copy of streamed chunks.
       if (event.type.endsWith("completed")) {
@@ -530,6 +597,7 @@ export const buildNodeExecutionView: RunCanvasProjectionApi["buildNodeExecutionV
   view.thoughtsText = view.thinkingAttempts.length > 0 ? view.thinkingAttempts[view.thinkingAttempts.length - 1].text : "";
   view.toolCalls = [...tools.values()];
   view.toolCallCount = view.toolCalls.length;
+  view.invokedSkills = invokedSkills;
   if (hasPromptTokens || hasCompletionTokens || hasTotalTokens || hasLlmDuration || llmModel) {
     const summary: NodeLlmUsageSummary = {
       ...(hasPromptTokens ? { promptTokens: promptTokensTotal } : {}),
@@ -651,6 +719,8 @@ function buildAttemptView(
   let routingBranch: string | undefined;
   const tools = new Map<string, NodeToolCallView>();
   const toolEventIds = new Map<string, string>();
+  let contextProvenance: NodeContextProvenanceView | undefined;
+  const invokedSkills: InvokedSkillView[] = [];
   let promptTokensTotal = 0;
   let hasPromptTokens = false;
   let completionTokensTotal = 0;
@@ -722,9 +792,14 @@ function buildAttemptView(
         call.completedAt = event.timestamp;
         call.result = payload.result !== undefined ? payload.result : payload.output;
         if (typeof payload.error === "string") call.error = payload.error;
+        const invoked = extractInvokedSkill(event);
+        if (invoked) invokedSkills.push(invoked);
       }
       tools.set(id, call);
       toolEventIds.set(event.id, id);
+    } else if (event.type === "agent.context_resolved") {
+      const parsed = parseContextProvenance(payload);
+      if (parsed) contextProvenance = parsed;
     } else {
       const state = record(payload.state);
       const candidate = payload.result ?? payload.envelope ?? payload.outcome ?? record(payload.nodeOutcomes)[nodeId] ?? record(state.nodeOutcomes)[nodeId];
@@ -732,7 +807,7 @@ function buildAttemptView(
       if (parsed.kind === "valid") result = parsed.envelope;
       else if (parsed.kind === "malformed") contractViolation = parsed.diagnostics;
     }
-    if (event.type === "log" || event.type.startsWith("agent.") || event.type.startsWith("llm.")) {
+    if (event.type !== "agent.context_resolved" && (event.type === "log" || event.type.startsWith("agent.") || event.type.startsWith("llm."))) {
       const content = text(payload.delta ?? payload.chunk ?? payload.content ?? payload.text ?? payload.output);
       if (event.type.endsWith("completed")) {
         if (content) streamText = content;
@@ -766,6 +841,8 @@ function buildAttemptView(
     streamText,
     ...(thinkingAttempt ? { thinkingAttempt } : {}),
     toolCalls: [...tools.values()],
+    ...(contextProvenance ? { contextProvenance } : {}),
+    invokedSkills,
     ...(routingBranch ? { routingBranch } : {}),
     ...(llmUsage ? { llmUsage } : {}),
     ...(result ? { result } : {}),

@@ -115,7 +115,12 @@ function findCycles(def: WorkflowDefinition): string[][] {
   return cycles;
 }
 
-export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[], tools: ToolRecord[] = []): WorkflowIssue[] {
+export function validateWorkflow(
+  def: WorkflowDefinition,
+  agents: AgentRecord[],
+  tools: ToolRecord[] = [],
+  skills?: import("@multi-agent/types").SkillRecord[],
+): WorkflowIssue[] {
   const issues: WorkflowIssue[] = [];
   const error = issueFactory("error", { n: 0 });
   const warning = issueFactory("warning", { n: 0 });
@@ -238,6 +243,7 @@ export function validateWorkflow(def: WorkflowDefinition, agents: AgentRecord[],
             agent,
             nodeConfig: config,
             registryTools: tools,
+            ...(skills !== undefined ? { registrySkills: skills } : {}),
           })) {
             issues.push(error(stepIssue.message, { nodeId: node.id }, stepIssue.code));
           }

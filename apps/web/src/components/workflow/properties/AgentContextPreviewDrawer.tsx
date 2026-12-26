@@ -13,12 +13,14 @@ import {
 } from "lucide-react";
 import {
   buildAgentContextPreview,
+  type AgentNodeConfig,
   type ContextPreviewVisitMode,
   type ResolvedToolPreviewItem,
   type WorkflowNode,
 } from "@/lib/workflow/types";
 import { nodeLabel } from "@/lib/workflow/validation";
 import { useOptionalOrg } from "@/components/organization/OrgProvider";
+import { useLazyWorkspaceInstructions } from "@/hooks/useWorkspaceInstructions";
 import { useWorkflowStore } from "@/store/useWorkflowStore";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +58,7 @@ export function AgentContextPreviewDrawer({ node }: { node: WorkflowNode }) {
   const definition = useWorkflowStore((s) => s.definition);
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
+  const skills = useWorkflowStore((s) => s.skills);
   const orgId = useOptionalOrg()?.org.id;
 
   const [expanded, setExpanded] = useState(false);
@@ -65,22 +68,64 @@ export function AgentContextPreviewDrawer({ node }: { node: WorkflowNode }) {
   const firstVisitTabRef = useRef<HTMLButtonElement>(null);
   const resumeTabRef = useRef<HTMLButtonElement>(null);
 
+  const nodeConfig = node.config as AgentNodeConfig;
+  const linkedAgent = useMemo(
+    () => (nodeConfig.agentId ? agents.find((a) => a.id === nodeConfig.agentId) : undefined),
+    [agents, nodeConfig.agentId],
+  );
+  const hasStaticWorkspaceBinding = Boolean(
+    nodeConfig.workspaceId?.trim() || linkedAgent?.executionPolicy?.workspaceRoot?.trim(),
+  );
+  const layer3 = useLazyWorkspaceInstructions({
+    enabled: expanded && hasStaticWorkspaceBinding,
+    workspaceId: nodeConfig.workspaceId,
+    agentId: linkedAgent?.id ?? null,
+    hasAgentRoot: Boolean(linkedAgent?.executionPolicy?.workspaceRoot?.trim()),
+  });
+
   const preview = useMemo(() => {
     if (!expanded) return null;
     const isTenantVisible = (record: { tenantId?: string; isSystem?: boolean }) =>
       !orgId || !record.tenantId || record.tenantId === orgId || record.isSystem === true;
     const scopedAgents = agents.filter(isTenantVisible);
     const scopedTools = tools.filter(isTenantVisible);
+    const scopedSkills = skills.filter(isTenantVisible);
+    const workspaceBindingStatus = layer3.data
+      ? layer3.data.source === "unbound"
+        ? "unbound"
+        : "bound"
+      : layer3.status === "error"
+        ? "offline"
+        : hasStaticWorkspaceBinding
+          ? layer3.status === "loading"
+            ? "loading"
+            : "offline"
+          : "runtime_bound";
     return buildAgentContextPreview({
       definition,
       nodeId: node.id,
       agents: scopedAgents,
       tools: scopedTools,
+      skills: scopedSkills,
+      workspaceInstructions: layer3.data,
+      workspaceBindingStatus,
       tenantId: orgId,
       visitMode,
       getNodeLabel: (candidate) => nodeLabel(candidate, scopedAgents, scopedTools),
     });
-  }, [expanded, definition, node.id, agents, tools, orgId, visitMode]);
+  }, [
+    expanded,
+    definition,
+    node.id,
+    agents,
+    tools,
+    skills,
+    orgId,
+    visitMode,
+    layer3.data,
+    layer3.status,
+    hasStaticWorkspaceBinding,
+  ]);
 
   const handleVisitTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -276,6 +321,14 @@ export function AgentContextPreviewDrawer({ node }: { node: WorkflowNode }) {
                     {section.title}
                   </span>
                   <div className="flex items-center gap-1">
+                    {section.provenanceLabel && (
+                      <span
+                        data-testid={`preview-provenance-${section.id}`}
+                        className="rounded border border-sky-500/35 bg-sky-950/50 px-1.5 py-0.5 text-[9px] font-medium text-sky-200"
+                      >
+                        {section.provenanceLabel}
+                      </span>
+                    )}
                     {section.atRiskOfTrimming && (
                       <span className="rounded border border-rose-500/50 bg-rose-950/60 px-1.5 py-0.5 text-[9px] font-semibold text-rose-200">
                         Trim risk
@@ -289,8 +342,41 @@ export function AgentContextPreviewDrawer({ node }: { node: WorkflowNode }) {
                     <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-300">
                       {formatTokenCount(section.estimatedTokens)}
                     </span>
+                    {section.informationalTokens && section.informationalTokens > 0 ? (
+                      <span
+                        title="Auto-loaded natively by CLI (excluded from Studio prompt budget)"
+                        className="rounded border border-zinc-700/70 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400"
+                      >
+                        +{section.informationalTokens.toLocaleString()} native
+                      </span>
+                    ) : null}
                   </div>
                 </div>
+
+                {section.id === "available_skills" && preview.skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5" data-testid="context-preview-skills-chips">
+                    {preview.skills.map((skill) => (
+                      <span
+                        key={skill.id}
+                        data-skill-slug={skill.slug}
+                        data-skill-provenance={skill.provenance}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-medium",
+                          toolChipStyle(skill.status),
+                        )}
+                      >
+                        <span>{skill.name}</span>
+                        <span className="opacity-80">
+                          · {skill.provenance === "available_on_demand"
+                            ? "On-demand"
+                            : skill.provenance === "not_loaded_by_backend"
+                              ? "Not loaded"
+                              : toolStatusLabel(skill.status)}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {section.id === "active_tools" && preview.tools.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">

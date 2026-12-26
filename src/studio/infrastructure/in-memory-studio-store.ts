@@ -2,6 +2,7 @@ import {
   nowIso,
   uid,
   type AgentRecord,
+  type SkillRecord,
   type ToolRecord,
   type WorkflowDefinition,
   type TaskComment,
@@ -88,6 +89,7 @@ export class InMemoryStudioStore implements StudioStore {
   private workflows = new Map<string, WorkflowDefinition>();
   private agents = new Map<string, AgentRecord>();
   private tools = new Map<string, ToolRecord>();
+  private skills = new Map<string, SkillRecord>();
   private tasks = new Map<string, StudioTask>();
   private projects = new Map<string, StudioProject>();
   private workspaces = new Map<string, StudioWorkspace>();
@@ -112,7 +114,7 @@ export class InMemoryStudioStore implements StudioStore {
 
   private transactionState() {
     return {
-      workflows: this.workflows, agents: this.agents, tools: this.tools, tasks: this.tasks,
+      workflows: this.workflows, agents: this.agents, tools: this.tools, skills: this.skills, tasks: this.tasks,
       projects: this.projects, workspaces: this.workspaces, organizations: this.organizations,
       memberships: this.memberships, organizationAudit: this.organizationAudit,
       userLastOrganization: this.userLastOrganization,
@@ -385,6 +387,84 @@ export class InMemoryStudioStore implements StudioStore {
       }
     }
     this.tools.delete(id);
+  }
+
+  async listSkills(principal?: StudioPrincipal): Promise<SkillRecord[]> {
+    return [...this.skills.values()]
+      .filter((skill) => {
+        if (!principal) return true;
+        if (skill.isSystem) return true;
+        return Boolean(skill.tenantId && skill.tenantId === principal.tenantId);
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+      .map((skill) => structuredClone(skill));
+  }
+
+  async getSkill(id: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined> {
+    const skill = this.skills.get(id);
+    if (!skill) return undefined;
+    if (principal) {
+      if (skill.isSystem) return structuredClone(skill);
+      if (!skill.tenantId || skill.tenantId !== principal.tenantId) return undefined;
+    }
+    return structuredClone(skill);
+  }
+
+  async getSkillBySlug(slug: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined> {
+    const normalized = slug.trim().toLowerCase();
+    const candidates = [...this.skills.values()].filter((skill) => {
+      if (skill.slug !== normalized) return false;
+      if (!principal) return true;
+      return Boolean(skill.isSystem || (skill.tenantId && skill.tenantId === principal.tenantId));
+    });
+    // Prefer tenant skill over system skill when both exist.
+    const match = candidates.find((s) => !s.isSystem) ?? candidates[0];
+    return match ? structuredClone(match) : undefined;
+  }
+
+  async saveSkill(skill: SkillRecord, principal?: StudioPrincipal): Promise<SkillRecord> {
+    const existing = this.skills.get(skill.id);
+    this.assertWriteIdentity(existing, skill, principal, true);
+    let nextSkill = structuredClone(skill);
+    if (principal) {
+      this.assertActiveOrganization(principal.tenantId);
+      let targetOwnerId: string | undefined = principal.userId;
+      if (existing) {
+        if (existing.isSystem) throw new Error("Cannot modify system skill");
+        if (!existing.tenantId || existing.tenantId !== principal.tenantId) {
+          throw new Error("Access denied to skill");
+        }
+        targetOwnerId = existing.ownerId ? existing.ownerId : undefined;
+      }
+      nextSkill = { ...nextSkill, ownerId: targetOwnerId, tenantId: principal.tenantId, isSystem: false };
+    } else if (nextSkill.tenantId) {
+      this.assertActiveOrganization(nextSkill.tenantId);
+    }
+
+    const normalizedSlug = nextSkill.slug.trim().toLowerCase();
+    for (const other of this.skills.values()) {
+      if (other.id === nextSkill.id) continue;
+      if (other.slug !== normalizedSlug) continue;
+      if (nextSkill.isSystem && other.isSystem) {
+        throw new Error(`A system skill with slug "${normalizedSlug}" already exists.`);
+      }
+      if (!nextSkill.isSystem && !other.isSystem && other.tenantId === nextSkill.tenantId) {
+        throw new Error(`A skill with slug "${normalizedSlug}" already exists in this organization.`);
+      }
+    }
+    nextSkill.slug = normalizedSlug;
+    this.skills.set(nextSkill.id, structuredClone(nextSkill));
+    return structuredClone(nextSkill);
+  }
+
+  async deleteSkill(id: string, principal?: StudioPrincipal): Promise<boolean> {
+    const existing = this.skills.get(id);
+    if (!existing) return false;
+    if (principal) {
+      if (existing.isSystem) throw new Error("Cannot delete system skill");
+      if (!existing.tenantId || existing.tenantId !== principal.tenantId) return false;
+    }
+    return this.skills.delete(id);
   }
 
   async listTasks(principal?: StudioPrincipal) {
@@ -717,6 +797,9 @@ export class InMemoryStudioStore implements StudioStore {
     }
     for (const [id, tool] of Array.from(this.tools.entries())) {
       if (tool.tenantId === organizationId && !tool.isSystem) this.tools.delete(id);
+    }
+    for (const [id, skill] of Array.from(this.skills.entries())) {
+      if (skill.tenantId === organizationId && !skill.isSystem) this.skills.delete(id);
     }
     for (const [id, task] of Array.from(this.tasks.entries())) {
       if (task.tenantId === organizationId) this.tasks.delete(id);

@@ -24,7 +24,7 @@ export class InMemoryRunStore implements RunStoreContract {
   create(
     run: Run,
     memoryOwner?: MemoryOwner,
-    snapshots?: { workflow?: WorkflowDefinition; agents?: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[] },
+    snapshots?: { workflow?: WorkflowDefinition; agents?: AgentRecord[]; tools?: import("@multi-agent/types").ToolRecord[]; skills?: import("@multi-agent/types").SkillRecord[] },
     principal?: RequestPrincipal,
     memoryAccess?: MemoryAccessContext,
   ) {
@@ -61,6 +61,7 @@ export class InMemoryRunStore implements RunStoreContract {
       workflowSnapshot: snapshots?.workflow ? structuredClone(snapshots.workflow) : undefined,
       agentsSnapshot: snapshots?.agents ? structuredClone(snapshots.agents) : undefined,
       toolsSnapshot: snapshots?.tools ? structuredClone(snapshots.tools) : undefined,
+      skillsSnapshot: snapshots?.skills ? structuredClone(snapshots.skills) : undefined,
     });
     return run;
   }
@@ -231,6 +232,11 @@ export class InMemoryRunStore implements RunStoreContract {
 
   getToolSnapshot(runId: string) {
     const snapshot = this.entries.get(runId)?.toolsSnapshot;
+    return snapshot ? structuredClone(snapshot) : undefined;
+  }
+
+  getSkillSnapshot(runId: string) {
+    const snapshot = this.entries.get(runId)?.skillsSnapshot;
     return snapshot ? structuredClone(snapshot) : undefined;
   }
 

@@ -33,7 +33,7 @@ import {
   MemoryNodeConfig,
   NODE_TYPE_META,
   ToolNodeConfig,
-  ToolRecord,
+  type ToolRecord,
   WorkflowNode,
   agentBackendLabel,
   getMcpServerAlias,
@@ -41,6 +41,7 @@ import {
   type MemoryNodeIndicator,
   type NodeSessionIndicator,
 } from "@/lib/workflow/types";
+import type { SkillRecord } from "@multi-agent/types";
 import { cn } from "@/lib/utils";
 import { APPROVAL_HANDLE_AFFORDANCES } from "@/lib/workflow/canvasRoutingHandles";
 
@@ -51,6 +52,10 @@ export interface WorkflowNodeData extends Record<string, unknown>, LiveWorkflowN
   agent?: AgentRecord;
   tool?: ToolRecord;
   agentTools?: ToolRecord[];
+  /** Optional resolved organization skills attached to this agent (backward compatible with RunExecutionGraph). */
+  agentSkills?: SkillRecord[];
+  /** Optional indicator that Layer 3 workspace instructions are in scope for this step. */
+  workspaceInstructionsInScope?: boolean;
   isToolDropTarget?: boolean;
   issueCount: number;
   issueTitle?: string;
@@ -186,6 +191,47 @@ interface AgentToolChip {
 }
 
 const MAX_VISIBLE_TOOL_CHIPS = 4;
+const MAX_VISIBLE_SKILL_CHIPS = 4;
+
+interface AgentSkillChip {
+  key: string;
+  label: string;
+  title: string;
+  muted: boolean;
+}
+
+function buildAgentSkillChips(
+  agent: AgentRecord,
+  agentSkills: SkillRecord[] | undefined,
+  activeSkills: string[] | undefined,
+): { chips: AgentSkillChip[]; activeCount: number; skillsOffForStep: boolean } {
+  const attached = agent.skills ?? [];
+  const byId = new Map((agentSkills ?? []).map((s) => [s.id, s]));
+  const skillsOffForStep = Array.isArray(activeSkills) && activeSkills.length === 0;
+  const activeSet = Array.isArray(activeSkills) ? new Set(activeSkills) : null;
+  const chips: AgentSkillChip[] = [];
+  let activeCount = 0;
+
+  for (const skillId of attached) {
+    const resolved = byId.get(skillId);
+    const enabled = resolved ? resolved.enabled !== false : true;
+    const isActive = enabled && !skillsOffForStep && (activeSet === null || activeSet.has(skillId));
+    if (isActive) activeCount += 1;
+    const label = resolved?.slug ?? resolved?.name ?? skillId;
+    chips.push({
+      key: `skill:${skillId}`,
+      label,
+      title: !enabled
+        ? `${label} (disabled)`
+        : isActive
+          ? label
+          : `${label} (inactive for this step)`,
+      muted: !isActive,
+    });
+  }
+
+  return { chips, activeCount, skillsOffForStep };
+}
 
 function formatCompactTokens(tokens: number): string {
   if (tokens >= 1000) {
@@ -272,6 +318,8 @@ function AgentNodeComponent(props: NodeProps) {
     node,
     agent,
     agentTools,
+    agentSkills,
+    workspaceInstructionsInScope,
     isToolDropTarget,
     issueCount,
     issueTitle,
@@ -305,8 +353,19 @@ function AgentNodeComponent(props: NodeProps) {
   const visibleChips = toolSummary ? toolSummary.chips.slice(0, MAX_VISIBLE_TOOL_CHIPS) : [];
   const hiddenChips = toolSummary ? toolSummary.chips.slice(MAX_VISIBLE_TOOL_CHIPS) : [];
 
+  const skillSummary =
+    agent && (agent.skills?.length ?? 0) > 0
+      ? buildAgentSkillChips(agent, agentSkills, config.activeSkills)
+      : null;
+  const visibleSkillChips = skillSummary ? skillSummary.chips.slice(0, MAX_VISIBLE_SKILL_CHIPS) : [];
+  const hiddenSkillChips = skillSummary ? skillSummary.chips.slice(MAX_VISIBLE_SKILL_CHIPS) : [];
+
   const effectiveMode = config.executionMode ?? agent?.executionMode;
-  const isReact = Boolean(agent) && (toolSummary?.activeCount ?? 0) > 0 && effectiveMode !== "single_turn";
+  const isReact =
+    Boolean(agent) &&
+    effectiveMode !== "single_turn" &&
+    ((toolSummary?.activeCount ?? 0) > 0 ||
+      (agent?.backend.type === "api" && (skillSummary?.activeCount ?? 0) > 0));
   const hasLiveMetrics =
     liveTokens !== undefined ||
     liveDurationMs !== undefined ||
@@ -482,6 +541,53 @@ function AgentNodeComponent(props: NodeProps) {
               className="inline-flex items-center rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-300"
             >
               +{hiddenChips.length}
+            </span>
+          )}
+        </div>
+      )}
+      {((skillSummary && (agent?.skills?.length ?? 0) > 0) || workspaceInstructionsInScope) && (
+        <div
+          data-testid="agent-node-skills-tray"
+          className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-zinc-800/80 pt-1.5"
+        >
+          {workspaceInstructionsInScope && (
+            <span
+              data-testid="agent-node-agents-md-badge"
+              title="Workspace AGENTS.md instructions are in scope for this step"
+              className="inline-flex items-center rounded border border-sky-500/35 bg-sky-950/50 px-1.5 py-0.5 font-mono text-[9px] font-medium text-sky-200"
+            >
+              AGENTS.md
+            </span>
+          )}
+          {skillSummary?.skillsOffForStep && (
+            <span
+              data-testid="agent-node-skills-off"
+              className="inline-flex items-center rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400"
+            >
+              Skills off for step
+            </span>
+          )}
+          {visibleSkillChips.map((chip) => (
+            <span
+              key={chip.key}
+              title={chip.title}
+              data-skill-muted={chip.muted ? "true" : undefined}
+              className={cn(
+                "inline-flex max-w-[10rem] items-center gap-1 rounded border border-emerald-500/30 bg-emerald-950/40 px-1.5 py-0.5 text-[9px] font-medium leading-tight text-emerald-200",
+                chip.muted && "opacity-45 line-through",
+              )}
+            >
+              <Sparkles className="h-2.5 w-2.5 shrink-0 text-emerald-300" aria-hidden="true" />
+              <span className="truncate">{chip.label}</span>
+            </span>
+          ))}
+          {hiddenSkillChips.length > 0 && (
+            <span
+              title={hiddenSkillChips.map((c) => c.label).join(", ")}
+              data-testid="agent-node-skills-overflow"
+              className="inline-flex items-center rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-300"
+            >
+              +{hiddenSkillChips.length}
             </span>
           )}
         </div>

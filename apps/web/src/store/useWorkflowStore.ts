@@ -22,6 +22,7 @@ import {
   assertNoCredentials,
   removeAgentNodes,
   removeToolNodes,
+  type SkillRecord,
   type WorkflowArchetypeCategory,
   type WorkflowArchetypeConfig,
   type WorkflowRecursionGuardConfig,
@@ -57,6 +58,7 @@ interface WorkflowStoreState {
   definition: WorkflowDefinition;
   agents: AgentRecord[];
   tools: ToolRecord[];
+  skills: SkillRecord[];
   loadState: LoadState;
   loadError: string | null;
   isDirty: boolean;
@@ -163,7 +165,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
       try { assertNoCredentials(draft); } catch (error) {
         return { saveError: error instanceof Error ? error.message : "Credentials are not allowed in workflow data." };
       }
-      const issues = validateWorkflow(draft, state.agents, state.tools);
+      const issues = validateWorkflow(draft, state.agents, state.tools, state.skills);
       const nodeIds = new Set(draft.nodes.map((n) => n.id));
       const edgeIds = new Set(draft.edges.map((e) => e.id));
       return {
@@ -193,6 +195,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     definition: createEmptyDefinition(),
     agents: [],
     tools: [],
+    skills: [],
     loadState: "loading",
     loadError: null,
     isDirty: false,
@@ -213,10 +216,11 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
       set({ loadState: "loading", loadError: null });
       try {
         await writes.leave();
-        const [storedDefinition, agents, tools] = await Promise.all([
+        const [storedDefinition, agents, tools, skills] = await Promise.all([
           workflowService.getWorkflow(workflowId),
           workflowService.listAgents(),
           workflowService.listTools(),
+          workflowService.listSkills().catch(() => [] as SkillRecord[]),
         ]);
         if (sequence !== loadSequence) return;
         if (workflowId && !storedDefinition) throw new Error("Workflow not found.");
@@ -226,13 +230,14 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
           definition,
           agents,
           tools,
+          skills,
           loadState: "ready",
           canUndo: false,
           canRedo: false,
           isDirty: false,
           saveState: "idle",
           saveError: null,
-          issues: validateWorkflow(definition, agents, tools),
+          issues: validateWorkflow(definition, agents, tools, skills),
           focusedIssueCode: null,
           selectedNodeIds: [],
           selectedEdgeIds: [],
@@ -605,8 +610,8 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         ),
         isDirty: true,
       }));
-      const { agents, tools, definition } = get();
-      set({ issues: validateWorkflow(definition, agents, tools) });
+      const { agents, tools, skills, definition } = get();
+      set({ issues: validateWorkflow(definition, agents, tools, skills) });
       const agent = agents.find((a) => a.id === agentId);
       if (agent) {
         const { id: _id, createdAt: _createdAt, ...recordPatch } = agent;
@@ -710,7 +715,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
           : [...state.agents, agent];
         return {
           agents,
-          issues: validateWorkflow(state.definition, agents, state.tools),
+          issues: validateWorkflow(state.definition, agents, state.tools, state.skills),
         };
       });
     },
@@ -732,7 +737,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
           agents,
           definition: draft,
           isDirty: true,
-          issues: validateWorkflow(draft, agents, state.tools),
+          issues: validateWorkflow(draft, agents, state.tools, state.skills),
         };
       });
       return cloned;
@@ -754,7 +759,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
           agents,
           definition: draft,
           isDirty: true,
-          issues: validateWorkflow(draft, agents, state.tools),
+          issues: validateWorkflow(draft, agents, state.tools, state.skills),
         };
       });
     },
@@ -771,7 +776,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
       set((state) => {
         const agents = state.agents.filter((a) => a.id !== agentId);
         history.clear();
-        return { agents, issues: validateWorkflow(state.definition, agents, state.tools), canUndo: false, canRedo: false };
+        return { agents, issues: validateWorkflow(state.definition, agents, state.tools, state.skills), canUndo: false, canRedo: false };
       });
     },
 
@@ -786,8 +791,8 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         ),
         isDirty: true,
       }));
-      const { agents, tools, definition } = get();
-      set({ issues: validateWorkflow(definition, agents, tools) });
+      const { agents, tools, skills, definition } = get();
+      set({ issues: validateWorkflow(definition, agents, tools, skills) });
       const tool = tools.find((t) => t.id === toolId);
       if (tool) {
         const { id: _id, createdAt: _createdAt, ...recordPatch } = tool;
@@ -821,7 +826,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
         const agents = state.agents.map(agent => agent.tools.includes(toolId)
           ? { ...agent, tools: agent.tools.filter(id => id !== toolId) }
           : agent);
-        return { tools, agents, issues: validateWorkflow(state.definition, agents, tools), canUndo: false, canRedo: false };
+        return { tools, agents, issues: validateWorkflow(state.definition, agents, tools, state.skills), canUndo: false, canRedo: false };
       });
     },
 
@@ -836,7 +841,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
       set((state) => ({
         definition: previous,
         isDirty: true,
-        issues: validateWorkflow(previous, state.agents, state.tools),
+        issues: validateWorkflow(previous, state.agents, state.tools, state.skills),
         selectedNodeIds: [],
         selectedEdgeIds: [],
       }));
@@ -849,7 +854,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
       set((state) => ({
         definition: next,
         isDirty: true,
-        issues: validateWorkflow(next, state.agents, state.tools),
+        issues: validateWorkflow(next, state.agents, state.tools, state.skills),
         selectedNodeIds: [],
         selectedEdgeIds: [],
       }));

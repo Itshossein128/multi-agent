@@ -46,6 +46,7 @@ export class GraphRunner {
     signal?: AbortSignal,
     branchControllers?: Map<string, AbortController>,
     recursionLimit?: number,
+    skills?: import("@multi-agent/types").SkillRecord[],
   ) {
     const adapter = new LangGraphEventAdapter();
     const packageCount = workflow.nodes.find((node) => node.type === "condition" &&
@@ -122,7 +123,7 @@ export class GraphRunner {
         stateSnapshot.tasks?.some((task) => Array.isArray(task.interrupts) && task.interrupts.length > 0),
       );
       if ((stateSnapshot.next?.length ?? 0) > 0 || hasPendingInterrupt) {
-        const context = { workflow, agents, tools, memoryAccess, stepBudget, ...(pendingHuman ? { pendingHuman } : {}) };
+        const context = { workflow, agents, tools, skills, memoryAccess, stepBudget, ...(pendingHuman ? { pendingHuman } : {}) };
         this.pausedContext.set(runId, context);
         this.store.setPausedContext?.(runId, context);
         checkpointReady = true;

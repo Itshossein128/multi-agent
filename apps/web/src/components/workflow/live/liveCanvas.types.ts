@@ -7,6 +7,7 @@
 
 import type {
   ApprovalRequest,
+  InstructionProvenanceStatus,
   NodeResultEnvelope,
   Run,
   RunEvent,
@@ -128,6 +129,55 @@ export interface ThinkingAttemptView {
   recordIncomplete: boolean;
 }
 
+/** Projected instruction & skill provenance from `agent.context_resolved`. */
+export interface NodeContextProvenanceView {
+  backendType: string;
+  provider: string;
+  executionMode: string;
+  workspaceBinding: { source: "workspace" | "agent_root" | "unbound"; workspaceId?: string | null };
+  workspaceInstructions: {
+    provenance: InstructionProvenanceStatus;
+    byteSize: number;
+    tokenCount: number;
+    truncated: boolean;
+    files: Array<{
+      kind: string;
+      repositoryId?: string;
+      repositoryName?: string;
+      relativePath: string;
+      sha256: string;
+      byteSize: number;
+      provenance: InstructionProvenanceStatus;
+      discoveredForProviders: string[];
+    }>;
+  };
+  skills: {
+    provenance: InstructionProvenanceStatus;
+    catalogByteSize: number;
+    tokenCount: number;
+    truncated: boolean;
+    items: Array<{
+      id: string;
+      slug: string;
+      name: string;
+      version: number;
+      provenance: InstructionProvenanceStatus;
+      source: string;
+    }>;
+  };
+  warnings: string[];
+}
+
+/** One recorded `read_skill` invocation projected from `tool.completed` / `tool.failed`. */
+export interface InvokedSkillView {
+  slug: string;
+  id?: string;
+  version?: number;
+  ok: boolean;
+  toolCallId: string;
+  sequence?: number;
+}
+
 /** One invocation of a node within a run (1-indexed). */
 export interface NodeExecutionAttemptView {
   attempt: number;
@@ -144,6 +194,8 @@ export interface NodeExecutionAttemptView {
   streamText: string;
   thinkingAttempt?: ThinkingAttemptView;
   toolCalls: NodeToolCallView[];
+  contextProvenance?: NodeContextProvenanceView;
+  invokedSkills: InvokedSkillView[];
   routingBranch?: string;
   llmUsage?: NodeLlmUsageSummary;
   result?: NodeResultEnvelope;
@@ -169,6 +221,8 @@ export interface NodeExecutionView {
   thoughtsText?: string;
   thinkingAttempts: ThinkingAttemptView[];
   toolCalls: NodeToolCallView[];
+  contextProvenance?: NodeContextProvenanceView;
+  invokedSkills: InvokedSkillView[];
   toolCallCount?: number;
   llmUsage?: NodeLlmUsageSummary;
   result?: NodeResultEnvelope;

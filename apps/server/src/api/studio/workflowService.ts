@@ -57,13 +57,24 @@ export class WorkflowService {
    * remain saveable and are enforced authoritatively when a run starts.
    */
   private async assertSaveable(definition: WorkflowDefinition, principal: RequestPrincipal) {
-    const [agents, tools] = await Promise.all([
+    const [agents, tools, skills, workspaces] = await Promise.all([
       this.store.listAgents(principal),
       this.store.listTools(principal),
+      this.store.listSkills(principal),
+      this.store.listWorkspaces(principal),
     ]);
     const conflict = archetypeConflictMessage(definition);
     if (conflict) throw new ApiError(400, conflict);
-    const issues = validateWorkflow(definition, agents, runtimeGuardrailsFromEnvironment(), tools);
+    const issues = validateWorkflow(
+      definition,
+      agents,
+      {
+        ...runtimeGuardrailsFromEnvironment(),
+        knownWorkspaceIds: new Set(workspaces.map((ws) => ws.id)),
+      },
+      tools,
+      skills,
+    );
     const blocking = issues.filter((issue) => issue.level === "error" && SAVE_BLOCKING_ISSUE_CODES.has(issue.code));
     if (blocking.length) {
       throw new ApiError(

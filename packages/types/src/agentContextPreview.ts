@@ -1,6 +1,13 @@
 import { resolveEffectiveAgentStepConfig, supportsActiveTools } from "./agentStepConfig";
 import { projectWorkflowDataflow } from "./dataflowProjection";
 import { DEFAULT_CONTRACT_PAYLOAD_BYTES, type JsonSchema } from "./nodeContract";
+import {
+  formatSkillCatalogSummary,
+  type InstructionProvenanceStatus,
+  type SkillRecord,
+  type WorkspaceInstructionDiscoveryResult,
+  type WorkspaceInstructionFile,
+} from "./skillConfiguration";
 import { getMcpServerAlias } from "./toolConfiguration";
 import {
   agentBackendLabel,
@@ -25,6 +32,8 @@ export type ContextPreviewVisitMode = "first_visit" | "resume";
 
 export type ContextPreviewSectionId =
   | "base_system_prompt"
+  | "workspace_instructions"
+  | "available_skills"
   | "step_instructions"
   | "incoming_input"
   | "upstream_results"
@@ -40,8 +49,21 @@ export interface ContextPreviewSection {
   status: "included" | "omitted_on_resume" | "empty" | "warning";
   content: string;
   estimatedTokens: number;
+  informationalTokens?: number;
+  provenance?: InstructionProvenanceStatus;
+  provenanceLabel?: string;
   atRiskOfTrimming: boolean;
   notes: string[];
+}
+
+export interface ResolvedSkillPreviewItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  version: number;
+  provenance: InstructionProvenanceStatus;
+  status: "inherited" | "active" | "restricted" | "disabled";
 }
 
 export interface ResolvedToolPreviewItem {
@@ -81,6 +103,13 @@ export interface AgentContextPreview {
     sharedPeerLabels: string[];
   };
   tools: ResolvedToolPreviewItem[];
+  skills: ResolvedSkillPreviewItem[];
+  workspaceInstructions: {
+    bindingStatus: "bound" | "runtime_bound" | "unbound" | "offline" | "loading";
+    provenance: InstructionProvenanceStatus;
+    files: WorkspaceInstructionFile[];
+    warnings: string[];
+  };
   sections: ContextPreviewSection[];
   budget: ContextPreviewTokenBudget;
   copyableText: string;
@@ -92,6 +121,12 @@ export interface BuildAgentContextPreviewInput {
   nodeId: string;
   agents: AgentRecord[];
   tools: ToolRecord[];
+  /** Optional organization/system Studio skills for pure offline Layer 2 preview. */
+  skills?: SkillRecord[];
+  /** Optional server-fetched Layer 3 workspace discovery result. */
+  workspaceInstructions?: WorkspaceInstructionDiscoveryResult | null;
+  /** Optional binding state for Layer 3 degradation messaging. */
+  workspaceBindingStatus?: "bound" | "runtime_bound" | "unbound" | "offline" | "loading";
   /** Active tenant/org ID for defensive cross-tenant guard. */
   tenantId?: string;
   /** Preview visit mode; defaults to "first_visit". */
@@ -175,11 +210,19 @@ export function resolveModelContextWindow(backend?: AgentBackend): {
 export function sanitizePreviewText(text: string): string {
   if (!text) return "";
   return text
+    .replace(
+      /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+      "[REDACTED_PRIVATE_KEY]",
+    )
+    .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?=\r?\n\r?\n|$)/g, "[REDACTED_PRIVATE_KEY]")
     .replace(/(https?:\/\/)([^/\s:@]+):([^/\s@]+)@/gi, "$1[REDACTED_CREDENTIALS]@")
     .replace(/\bsk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_KEY]")
-    .replace(/\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{12,}\b/g, "[REDACTED_TOKEN]")
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED_KEY]")
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{12,}\b/g, "[REDACTED_TOKEN]")
+    .replace(/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g, "[REDACTED_TOKEN]")
     .replace(/\bAIza[0-9A-Za-z_-]{16,}\b/g, "[REDACTED_KEY]")
-    .replace(/(\bBearer\s+)[A-Za-z0-9._-]{8,}/gi, "$1[REDACTED_TOKEN]")
+    .replace(/(\bBearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[REDACTED_TOKEN]")
+    .replace(/(\bBasic\s+)[A-Za-z0-9+/=]{8,}/gi, "$1[REDACTED_TOKEN]")
     .replace(
       /(\b(?:Authorization|x-api-key|apiKey|api_key|secret|password|token)\s*[:=]\s*["']?)[A-Za-z0-9._/+=-]{8,}(["']?)/gi,
       "$1[REDACTED]$2",
@@ -233,7 +276,9 @@ export function buildAgentContextPreview(
 
   const scopedAgents = agents.filter((a) => isTenantVisible(a, tenantId));
   const scopedTools = tools.filter((t) => isTenantVisible(t, tenantId));
+  const scopedSkills = (input.skills ?? []).filter((s) => isTenantVisible(s, tenantId));
   const toolById = new Map(scopedTools.map((t) => [t.id, t]));
+  const skillById = new Map(scopedSkills.map((s) => [s.id, s]));
 
   const config = (node?.config ?? {}) as AgentNodeConfig;
   const rawAgent = config.agentId ? agents.find((a) => a.id === config.agentId) : undefined;
@@ -257,6 +302,7 @@ export function buildAgentContextPreview(
         agent,
         nodeConfig: config,
         registryTools: scopedTools,
+        registrySkills: scopedSkills,
       })
     : null;
 
@@ -321,6 +367,205 @@ export function buildAgentContextPreview(
           atRiskOfTrimming: false,
           notes: visitMode === "resume" ? ["Re-sent on full resume"] : ["Inherited from registry agent"],
         };
+
+  // 1b. Workspace Instructions (Layer 3, priority 98)
+  const providerDisplayName = (provider: string): string => {
+    const map: Record<string, string> = {
+      codex: "Codex",
+      "claude-code": "Claude Code",
+      agy: "Antigravity",
+      cursor: "Cursor",
+      grok: "Grok",
+    };
+    return map[provider] ?? provider;
+  };
+  const provenanceLabelFor = (prov: InstructionProvenanceStatus, cliProvider?: string): string => {
+    switch (prov) {
+      case "injected_by_studio":
+        return "Injected by Studio";
+      case "available_on_demand":
+        return "On-demand via read_skill";
+      case "auto_discovered_by_cli":
+        return cliProvider ? `Auto-loaded by ${providerDisplayName(cliProvider)}` : "Auto-loaded by CLI";
+      case "not_loaded_by_backend":
+        return "Not loaded by backend";
+      case "disabled":
+        return "Disabled";
+    }
+  };
+  const cliProvider = agent?.backend.type === "cli" ? agent.backend.provider : undefined;
+  const wsBindingStatus: "bound" | "runtime_bound" | "unbound" | "offline" | "loading" =
+    input.workspaceBindingStatus ??
+    (input.workspaceInstructions
+      ? input.workspaceInstructions.source === "unbound"
+        ? "unbound"
+        : "bound"
+      : config.workspaceId || agent?.executionPolicy?.workspaceRoot
+        ? "offline"
+        : "runtime_bound");
+  const wsFiles = input.workspaceInstructions?.files ?? [];
+  const wsWarnings = input.workspaceInstructions?.warnings ?? [];
+  const matchingCliFiles = cliProvider
+    ? wsFiles.filter((f) => f.discoveredForProviders.includes(cliProvider))
+    : [];
+  const agentsMdFiles = wsFiles.filter((f) => f.kind === "agents_md");
+  const isWsInjected =
+    Boolean(effectiveStep?.includeWorkspaceInstructions) &&
+    wsBindingStatus === "bound" &&
+    agentsMdFiles.length > 0;
+  const wsProvenance: InstructionProvenanceStatus = !agent
+    ? "not_loaded_by_backend"
+    : cliProvider
+      ? matchingCliFiles.length > 0
+        ? "auto_discovered_by_cli"
+        : "not_loaded_by_backend"
+      : isWsInjected
+        ? "injected_by_studio"
+        : "not_loaded_by_backend";
+  const cliInfoBytes = matchingCliFiles.reduce((acc, f) => acc + f.byteSize, 0);
+  const cliInfoTokens = cliInfoBytes > 0 ? Math.ceil(cliInfoBytes * 0.25) : 0;
+  const agentsMdBytes = agentsMdFiles.reduce((acc, f) => acc + Math.min(f.byteSize, 32 * 1024), 0);
+  const injectedWsTokens = isWsInjected ? Math.min(Math.ceil(agentsMdBytes * 0.25), Math.ceil(32 * 1024 * 0.25)) : 0;
+  const wsLines: string[] = [];
+  if (cliProvider) {
+    if (wsBindingStatus === "bound") {
+      if (matchingCliFiles.length > 0) {
+        wsLines.push(`Auto-loaded natively by ${providerDisplayName(cliProvider)} (0 Studio-injected tokens):`);
+        for (const f of matchingCliFiles) {
+          const prefix = f.repositoryName ? `[${f.repositoryName}] ` : "";
+          wsLines.push(`- ${prefix}${f.relativePath} (${f.byteSize.toLocaleString()} B · sha256:${f.sha256.slice(0, 8)})`);
+        }
+      } else {
+        wsLines.push(`No files matching ${providerDisplayName(cliProvider)} were discovered.`);
+      }
+      const mismatched = wsFiles.filter((f) => !f.discoveredForProviders.includes(cliProvider));
+      if (mismatched.length > 0) {
+        wsLines.push(`Not loaded by ${providerDisplayName(cliProvider)}: ${mismatched.map((f) => f.relativePath).join(", ")}`);
+      }
+    } else if (wsBindingStatus === "loading") {
+      wsLines.push("Loading workspace instructions from server...");
+    } else if (wsBindingStatus === "offline") {
+      wsLines.push("Workspace discovery unavailable offline (Layer 1 & 2 shown above).");
+    } else if (wsBindingStatus === "runtime_bound") {
+      wsLines.push("Workspace will be resolved at run time from the bound task/run workspace.");
+    } else {
+      wsLines.push("No workspace or agent root is currently bound.");
+    }
+  } else if (isWsInjected) {
+    wsLines.push(`Studio will inject bounded, redacted AGENTS.md (${agentsMdFiles.length} file(s), ≤ 32 KB aggregate):`);
+    for (const f of agentsMdFiles) {
+      const prefix = f.repositoryName ? `[${f.repositoryName}] ` : "";
+      wsLines.push(`- ${prefix}${f.relativePath} (${f.byteSize.toLocaleString()} B · sha256:${f.sha256.slice(0, 8)})`);
+      if (f.previewExcerpt && f.previewExcerpt.trim().length > 0) {
+        wsLines.push(
+          f.previewExcerpt
+            .trim()
+            .split(/\r?\n/)
+            .map((line) => `  ${line}`)
+            .join("\n"),
+        );
+      }
+    }
+  } else if (effectiveStep?.includeWorkspaceInstructions) {
+    wsLines.push(
+      wsBindingStatus === "loading"
+        ? "Opt-in enabled; loading workspace instructions from server..."
+        : wsBindingStatus === "offline"
+          ? "Opt-in enabled; workspace discovery is unavailable offline."
+          : wsBindingStatus === "runtime_bound"
+            ? "Opt-in enabled; AGENTS.md will be injected at run time if present in the bound workspace."
+            : wsBindingStatus === "bound"
+              ? "Opt-in enabled, but no AGENTS.md file was discovered in the bound workspace."
+              : "Opt-in enabled, but no workspace or agent root is bound.",
+    );
+  } else {
+    wsLines.push("Opt-in workspace AGENTS.md injection is disabled for this step.");
+  }
+  const wsSection: ContextPreviewSection = {
+    id: "workspace_instructions",
+    title: "Workspace Instructions (AGENTS.md)",
+    priority: 98,
+    status: isWsInjected || (cliProvider && matchingCliFiles.length > 0) ? "included" : wsBindingStatus === "offline" ? "warning" : "empty",
+    content: sanitizePreviewText(wsLines.join("\n")),
+    estimatedTokens: injectedWsTokens,
+    ...(cliInfoTokens > 0 ? { informationalTokens: cliInfoTokens } : {}),
+    provenance: wsProvenance,
+    provenanceLabel: provenanceLabelFor(wsProvenance, cliProvider),
+    atRiskOfTrimming: false,
+    notes: [
+      provenanceLabelFor(wsProvenance, cliProvider),
+      ...(cliInfoTokens > 0 ? [`~${cliInfoTokens} tok auto-loaded natively`] : []),
+    ],
+  };
+
+  // 1c. Available Skills (Layer 2, priority 97)
+  const resolvedSkills: ResolvedSkillPreviewItem[] = [];
+  if (agent) {
+    const hasSkillOverride = Array.isArray(config.activeSkills);
+    const effectiveSkillSet = new Set(effectiveStep?.skillIds ?? []);
+    const deliveryMode = effectiveStep?.skillDeliveryMode ?? "none";
+    for (const skillId of agent.skills ?? []) {
+      const skill = skillById.get(skillId);
+      let status: ResolvedSkillPreviewItem["status"];
+      let provenance: InstructionProvenanceStatus;
+      if (!skill || skill.enabled === false) {
+        status = "disabled";
+        provenance = "disabled";
+      } else if (!hasSkillOverride) {
+        status = "inherited";
+        provenance = deliveryMode === "available_on_demand" ? "available_on_demand" : "not_loaded_by_backend";
+      } else if (effectiveSkillSet.has(skillId)) {
+        status = "active";
+        provenance = deliveryMode === "available_on_demand" ? "available_on_demand" : "not_loaded_by_backend";
+      } else {
+        status = "restricted";
+        provenance = "disabled";
+      }
+      resolvedSkills.push({
+        id: skillId,
+        slug: skill?.slug ?? skillId,
+        name: skill?.name ?? skillId,
+        description: skill?.description ?? "",
+        version: skill?.version ?? 1,
+        provenance,
+        status,
+      });
+    }
+  }
+  const effectiveSkillsList = effectiveStep?.skills ?? [];
+  const catalogSummary =
+    effectiveStep?.readSkillEnabled && effectiveSkillsList.length > 0
+      ? formatSkillCatalogSummary(effectiveSkillsList)
+      : { text: "", byteSize: 0, truncated: false, includedCount: 0, totalCount: 0 };
+  const skillSectionProvenance: InstructionProvenanceStatus =
+    !effectiveStep || effectiveStep.skillIds.length === 0
+      ? "disabled"
+      : effectiveStep.readSkillEnabled
+        ? "available_on_demand"
+        : "not_loaded_by_backend";
+  const skillsContent = sanitizePreviewText(
+    catalogSummary.text ||
+      (resolvedSkills.length > 0
+        ? resolvedSkills
+            .map((s) => `- \`${s.slug}\` (${s.status} · ${provenanceLabelFor(s.provenance)})`)
+            .join("\n")
+        : "(No Studio skills attached to this agent)"),
+  );
+  const skillsSection: ContextPreviewSection = {
+    id: "available_skills",
+    title: "Available Skills (Layer 2)",
+    priority: 97,
+    status: effectiveSkillsList.length > 0 ? "included" : "empty",
+    content: skillsContent,
+    estimatedTokens: catalogSummary.text ? estimateTokensUtf8(catalogSummary.text) : 0,
+    provenance: skillSectionProvenance,
+    provenanceLabel: provenanceLabelFor(skillSectionProvenance),
+    atRiskOfTrimming: false,
+    notes: [
+      provenanceLabelFor(skillSectionProvenance),
+      ...(effectiveStep?.readSkillEnabled ? ["compact catalog only"] : []),
+    ],
+  };
 
   // 2. Step Instructions (priority 95)
   const stepText = sanitizePreviewText(
@@ -544,6 +789,8 @@ export function buildAgentContextPreview(
 
   const sections: ContextPreviewSection[] = [
     basePromptSection,
+    wsSection,
+    skillsSection,
     stepSection,
     incomingSection,
     upstreamSection,
@@ -621,6 +868,13 @@ export function buildAgentContextPreview(
       sharedPeerLabels,
     },
     tools: resolvedTools,
+    skills: resolvedSkills,
+    workspaceInstructions: {
+      bindingStatus: wsBindingStatus,
+      provenance: wsProvenance,
+      files: wsFiles,
+      warnings: wsWarnings,
+    },
     sections,
     budget,
     copyableText,

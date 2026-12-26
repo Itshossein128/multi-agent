@@ -109,6 +109,7 @@ export function humanizeEventLabel(type: string): string {
     "node.loop_iteration": "Loop Iteration",
     "node.loop_limit_reached": "Loop Limit Reached",
     "agent.started": "Agent Running",
+    "agent.context_resolved": "Context & Skills Resolved",
     "agent.completed": "Agent Report",
     "agent.failed": "Agent Failed",
     "tool.started": "Tool Started",
@@ -742,6 +743,33 @@ export function summarizeEventPreview(event: RunEvent): string | null {
   }
   if (event.type === "state.updated" && typeof payload.branch === "string") {
     return `Routed to "${payload.branch}"`;
+  }
+  if (event.type === "agent.context_resolved") {
+    const ws = payload.workspaceInstructions as { files?: unknown[]; provenance?: string } | undefined;
+    const sk = payload.skills as { items?: unknown[]; provenance?: string } | undefined;
+    const wsCount = Array.isArray(ws?.files) ? ws.files.length : 0;
+    const skCount = Array.isArray(sk?.items) ? sk.items.length : 0;
+    const parts: string[] = [];
+    if (wsCount > 0) parts.push(`${wsCount} workspace file${wsCount === 1 ? "" : "s"} (${ws?.provenance ?? "resolved"})`);
+    if (skCount > 0) parts.push(`${skCount} skill${skCount === 1 ? "" : "s"} (${sk?.provenance ?? "resolved"})`);
+    return parts.length > 0 ? parts.join(" · ") : "No workspace instructions or skills in scope";
+  }
+  if (
+    (event.type === "tool.started" || event.type === "tool.completed" || event.type === "tool.failed") &&
+    (payload.toolId === "studio:read_skill" || payload.toolName === "read_skill" || payload.name === "read_skill")
+  ) {
+    const skillMeta = payload.skill as { slug?: unknown; version?: unknown; ok?: unknown } | undefined;
+    const argsObj = payload.arguments as { slug?: unknown } | undefined;
+    const slug =
+      (typeof skillMeta?.slug === "string" && skillMeta.slug) ||
+      (typeof argsObj?.slug === "string" && argsObj.slug) ||
+      "skill";
+    if (event.type === "tool.started") return `Reading skill "${slug}"`;
+    if (event.type === "tool.completed" && skillMeta?.ok !== false) {
+      const ver = typeof skillMeta?.version === "number" ? ` v${skillMeta.version}` : "";
+      return `Loaded skill "${slug}"${ver}`;
+    }
+    return `Skill "${slug}" unavailable`;
   }
   const content = payload.content ?? payload.output;
   const parsed = extractObjectFromEventContent(content);

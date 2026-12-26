@@ -19,6 +19,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { WorkspaceInstructionsCard } from "@/components/workspaces/WorkspaceInstructionsCard";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/store/useToastStore";
 
@@ -571,6 +572,10 @@ export default function WorkspaceDashboardPage() {
             </form>
           </section>
         </div>
+      </div>
+
+      <div className="mt-6">
+        <WorkspaceInstructionsCard workspaceId={workspaceId} />
       </div>
     </PageContainer>
   );

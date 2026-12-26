@@ -17,6 +17,7 @@ export function useAgentDetail(agentId: string) {
   const diagnostics = useQuery({ ...options, queryKey: ["org", orgId, "agent-diagnostics", agentId], queryFn: () => workflowService.getAgentDiagnostics(agentId), enabled: Boolean(agent.data) });
   const workflows = useQuery({ ...options, queryKey: ["org", orgId, "agent-workflows", agentId], queryFn: () => workflowService.listWorkflows() });
   const tools = useQuery({ ...options, queryKey: ["org", orgId, "agent-tools", agentId], queryFn: () => workflowService.listTools() });
+  const skills = useQuery({ ...options, queryKey: ["org", orgId, "agent-skills", agentId], queryFn: () => workflowService.listSkills() });
   const runs = useQuery({ ...options, queryKey: ["org", orgId, "agent-runs", agentId], queryFn: () => runService.getAgentRuns(agentId), enabled: Boolean(agent.data) });
   const save = useMutation({
     mutationFn: async (draft: AgentRecord) => {
@@ -37,7 +38,7 @@ export function useAgentDetail(agentId: string) {
     await workflowService.deleteAgent(agentId);
     cache.removeQueries({ queryKey: agentKey });
   } });
-  return { agent, diagnostics, workflows, tools, runs, save, remove };
+  return { agent, diagnostics, workflows, tools, skills, runs, save, remove };
 }
 
 export function useAgentRunEvents(agentId: string, runId: string | null) {

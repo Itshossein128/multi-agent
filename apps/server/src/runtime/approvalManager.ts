@@ -28,6 +28,7 @@ export interface ApprovalManagerDependencies {
     memoryAccess?: import("../../../../src/memory/contracts").MemoryAccessContext,
     tools?: import("@multi-agent/types").ToolRecord[],
     stepBudget?: { count: number },
+    skills?: import("@multi-agent/types").SkillRecord[],
   ) => Promise<void>;
   signal: (runId: string) => AbortSignal | undefined;
   fail: (runId: string, error: unknown) => void;
@@ -44,6 +45,7 @@ export interface PausedContext {
   workflow: WorkflowDefinition;
   agents: AgentRecord[];
   tools?: import("@multi-agent/types").ToolRecord[];
+  skills?: import("@multi-agent/types").SkillRecord[];
   memoryAccess?: import("../../../../src/memory/contracts").MemoryAccessContext;
   stepBudget?: { count: number };
   pendingHuman?: {
@@ -248,6 +250,7 @@ export class ApprovalManager {
     }
     this.deps.pausedContext.delete(runId);
     try {
+      const taskId = this.deps.store.get(runId)?.run.taskId;
       const compileOptionsBase = {
         workflowMemory: this.deps.workflowMemory,
         runId,
@@ -259,6 +262,9 @@ export class ApprovalManager {
         signal: this.deps.signal(runId),
         workflowId: context.workflow.id,
         tools: context.tools,
+        skills: context.skills,
+        ...(this.deps.studioStore ? { studioStore: this.deps.studioStore } : {}),
+        ...(taskId ? { taskId } : {}),
         stepBudget: context.stepBudget,
         pendingHuman: context.pendingHuman,
         guardrails: {
@@ -288,12 +294,13 @@ export class ApprovalManager {
                 principal: studioPrincipal,
                 agents: context.agents,
                 tools: context.tools,
+                skills: context.skills,
                 baseOptions: compileOptionsBase,
               }),
             }
           : {}),
       });
-      await this.deps.runGraph(runId, compiled, new Command({ resume: decision }), context.workflow, context.agents, context.memoryAccess, context.tools, context.stepBudget);
+      await this.deps.runGraph(runId, compiled, new Command({ resume: decision }), context.workflow, context.agents, context.memoryAccess, context.tools, context.stepBudget, context.skills);
     } catch (error) { this.deps.fail(runId, error); }
   }
 }

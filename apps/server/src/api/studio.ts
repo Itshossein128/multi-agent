@@ -9,6 +9,10 @@ import { WorkflowArchitectService, type WorkflowArchitectServiceOptions } from "
 import { registerWorkflowArchitectRoutes } from "./studio/workflowArchitectRoutes";
 import { AgentService } from "./studio/agentService";
 import { StudioToolService, type StudioToolServiceOptions } from "./studio/toolService";
+import { StudioSkillService } from "./studio/skillService";
+import { registerSkillRoutes } from "./studio/skillRoutes";
+import { WorkspaceInstructionDiscoveryService } from "../studio/workspaceInstructionDiscoveryService";
+import { registerWorkspaceInstructionRoutes } from "./studio/workspaceInstructionRoutes";
 import { TaskService } from "./studio/taskService";
 import { WorkspaceService } from "./studio/workspaceService";
 import { ProjectService, WorkspaceEntityService } from "./studio/projectService";
@@ -53,6 +57,8 @@ export function createStudioRouter(
   const architect = new WorkflowArchitectService(store, architectOptions);
   const agents = new AgentService(store);
   const tools = new StudioToolService(store, toolServiceOptions);
+  const skills = new StudioSkillService(store);
+  const instructionDiscovery = new WorkspaceInstructionDiscoveryService(store);
   const tasks = new TaskService(store, executor);
   const workspace = new WorkspaceService(store);
   const projects = new ProjectService(store);
@@ -65,8 +71,10 @@ export function createStudioRouter(
   // Delegate route registration to domain-specific modules (SRP + OCP).
   registerWorkflowArchitectRoutes(app, architect);
   registerWorkflowRoutes(app, workflows);
+  registerWorkspaceInstructionRoutes(app, instructionDiscovery);
   registerAgentRoutes(app, agents, store, { customCatalog: new InMemoryCustomCatalogRepository() });
   registerToolRoutes(app, tools);
+  registerSkillRoutes(app, skills);
   registerTaskRoutes(app, tasks, store);
   registerWorkspaceRoutes(app, workspace);
   registerProjectRoutes(app, projects);

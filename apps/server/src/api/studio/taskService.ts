@@ -541,6 +541,7 @@ export class TaskService {
     let workflowToRun: WorkflowDefinition;
     let agentsToRun: AgentRecord[];
     const toolsToRun = await this.store.listTools(principal);
+    const skillsToRun = await this.store.listSkills(principal);
     const workspaceAgents = await this.store.listAgents(principal);
 
     if (task.workflowId) {
@@ -646,6 +647,13 @@ export class TaskService {
       };
     });
 
+    const hasPinnedWorkspace = workflowToRun.nodes.some(
+      (node) => node.type === "agent" && typeof (node.config as { workspaceId?: unknown }).workspaceId === "string" && ((node.config as { workspaceId: string }).workspaceId.trim().length > 0),
+    );
+    const knownWorkspaceIds = hasPinnedWorkspace
+      ? new Set((await this.store.listWorkspaces(principal)).map((ws) => ws.id))
+      : undefined;
+
     let runId: string;
     try {
       runId = this.executor.start(
@@ -653,6 +661,7 @@ export class TaskService {
           workflow: workflowToRun,
           agents: agentsWithWorkspace,
           tools: toolsToRun,
+          skills: skillsToRun,
           input: { ...options?.input, ...(options?.requirePreparedWorkspace ? { repositoryDirectories } : {}),
             title: task.title, description: task.description, taskId: task.id },
           metadata: {
@@ -669,6 +678,7 @@ export class TaskService {
         },
         undefined,
         principal,
+        knownWorkspaceIds ? { knownWorkspaceIds } : undefined,
       );
     } catch (error) {
       throw new ApiError(400, error instanceof Error ? error.message : "Unable to start task run");
@@ -1013,6 +1023,7 @@ export class TaskService {
     let workflowToRun: WorkflowDefinition;
     let agentsToRun: AgentRecord[];
     const toolsToRun = await this.store.listTools(principal);
+    const skillsToRun = await this.store.listSkills(principal);
     const workspaceAgents = await this.store.listAgents(principal);
 
     if (task.workflowId) {
@@ -1044,6 +1055,7 @@ export class TaskService {
           workflow: workflowToRun,
           agents: agentsToRun,
           tools: toolsToRun,
+          skills: skillsToRun,
           input: {
             title: task.title,
             description: task.description,

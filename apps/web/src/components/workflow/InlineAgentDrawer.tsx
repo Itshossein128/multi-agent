@@ -20,12 +20,14 @@ import {
   type AgentExecutionMode,
   type AgentImpactSummary,
   type AgentRecord,
+  type SkillRecord,
   type ToolRecord,
   type WorkflowDefinition,
 } from "@multi-agent/types";
 import { useOrgPath } from "@/components/organization/OrgProvider";
 import { AgentBackendPanel } from "@/components/agents/AgentBackendPanel";
 import { AgentToolsPanel } from "@/components/agents/AgentResources";
+import { AgentSkillsPanel } from "@/components/skills/AgentSkillsPanel";
 import { Field, fieldClass, Section } from "@/components/agents/AgentFields";
 import { Button } from "@/components/ui/button";
 import { workflowService } from "@/services/workflowService";
@@ -43,6 +45,8 @@ export interface InlineAgentDrawerProps {
   agents: AgentRecord[];
   /** Available tools in current editor state. */
   tools: ToolRecord[];
+  /** Available organization skills in current editor state. */
+  skills?: SkillRecord[];
   /** Open canvas draft used to merge unsaved references into the Shared Impact Banner. */
   currentWorkflow?: WorkflowDefinition | null;
   /** True for viewer role or live/replay mode. */
@@ -70,6 +74,7 @@ interface InlineAgentDraft {
   executionMode?: AgentExecutionMode;
   maxToolSteps?: number;
   tools: string[];
+  skills: string[];
 }
 
 function focusableElements(container: HTMLElement): HTMLElement[] {
@@ -88,6 +93,7 @@ function draftFromAgent(agent: AgentRecord): InlineAgentDraft {
     executionMode: agent.executionMode,
     maxToolSteps: agent.maxToolSteps,
     tools: [...agent.tools],
+    skills: [...(agent.skills ?? [])],
   };
 }
 
@@ -105,6 +111,7 @@ function emptyDraft(defaults?: {
     executionMode: undefined,
     maxToolSteps: undefined,
     tools: [],
+    skills: [],
   };
 }
 
@@ -120,6 +127,7 @@ function OpenInlineAgentDrawer({
   nodeId,
   agents,
   tools,
+  skills = [],
   currentWorkflow,
   readOnly = false,
   defaultName,
@@ -254,6 +262,7 @@ function OpenInlineAgentDrawer({
       executionMode: draft.executionMode,
       maxToolSteps: draft.maxToolSteps,
       tools: draft.tools,
+      skills: draft.skills,
       metadata: existingAgent?.metadata ?? {},
       createdAt: existingAgent?.createdAt ?? new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -298,6 +307,7 @@ function OpenInlineAgentDrawer({
           executionMode: draft.executionMode,
           maxToolSteps: draft.maxToolSteps,
           tools: draft.tools,
+          skills: draft.skills,
         });
       } else {
         saved = await workflowService.updateAgent(activeAgentId, {
@@ -309,6 +319,7 @@ function OpenInlineAgentDrawer({
           executionMode: draft.executionMode,
           maxToolSteps: draft.maxToolSteps,
           tools: draft.tools,
+          skills: draft.skills,
         });
       }
       const nextDraft = draftFromAgent(saved);
@@ -588,10 +599,13 @@ function OpenInlineAgentDrawer({
                 />
                 <span>Agent enabled (eligible to execute in workflows)</span>
               </label>
-              <Field label="System prompt">
+              <Field
+                label="Base Role Prompt"
+                hint="Layer 1: role identity & boundaries. Put playbooks in Skills (Layer 2) and repo rules in AGENTS.md (Layer 3)."
+              >
                 <textarea
                   rows={5}
-                  aria-label="System prompt"
+                  aria-label="Base Role Prompt"
                   data-testid="inline-agent-system-prompt"
                   className={cn(fieldClass, "font-mono text-xs leading-relaxed")}
                   value={draft.systemPrompt}
@@ -617,6 +631,14 @@ function OpenInlineAgentDrawer({
               editing={!readOnly}
               onChange={(nextTools) => setDraft((prev) => ({ ...prev, tools: nextTools }))}
             />
+            <div className="border-t border-zinc-800/80 pt-4">
+              <AgentSkillsPanel
+                skills={skills}
+                selectedSkillIds={draft.skills}
+                disabled={readOnly}
+                onChange={(nextSkills) => setDraft((prev) => ({ ...prev, skills: nextSkills }))}
+              />
+            </div>
           </fieldset>
         </div>
 

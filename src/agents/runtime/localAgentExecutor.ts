@@ -91,8 +91,14 @@ function messages(input: AgentExecutionInput) {
   const history = (input.context?.history ?? []) as { input: unknown; output: unknown }[];
   const stepInstruction =
     typeof input.taskInstruction === "string" ? input.taskInstruction.trim() : "";
+  const workspaceItem = input.assembledContext?.items.find((item) => item.source === "workspace_instructions");
+  const workspaceText =
+    workspaceItem && typeof (workspaceItem.content as { text?: unknown } | undefined)?.text === "string"
+      ? String((workspaceItem.content as { text: string }).text).trim()
+      : "";
   return [
     { role: "system", content: system },
+    ...(workspaceText ? [{ role: "system" as const, content: workspaceText }] : []),
     ...(stepInstruction ? [{ role: "user" as const, content: `STEP INSTRUCTIONS:\n${stepInstruction}` }] : []),
     ...history.flatMap((entry) => [{ role: "user", content: typeof entry.input === "string" ? entry.input : JSON.stringify(entry.input ?? {}) }, { role: "assistant", content: typeof entry.output === "string" ? entry.output : JSON.stringify(entry.output ?? {}) }]),
     ...(typeof input.context?.memoryContext === "string" && input.context.memoryContext ? [{ role: "user", content: input.context.memoryContext }] : []),

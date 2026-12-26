@@ -130,7 +130,16 @@ export class RunApiService {
     }
     if (needsMemory && !access) throw new ApiError(401, "Authenticated memory access is required for this workflow.");
     const tools = this.studioStore ? await this.studioStore.listTools(principal) : (body.tools ?? []);
-    const runId = this.executor.start({ ...(body as RunCreateRequest), workflow, agents, tools }, access ?? undefined, principal);
+    const skills = this.studioStore ? await this.studioStore.listSkills(principal) : (body.skills ?? []);
+    const knownWorkspaceIds = this.studioStore
+      ? new Set((await this.studioStore.listWorkspaces(principal)).map((ws) => ws.id))
+      : undefined;
+    const runId = this.executor.start(
+      { ...(body as RunCreateRequest), workflow, agents, tools, skills },
+      access ?? undefined,
+      principal,
+      knownWorkspaceIds ? { knownWorkspaceIds } : undefined,
+    );
     await this.store.waitForPersistence?.(runId);
     return runId;
   }
@@ -270,12 +279,15 @@ export class RunApiService {
     const snapshotWorkflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
     const snapshotAgents = this.store.getAgentSnapshot?.(runId) ?? entry.agentsSnapshot ?? [];
     const snapshotTools = this.store.getToolSnapshot?.(runId) ?? entry.toolsSnapshot;
+    const snapshotSkills = this.store.getSkillSnapshot?.(runId) ?? entry.skillsSnapshot;
 
-    // Refresh workflow, agents, and tools from the authoritative Studio store when present
-    // so retries pick up saved prompt, sandbox, model, and memory fixes rather than replaying stale broken snapshots.
+    // Refresh workflow, agents, tools, and skills from the authoritative Studio store when present
+    // so retries pick up saved prompt, sandbox, model, skill, and memory fixes rather than replaying stale broken snapshots.
     let workflow = snapshotWorkflow;
     let agents = snapshotAgents;
     let tools = snapshotTools;
+    let skills = snapshotSkills;
+    let knownWorkspaceIds: Set<string> | undefined;
     if (this.studioStore && entry.run.workflowId) {
       const liveWorkflow = await this.studioStore.getWorkflow(entry.run.workflowId, principal);
       if (liveWorkflow) {
@@ -301,7 +313,14 @@ export class RunApiService {
         if (refreshedAgents.length > 0 || referencedIds.length === 0) {
           agents = refreshedAgents;
         }
-        tools = await this.studioStore.listTools(principal);
+        const [liveTools, liveSkills, liveWorkspaces] = await Promise.all([
+          this.studioStore.listTools(principal),
+          this.studioStore.listSkills(principal),
+          this.studioStore.listWorkspaces(principal),
+        ]);
+        tools = liveTools;
+        skills = liveSkills;
+        knownWorkspaceIds = new Set(liveWorkspaces.map((ws) => ws.id));
       }
     }
 
@@ -326,7 +345,8 @@ export class RunApiService {
         runId,
         access ?? undefined,
         {
-          ...(workflow ? { workflow, agents, tools } : {}),
+          ...(workflow ? { workflow, agents, tools, skills } : {}),
+          ...(knownWorkspaceIds ? { knownWorkspaceIds } : {}),
           ...(options?.mode ? { mode: options.mode } : {}),
         },
       );
@@ -607,9 +627,12 @@ export class RunApiService {
     const snapshotWorkflow = this.store.getWorkflowSnapshot?.(runId) ?? entry.workflowSnapshot;
     const snapshotAgents = this.store.getAgentSnapshot?.(runId) ?? entry.agentsSnapshot ?? [];
     const snapshotTools = this.store.getToolSnapshot?.(runId) ?? entry.toolsSnapshot;
+    const snapshotSkills = this.store.getSkillSnapshot?.(runId) ?? entry.skillsSnapshot;
     let workflow = snapshotWorkflow;
     let agents = snapshotAgents;
     let tools = snapshotTools;
+    let skills = snapshotSkills;
+    let knownWorkspaceIds: Set<string> | undefined;
     if (this.studioStore && entry.run.workflowId) {
       const liveWorkflow = await this.studioStore.getWorkflow(entry.run.workflowId, principal);
       if (!liveWorkflow) throw new ApiError(404, "Workflow not found.");
@@ -633,7 +656,14 @@ export class RunApiService {
         else if (snapshotById.has(id)) refreshedAgents.push(snapshotById.get(id)!);
       }
       if (refreshedAgents.length > 0 || referencedIds.length === 0) agents = refreshedAgents;
-      tools = await this.studioStore.listTools(principal);
+      const [liveTools, liveSkills, liveWorkspaces] = await Promise.all([
+        this.studioStore.listTools(principal),
+        this.studioStore.listSkills(principal),
+        this.studioStore.listWorkspaces(principal),
+      ]);
+      tools = liveTools;
+      skills = liveSkills;
+      knownWorkspaceIds = new Set(liveWorkspaces.map((ws) => ws.id));
     }
     if (!workflow || !agents) throw new ApiError(404, "Run definition snapshot is not available for fork");
     if (body?.entryPayloadOverride !== undefined) {
@@ -656,7 +686,7 @@ export class RunApiService {
       const response = await this.executor.fork(
         runId,
         body,
-        { workflow, agents, tools },
+        { workflow, agents, tools, skills, ...(knownWorkspaceIds ? { knownWorkspaceIds } : {}) },
         access ?? undefined,
         principal,
       );

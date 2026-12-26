@@ -28,6 +28,7 @@ import {
 } from "@/lib/workflow/types";
 import { validateWorkflow, nodeLabel } from "@/lib/workflow/validation";
 import { useWorkflowStore } from "@/store/useWorkflowStore";
+import { useCachedCliInstructionMatches } from "@/hooks/useWorkspaceInstructions";
 import { workflowNodeTypes } from "@/components/workflow/nodes/WorkflowNodes";
 import { workflowEdgeTypes } from "@/components/workflow/edges/WorkflowEdge";
 import { computeAutoArrangePositions } from "@/components/workflow/layout/autoArrange";
@@ -353,6 +354,7 @@ export function FlowCanvas({
   }, [statusEvents]);
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
+  const skills = useWorkflowStore((s) => s.skills);
   const selectedNodeIds = useWorkflowStore((s) => s.selectedNodeIds);
   const selectedEdgeIds = useWorkflowStore((s) => s.selectedEdgeIds);
   const issues = useWorkflowStore((s) => s.issues);
@@ -391,7 +393,7 @@ export function FlowCanvas({
     useWorkflowStore.setState({
       definition: nextDefinition,
       isDirty: true,
-      issues: validateWorkflow(nextDefinition, store.agents, store.tools),
+      issues: validateWorkflow(nextDefinition, store.agents, store.tools, store.skills),
       selectedNodeIds: [],
       selectedEdgeIds: [],
     });
@@ -399,6 +401,31 @@ export function FlowCanvas({
   }, []);
 
   const toolById = useMemo(() => new Map(tools.map((t) => [t.id, t])), [tools]);
+  const skillById = useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills]);
+
+  const cliInstructionTargets = useMemo(
+    () =>
+      definition.nodes.flatMap((node) => {
+        if (node.type !== "agent") return [];
+        const cfg = node.config as { agentId?: string | null; workspaceId?: string | null };
+        if (!cfg.agentId) return [];
+        const agent = agents.find((a) => a.id === cfg.agentId);
+        if (!agent || agent.backend.type !== "cli") return [];
+        return [
+          {
+            nodeId: node.id,
+            agentId: agent.id,
+            provider: agent.backend.provider,
+            workspaceId: cfg.workspaceId ?? null,
+            hasAgentRoot: Boolean(agent.executionPolicy?.workspaceRoot?.trim()),
+          },
+        ];
+      }),
+    [definition.nodes, agents],
+  );
+  const cliInstructionMatches = useCachedCliInstructionMatches(cliInstructionTargets, {
+    prefetch: !live,
+  });
 
   const issueCountByNode = useMemo(() => {
     const counts = new Map<string, number>();
@@ -451,6 +478,21 @@ export function FlowCanvas({
                 .map((id) => toolById.get(id))
                 .filter((t): t is ToolRecord => Boolean(t))
             : undefined;
+        const agentSkills =
+          node.type === "agent" && agent
+            ? (agent.skills ?? [])
+                .map((id) => skillById.get(id))
+                .filter((s): s is NonNullable<typeof s> => Boolean(s))
+            : undefined;
+        const agentNodeCfg = node.type === "agent" ? (node.config as { includeWorkspaceInstructions?: boolean }) : undefined;
+        const workspaceInstructionsInScope =
+          node.type === "agent" &&
+          Boolean(
+            agent &&
+              ((agent.backend.type === "api" || agent.backend.type === "local")
+                ? agentNodeCfg?.includeWorkspaceInstructions === true
+                : agent.backend.type === "cli" && cliInstructionMatches.get(node.id) === true),
+          );
         const telemetry = live ? projection.nodeTelemetry?.get(node.id) : undefined;
         const iteration = live ? projection.topologyHints?.iterationByNodeId?.[node.id] : undefined;
         const parallelList = live
@@ -492,6 +534,8 @@ export function FlowCanvas({
             isReplayActive: live && activeReplayNodeId === node.id,
             agent,
             agentTools,
+            agentSkills,
+            workspaceInstructionsInScope,
             isToolDropTarget: !live && node.type === "agent" && hoveredAgentNodeId === node.id,
             tool:
               node.type === "tool"
@@ -518,6 +562,8 @@ export function FlowCanvas({
       definition.nodes,
       agents,
       toolById,
+      skillById,
+      cliInstructionMatches,
       selectedNodeIds,
       issueCountByNode,
       issues,
