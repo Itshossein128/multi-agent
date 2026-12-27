@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { act } from "react";
 import type { Run, RunEvent } from "@multi-agent/types";
+import { mergeTimelineEvents, RUN_TIMELINE_EVENT_LIMIT } from "../apps/web/src/lib/runTimeline";
 import { renderUi } from "./renderUi";
 import { TimeTravelScrubber } from "../apps/web/src/components/workflow/live/TimeTravelScrubber";
 import { useRunReplayController } from "../apps/web/src/components/workflow/live/useRunReplayController";
@@ -51,6 +52,76 @@ describe("time-travel replay UI", () => {
 
   beforeEach(() => {
     useRunStore.setState({ run: completed, events, approvals: [] });
+  });
+
+  function ReplayProbe({ history, run = running }: { history: RunEvent[]; run?: Run }) {
+    const replay = useRunReplayController({ events: history, run });
+    return <>
+      <TimeTravelScrubber controller={replay} runActive />
+      <output>{replay.activeEvent?.id ?? "start"}</output>
+    </>;
+  }
+
+  test("a paused replay stays on the same event when older history arrives or rolls off", async () => {
+    const history = Array.from({ length: RUN_TIMELINE_EVENT_LIMIT }, (_, i) => ({
+      ...events[0]!, id: `row-${i}`, sequence: i + 1,
+    }));
+    const view = await renderUi(<ReplayProbe history={history.slice(-3)} />);
+    const selected = history.at(-2)!;
+    const active = () => view.container.querySelector("output")?.textContent;
+    const click = (label: string) => act(() => {
+      view.container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+    });
+    try {
+      await click("Previous step");
+      expect(active()).toBe(selected.id);
+      await view.rerender(<ReplayProbe history={history} />);
+      expect(active()).toBe(selected.id);
+      const later = { ...events[0]!, id: "later", sequence: history.length + 1 };
+      await view.rerender(<ReplayProbe history={mergeTimelineEvents(history, [later])} />);
+      expect(active()).toBe(selected.id);
+      await click("Next step");
+      expect(active()).toBe(history.at(-1)!.id);
+      await click("Jump to live");
+      expect(active()).toBe("later");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("a trimmed selection returns to the start, and switching runs follows the new tail", async () => {
+    const view = await renderUi(<ReplayProbe history={events.slice(0, 2)} />);
+    try {
+      await act(() => view.container.querySelector<HTMLButtonElement>('[aria-label="Previous step"]')!.click());
+      await view.rerender(<ReplayProbe history={events.slice(1)} />);
+      expect(view.container.querySelector("output")?.textContent).toBe("start");
+      const next = { ...running, id: "run-2" };
+      await view.rerender(<ReplayProbe history={events.map(event => ({ ...event, runId: next.id }))} run={next} />);
+      expect(view.container.querySelector("output")?.textContent).toBe("e4");
+      expect(view.container.textContent).not.toContain("Viewing historical step");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("incoming events do not postpone every playback tick", async () => {
+    jest.useFakeTimers();
+    const view = await renderUi(<ReplayProbe history={events.slice(0, 2)} />);
+    try {
+      await act(() => view.container.querySelector<HTMLButtonElement>('[aria-label="Play replay"]')!.click());
+      for (const length of [3, 4]) {
+        await act(() => { jest.advanceTimersByTime(150); });
+        await view.rerender(<ReplayProbe history={events.slice(0, length)} />);
+      }
+      await act(() => { jest.advanceTimersByTime(100); });
+      expect(view.container.querySelector("output")?.textContent).toBe("e1");
+      await act(() => { jest.advanceTimersByTime(1200); });
+      expect(view.container.querySelector("output")?.textContent).toBe("e4");
+      expect(view.container.textContent).not.toContain("Viewing historical step");
+    } finally {
+      await view.unmount();
+      jest.useRealTimers();
+    }
   });
 
   test("scrubber supports play, step, jump, speed, slider, and keyboard", async () => {

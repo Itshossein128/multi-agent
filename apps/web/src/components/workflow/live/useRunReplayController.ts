@@ -1,12 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { ApprovalRequest, Run, RunEvent } from "@multi-agent/types";
-import { buildRunReplayIndex } from "@/lib/runReplayProjection";
+import { buildRunReplayIndex, type RunReplayIndex } from "@/lib/runReplayProjection";
 import type { ReplaySpeed, RunReplayController } from "./liveCanvas.types";
 
-const ACTIVE_STATUSES = new Set(["queued", "running", "waiting_for_human"]);
 const BASE_PLAYBACK_MS = 400;
+
+// null follows live. A null eventId is the position before the first retained event.
+type ReplayPosition = { runId: string | null; eventId: string | null; playing: boolean } | null;
+
+function cursorFor(position: ReplayPosition, index: RunReplayIndex): number {
+  if (!position) return index.orderedEvents.length;
+  if (position.eventId === null) return 0;
+  // History may be backfilled or truncated. Never substitute an unrelated event.
+  const offset = index.eventIdToIndex.get(position.eventId);
+  return offset === undefined ? 0 : offset + 1;
+}
 
 export function useRunReplayController(input: {
   events: readonly RunEvent[];
@@ -16,87 +26,44 @@ export function useRunReplayController(input: {
   const { events, run, approvals } = input;
   const index = useMemo(() => buildRunReplayIndex(events), [events]);
   const totalEvents = index.orderedEvents.length;
-  const runActive = Boolean(run && ACTIVE_STATUSES.has(run.status));
-  const [cursor, setCursorState] = useState(totalEvents);
-  const [isFollowingLive, setIsFollowingLive] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackSpeed, setPlaybackSpeedState] = useState<ReplaySpeed>(1);
-  const followingRef = useRef(isFollowingLive);
-  followingRef.current = isFollowingLive;
-  const runIdRef = useRef(run?.id ?? null);
+  const runId = run?.id ?? events[0]?.runId ?? null;
+  const [position, setPosition] = useState<ReplayPosition>(null);
+  const [playbackSpeed, setPlaybackSpeed] = useState<ReplaySpeed>(1);
+  const cursor = cursorFor(position, index);
+  const isPlaying = position?.playing ?? false;
+  const isFollowingLive = position === null;
+  const isHistorical = cursor < totalEvents;
 
-  useEffect(() => {
-    const nextRunId = run?.id ?? null;
-    if (runIdRef.current !== nextRunId) {
-      runIdRef.current = nextRunId;
-      setIsFollowingLive(true);
-      setIsPlaying(false);
-      setCursorState(totalEvents);
-      return;
-    }
-    if (followingRef.current) {
-      setCursorState(totalEvents);
-    } else {
-      setCursorState((current) => Math.min(current, totalEvents));
-    }
-  }, [run?.id, totalEvents]);
+  if (position && position.runId !== runId) setPosition(null);
 
-  const isHistorical = totalEvents > 0 && cursor < totalEvents;
   const projection = useMemo(
-    () =>
-      index.projectAt(cursor, {
-        run,
-        approvals,
-        isHistorical: runActive ? isHistorical : cursor < totalEvents,
-      }),
-    [index, cursor, run, approvals, runActive, isHistorical, totalEvents],
+    () => index.projectAt(cursor, { run, approvals, isHistorical }),
+    [index, cursor, run, approvals, isHistorical],
   );
 
-  const pinHistorical = useCallback((next: number) => {
-    const clamped = Math.max(0, Math.min(totalEvents, next));
-    setCursorState(clamped);
-    setIsFollowingLive(clamped >= totalEvents);
-    if (clamped >= totalEvents) setIsPlaying(false);
-  }, [totalEvents]);
+  const pinHistorical = useCallback((next: number, pause = false) => {
+    const clamped = Math.max(0, Math.min(totalEvents, Math.floor(next)));
+    const eventId = index.orderedEvents[clamped - 1]?.id ?? null;
+    setPosition(current => clamped >= totalEvents ? null : {
+      runId,
+      eventId,
+      playing: !pause && Boolean(current?.playing),
+    });
+  }, [index, runId, totalEvents]);
 
-  const setCursor = useCallback((next: number) => {
-    pinHistorical(next);
-  }, [pinHistorical]);
-
-  const stepPrev = useCallback(() => {
-    setIsPlaying(false);
-    pinHistorical(cursor - 1);
-  }, [cursor, pinHistorical]);
-
-  const stepNext = useCallback(() => {
-    pinHistorical(cursor + 1);
-  }, [cursor, pinHistorical]);
-
-  const jumpToStart = useCallback(() => {
-    setIsPlaying(false);
-    pinHistorical(0);
-  }, [pinHistorical]);
-
-  const jumpToEndOrLive = useCallback(() => {
-    setIsPlaying(false);
-    setCursorState(totalEvents);
-    setIsFollowingLive(true);
-  }, [totalEvents]);
+  const stepPrev = useCallback(() => pinHistorical(cursor - 1, true), [cursor, pinHistorical]);
+  const stepNext = useCallback(() => pinHistorical(cursor + 1), [cursor, pinHistorical]);
+  const jumpToStart = useCallback(() => pinHistorical(0, true), [pinHistorical]);
+  const jumpToEndOrLive = useCallback(() => setPosition(null), []);
 
   const togglePlay = useCallback(() => {
-    setIsPlaying((playing) => {
-      if (playing) return false;
-      if (cursor >= totalEvents) {
-        setCursorState(0);
-        setIsFollowingLive(totalEvents === 0);
-      }
-      return totalEvents > 0;
-    });
-  }, [cursor, totalEvents]);
-
-  const setPlaybackSpeed = useCallback((speed: ReplaySpeed) => {
-    setPlaybackSpeedState(speed);
-  }, []);
+    if (!totalEvents) return;
+    setPosition(current => ({
+      runId,
+      eventId: current?.eventId ?? null,
+      playing: !current?.playing,
+    }));
+  }, [runId, totalEvents]);
 
   const jumpToEvent = useCallback((event: RunEvent) => {
     const indexInOrder = index.eventIdToIndex.get(event.id);
@@ -115,22 +82,21 @@ export function useRunReplayController(input: {
     pinHistorical(indexInOrder + 1);
   }, [index, pinHistorical]);
 
+  // Read the latest history on each tick without restarting the timer on every SSE batch.
+  const advance = useEffectEvent(() => {
+    setPosition(current => {
+      if (!current?.playing) return current;
+      const next = cursorFor(current, index) + 1;
+      if (next >= totalEvents) return null;
+      return { ...current, eventId: index.orderedEvents[next - 1]!.id };
+    });
+  });
+
   useEffect(() => {
     if (!isPlaying) return;
-    const interval = window.setInterval(() => {
-      setCursorState((current) => {
-        const next = current + 1;
-        if (next >= totalEvents) {
-          setIsPlaying(false);
-          setIsFollowingLive(true);
-          return totalEvents;
-        }
-        setIsFollowingLive(false);
-        return next;
-      });
-    }, Math.max(50, BASE_PLAYBACK_MS / playbackSpeed));
+    const interval = window.setInterval(advance, Math.max(50, BASE_PLAYBACK_MS / playbackSpeed));
     return () => window.clearInterval(interval);
-  }, [isPlaying, playbackSpeed, totalEvents]);
+  }, [isPlaying, playbackSpeed]);
 
   return {
     cursor,
@@ -144,7 +110,7 @@ export function useRunReplayController(input: {
     activeEvent: projection.activeEvent,
     activeNodeId: projection.activeNodeId,
     activeEdgeId: projection.activeEdgeId,
-    setCursor,
+    setCursor: pinHistorical,
     stepPrev,
     stepNext,
     jumpToStart,
