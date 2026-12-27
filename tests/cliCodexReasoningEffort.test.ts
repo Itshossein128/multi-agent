@@ -7,8 +7,8 @@ import {
 } from "../src/agents/runtime/cliAgentExecutor";
 
 describe("CLI Codex reasoning effort", () => {
-  test("validateAgent accepts typed low/medium/high for CLI Codex and rejects invalid values", () => {
-    for (const reasoningEffort of ["low", "medium", "high"] as const) {
+  test("validateAgent accepts built-in and custom CLI effort IDs and rejects malformed values", () => {
+    for (const reasoningEffort of ["low", "medium", "high", "extreme"] as const) {
       const agent = createAgentRecord({
         backend: {
           type: "cli",
@@ -26,11 +26,11 @@ describe("CLI Codex reasoning effort", () => {
           backend: {
             type: "cli",
             provider: "codex",
-            settings: { reasoningEffort: "extreme" as "low" },
+            settings: { reasoningEffort: "invalid effort" },
           },
         }),
       ),
-    ).toContain("Invalid or unsupported model setting: reasoningEffort.");
+    ).toContainEqual(expect.stringContaining("Invalid reasoningEffort:"));
 
     expect(
       validateAgent(
@@ -42,7 +42,7 @@ describe("CLI Codex reasoning effort", () => {
           },
         }),
       ),
-    ).toContain("Invalid or unsupported model setting: reasoningEffort.");
+    ).toEqual([]);
 
     expect(
       validateAgent(

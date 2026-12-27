@@ -29,7 +29,9 @@ describe('US2 every registered Studio route × role and membership', () => {
   afterAll(() => { if (old === undefined) delete process.env.ORG_MEMBERSHIP_ENFORCEMENT; else process.env.ORG_MEMBERSHIP_ENFORCEMENT = old; });
   for (const route of scoped) {
     const key = `${route.method} ${route.path}`;
-    const path = route.path.replace(/:[^/]+/g, 'missing');
+    const query = route.path === '/agents/capabilities' ? '?type=api'
+      : route.path === '/agents/models' ? '?type=api&provider=anthropic' : '';
+    const path = route.path.replace(/:[^/]+/g, 'missing') + query;
     for (const role of ['owner', 'admin', 'member', 'viewer'] as const) {
       test(`${role} ${key}`, async () => {
         const store = new InMemoryStudioStore(); await seedUs2(store);
