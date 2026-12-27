@@ -83,6 +83,14 @@ export function AgentSkillsPanel({
                     <code className="rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] text-zinc-400">
                       {skill.slug}
                     </code>
+                    {skill.isSystem ? (
+                      <Badge
+                        variant="outline"
+                        className="border-indigo-500/35 bg-indigo-500/10 px-1.5 py-0 text-[10px] text-indigo-300"
+                      >
+                        Default
+                      </Badge>
+                    ) : null}
                     <Badge
                       variant={skill.enabled ? "secondary" : "outline"}
                       className={cn(

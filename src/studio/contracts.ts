@@ -274,6 +274,7 @@ export interface StudioStore {
   /** Execute related registry/workflow changes atomically. */
   transaction<T>(operation: (store: StudioStore) => Promise<T>): Promise<T>;
   setStudioToolCatalog(tools: readonly ToolRecord[]): void;
+  setStudioSkillCatalog?(skills: readonly SkillRecord[]): void;
   getStudioToolPolicy(tenantId: string, agentId: string): Promise<StudioToolPolicy | null>;
   putStudioToolPolicy(policy: StudioToolPolicy, expectedVersion: number): Promise<boolean>;
   claimStudioToolReceipt(key: StudioToolReceiptKey, fingerprint: string): Promise<boolean>;

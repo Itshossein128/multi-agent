@@ -1,5 +1,6 @@
 import type { StudioStore } from "../../../../src/studio/contracts";
 import { InMemoryStudioStore, PostgresStudioStore } from "../../../../src/studio/infrastructure";
+import { studioSkillCatalog } from "../../../../src/studio/studioSkillCatalog";
 import type { PgPool } from "../../../../src/memory/infrastructure";
 import { createPostgresPool, type ManagedPool } from "../infrastructure/postgresPool";
 
@@ -24,5 +25,6 @@ export function createStudioComposition(): StudioComposition {
     pool = createPostgresPool(connectionString!, { statementTimeoutMs: 10000 });
   }
   const store = pool ? new PostgresStudioStore(pool) : new InMemoryStudioStore();
+  store.setStudioSkillCatalog(studioSkillCatalog());
   return { store, pool, mode, close: async () => { await pool?.end(); } };
 }

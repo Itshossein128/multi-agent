@@ -336,10 +336,19 @@ function receiptKeyValues(key: StudioToolReceiptKey): string[] {
 }
 
 export class PostgresStudioStore implements StudioStore {
-  constructor(private readonly pool: PgPool, private readonly client?: PgClient, private builtInTools: readonly ToolRecord[] = []) {}
+  constructor(
+    private readonly pool: PgPool,
+    private readonly client?: PgClient,
+    private builtInTools: readonly ToolRecord[] = [],
+    private builtInSkills: readonly SkillRecord[] = [],
+  ) {}
 
   setStudioToolCatalog(tools: readonly ToolRecord[]): void {
     this.builtInTools = tools;
+  }
+
+  setStudioSkillCatalog(skills: readonly SkillRecord[]): void {
+    this.builtInSkills = skills;
   }
 
   async getStudioToolPolicy(tenantId: string, agentId: string): Promise<StudioToolPolicy | null> {
@@ -439,7 +448,7 @@ export class PostgresStudioStore implements StudioStore {
             return { ...result, rowCount: result.rowCount ?? null };
           },
           release: () => {},
-        }, this.builtInTools));
+        }, this.builtInTools, this.builtInSkills));
         await scoped.query(`RELEASE SAVEPOINT ${sp}`);
         return result;
       } catch (err) {
@@ -448,7 +457,7 @@ export class PostgresStudioStore implements StudioStore {
       }
     }
     const client = await this.pool.connect();
-    const transactionStore = new PostgresStudioStore(this.pool, client, this.builtInTools);
+    const transactionStore = new PostgresStudioStore(this.pool, client, this.builtInTools, this.builtInSkills);
     try {
       await client.query("BEGIN");
       const result = await operation(transactionStore);
@@ -679,10 +688,17 @@ export class PostgresStudioStore implements StudioStore {
           [principal.tenantId],
         )
       : await this.query("SELECT record FROM studio_skills ORDER BY updated_at DESC, id");
-    return result.rows.map((row) => row.record as SkillRecord);
+    const persisted = result.rows.map((row) => row.record as SkillRecord);
+    const persistedIds = new Set(persisted.map((skill) => skill.id));
+    const builtIns = this.builtInSkills
+      .filter((skill) => !persistedIds.has(skill.id))
+      .map((skill) => structuredClone(skill));
+    return [...persisted, ...builtIns];
   }
 
   async getSkill(id: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined> {
+    const builtIn = this.builtInSkills.find((skill) => skill.id === id);
+    if (builtIn) return structuredClone(builtIn);
     const result = principal
       ? await this.query(
           "SELECT record FROM studio_skills WHERE id = $1 AND (is_system = true OR tenant_id = $2)",
@@ -700,10 +716,16 @@ export class PostgresStudioStore implements StudioStore {
           [normalized, principal.tenantId],
         )
       : await this.query("SELECT record FROM studio_skills WHERE slug = $1 LIMIT 1", [normalized]);
-    return (result.rows[0]?.record as SkillRecord | undefined) ?? undefined;
+    const persisted = result.rows[0]?.record as SkillRecord | undefined;
+    if (persisted) return persisted;
+    const builtIn = this.builtInSkills.find((skill) => skill.slug === normalized);
+    return builtIn ? structuredClone(builtIn) : undefined;
   }
 
   async saveSkill(skill: SkillRecord, principal?: StudioPrincipal): Promise<SkillRecord> {
+    if (this.builtInSkills.some((item) => item.id === skill.id)) {
+      throw new Error("Cannot modify system skill");
+    }
     if (principal) {
       const existing = await this.query("SELECT is_system, tenant_id, owner_id FROM studio_skills WHERE id = $1", [skill.id]);
       let targetOwnerId: string | null = principal.userId;
@@ -776,6 +798,10 @@ export class PostgresStudioStore implements StudioStore {
   }
 
   async deleteSkill(id: string, principal?: StudioPrincipal): Promise<boolean> {
+    if (this.builtInSkills.some((item) => item.id === id)) {
+      if (principal) throw new Error("Cannot delete system skill");
+      return false;
+    }
     if (principal) {
       const result = await this.query(
         "DELETE FROM studio_skills WHERE id = $1 AND is_system = false AND tenant_id = $2",

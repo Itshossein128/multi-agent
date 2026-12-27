@@ -130,8 +130,11 @@ export function SkillDetail({ skillId }: { skillId: string }) {
         </div>
         <div className="flex items-center gap-2">
           {current.isSystem ? (
-            <Badge variant="outline" className="gap-1 text-[10px]">
-              <Lock className="h-3 w-3" aria-hidden="true" /> System (read-only)
+            <Badge
+              variant="outline"
+              className="gap-1 border-indigo-500/35 bg-indigo-500/10 text-indigo-300 text-[10px]"
+            >
+              <Lock className="h-3 w-3" aria-hidden="true" /> Default · System (read-only)
             </Badge>
           ) : null}
           <Badge variant="secondary" className="text-[10px]">

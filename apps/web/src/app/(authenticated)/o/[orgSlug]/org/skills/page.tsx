@@ -50,6 +50,7 @@ export default function SkillRegistryPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "disabled">("all");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "default" | "custom">("all");
   const [tagFilter, setTagFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
 
@@ -82,6 +83,8 @@ export default function SkillRegistryPage() {
     return rows.filter((skill) => {
       if (statusFilter === "enabled" && !skill.enabled) return false;
       if (statusFilter === "disabled" && skill.enabled) return false;
+      if (sourceFilter === "default" && !skill.isSystem) return false;
+      if (sourceFilter === "custom" && skill.isSystem) return false;
       if (tagFilter !== "all" && !skill.tags.includes(tagFilter)) return false;
       if (!q) return true;
       return (
@@ -91,7 +94,7 @@ export default function SkillRegistryPage() {
         skill.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [skillsQuery.data, search, statusFilter, tagFilter]);
+  }, [skillsQuery.data, search, statusFilter, sourceFilter, tagFilter]);
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -182,10 +185,18 @@ export default function SkillRegistryPage() {
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-indigo-400" aria-hidden="true" />
             <h1 className="text-xl font-semibold tracking-tight text-zinc-100">Skills Registry</h1>
+            {skillsQuery.data ? (
+              <span className="inline-flex items-center rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-xs font-medium text-zinc-400">
+                {filteredSkills.length === skillsQuery.data.length
+                  ? `${skillsQuery.data.length}`
+                  : `${filteredSkills.length} of ${skillsQuery.data.length}`}
+              </span>
+            ) : null}
           </div>
           <p className="mt-1 max-w-2xl text-sm text-zinc-400">
-            Reusable markdown playbooks (Layer 2). Keep agent base role prompts concise and attach
-            focused skills that API agents load on demand via <code>read_skill</code>.
+            Reusable markdown playbooks (Layer 2), including built-in Studio default skills and custom
+            organization playbooks. Keep agent base role prompts concise and attach focused skills that
+            API agents load on demand via <code>read_skill</code>.
           </p>
         </div>
         {canWrite ? (
@@ -322,6 +333,16 @@ export default function SkillRegistryPage() {
           />
         </div>
         <select
+          aria-label="Filter by source"
+          className={`studio-select ${fieldClass} w-auto`}
+          value={sourceFilter}
+          onChange={(e) => setSourceFilter(e.target.value as "all" | "default" | "custom")}
+        >
+          <option value="all">All sources</option>
+          <option value="default">Default skills</option>
+          <option value="custom">Organization custom</option>
+        </select>
+        <select
           aria-label="Filter by status"
           className={`studio-select ${fieldClass} w-auto`}
           value={statusFilter}
@@ -378,8 +399,11 @@ export default function SkillRegistryPage() {
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {skill.isSystem ? (
-                      <Badge variant="outline" className="text-[10px]">
-                        System
+                      <Badge
+                        variant="outline"
+                        className="border-indigo-500/35 bg-indigo-500/10 text-indigo-300 text-[10px]"
+                      >
+                        Default
                       </Badge>
                     ) : null}
                     <Badge

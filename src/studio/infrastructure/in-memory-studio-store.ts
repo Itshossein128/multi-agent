@@ -82,6 +82,7 @@ function receiptMemoryKey(key: StudioToolReceiptKey): string {
 
 export class InMemoryStudioStore implements StudioStore {
   private builtInTools: readonly ToolRecord[] = [];
+  private builtInSkills: readonly SkillRecord[] = [];
   private studioToolPolicies = new Map<string, StudioToolPolicy>();
   private studioToolReceipts = new Map<string, StudioToolReceipt>();
   private studioTaskAliases = new Map<string, string>();
@@ -142,6 +143,10 @@ export class InMemoryStudioStore implements StudioStore {
 
   setStudioToolCatalog(tools: readonly ToolRecord[]): void {
     this.builtInTools = tools;
+  }
+
+  setStudioSkillCatalog(skills: readonly SkillRecord[]): void {
+    this.builtInSkills = skills;
   }
 
   async getStudioToolPolicy(tenantId: string, agentId: string): Promise<StudioToolPolicy | null> {
@@ -390,7 +395,7 @@ export class InMemoryStudioStore implements StudioStore {
   }
 
   async listSkills(principal?: StudioPrincipal): Promise<SkillRecord[]> {
-    return [...this.skills.values()]
+    const persisted = [...this.skills.values()]
       .filter((skill) => {
         if (!principal) return true;
         if (skill.isSystem) return true;
@@ -398,9 +403,16 @@ export class InMemoryStudioStore implements StudioStore {
       })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
       .map((skill) => structuredClone(skill));
+    const persistedIds = new Set(persisted.map((skill) => skill.id));
+    const builtIns = this.builtInSkills
+      .filter((skill) => !persistedIds.has(skill.id))
+      .map((skill) => structuredClone(skill));
+    return [...persisted, ...builtIns];
   }
 
   async getSkill(id: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined> {
+    const builtIn = this.builtInSkills.find((item) => item.id === id);
+    if (builtIn) return structuredClone(builtIn);
     const skill = this.skills.get(id);
     if (!skill) return undefined;
     if (principal) {
@@ -412,7 +424,7 @@ export class InMemoryStudioStore implements StudioStore {
 
   async getSkillBySlug(slug: string, principal?: StudioPrincipal): Promise<SkillRecord | undefined> {
     const normalized = slug.trim().toLowerCase();
-    const candidates = [...this.skills.values()].filter((skill) => {
+    const candidates = [...this.skills.values(), ...this.builtInSkills].filter((skill) => {
       if (skill.slug !== normalized) return false;
       if (!principal) return true;
       return Boolean(skill.isSystem || (skill.tenantId && skill.tenantId === principal.tenantId));
@@ -423,6 +435,9 @@ export class InMemoryStudioStore implements StudioStore {
   }
 
   async saveSkill(skill: SkillRecord, principal?: StudioPrincipal): Promise<SkillRecord> {
+    if (this.builtInSkills.some((item) => item.id === skill.id)) {
+      throw new Error("Cannot modify system skill");
+    }
     const existing = this.skills.get(skill.id);
     this.assertWriteIdentity(existing, skill, principal, true);
     let nextSkill = structuredClone(skill);
@@ -442,7 +457,7 @@ export class InMemoryStudioStore implements StudioStore {
     }
 
     const normalizedSlug = nextSkill.slug.trim().toLowerCase();
-    for (const other of this.skills.values()) {
+    for (const other of [...this.skills.values(), ...this.builtInSkills]) {
       if (other.id === nextSkill.id) continue;
       if (other.slug !== normalizedSlug) continue;
       if (nextSkill.isSystem && other.isSystem) {
@@ -458,6 +473,10 @@ export class InMemoryStudioStore implements StudioStore {
   }
 
   async deleteSkill(id: string, principal?: StudioPrincipal): Promise<boolean> {
+    if (this.builtInSkills.some((item) => item.id === id)) {
+      if (principal) throw new Error("Cannot delete system skill");
+      return false;
+    }
     const existing = this.skills.get(id);
     if (!existing) return false;
     if (principal) {

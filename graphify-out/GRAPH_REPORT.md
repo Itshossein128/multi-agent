@@ -1,74 +1,74 @@
-# Graph Report - multi-agent  (2026-12-26)
+# Graph Report - multi-agent  (2026-12-27)
 
 ## Corpus Check
-- 1629 files · ~1,984,263 words
+- 1633 files · ~2,003,461 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 17786 nodes · 34188 edges · 998 communities (903 shown, 95 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 1115 edges (avg confidence: 0.81)
+- 17828 nodes · 34355 edges · 1012 communities (913 shown, 99 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 1121 edges (avg confidence: 0.81)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7d81499a`
+- Built from commit: `8970a02b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - cn
-- StudioTask
+- RequestPrincipal
 - StudioStore
 - agentRuntime.ts
 - search
-- runService.ts
-- studioMcpTools.ts
+- WorkflowEditor.tsx
+- cliMcpBridge.ts
 - authoringTopology.ts
-- createRunsRouter
+- principal.ts
 - [runId]/page.tsx
 - search
-- workingMemory.ts
+- runtime/index.ts
 - types/src/index.ts
 - pathlib
 - InMemoryMemoryStore
 - cliAgentExecutor.ts
 - MemoryAccessContext
-- RequestPrincipal
+- createRunsRouter
 - memory/contracts.ts
 - taskStatus.ts
 - runCanvasProjection.ts
-- registerAgentRoutes
+- PostgresStudioStore
 - memoryBenchmarkRunner.ts
-- organization/organizationService.ts
+- application/memoryService.ts
 - scopedApiPath
-- runtime/index.ts
+- workerCredentials.ts
 - cliDiscovery.ts
-- CreateWorkflowDialog.tsx
-- server/src/index.ts
+- WorkflowSwitcher.tsx
+- BM25
 - InMemoryConversationStore
-- AgentRuntime
+- BudgetStore
 - memorySemanticConflict.test.ts
 - hybridMemoryRetriever.ts
-- WorkerRuntime
+- dualModeOrchestration.test.ts
 - ConversationStoreContract
-- ConversationCoordinator
+- workflowConversationCapture.ts
 - conversation/index.ts
 - .agents/skills/ui-ux-pro-max/scripts/validate_data.py
 - 6.md
 - mcpToolExecutor.ts
-- projectService.ts
+- organizationProfileService.ts
 - apiAgentExecutor.ts
 - agentExecutorFactory.ts
-- CredentialBrokerService
+- runs/page.tsx
 - workspaceInstructionDiscoveryService.ts
 - leaseStore.ts
-- studio/contracts.ts
+- studio.ts
 - e2e-resilience-pg.ts
 - DesignSystemGenerator
-- ConversationThread.tsx
+- services/workflowService.ts
 - memoryEvalRunner.ts
 - mdx.tsx
 - workflowCompiler.ts
-- graphEngine.ts
+- orchestratorAgent.ts
 - Tasks: Organization-Centric Tenancy Migration (Phases 1–5)
 - memoryReliability.ts
 - Tasks: Agent Conversations — Talk Directly to Any Agent Call of a Run
@@ -133,7 +133,7 @@
 - Tasks: Dual-Mode Multi-Agent Orchestration (Linear Pipeline & Hierarchical Supervisor with Board Sync)
 - broker/index.ts
 - .agents/skills/design-system/scripts/html-token-validator.py
-- studioToolComposition.ts
+- studioToolPolicyService.ts
 - properties
 - ref_fs
 - .agents/skills/design/scripts/logo/core.py
@@ -148,15 +148,15 @@
 - speckit-analyze
 - generate_design_system
 - verification-load-smoke.ts
-- PostgresRunStore
+- server/src/index.ts
 - Phase 6 Procedural Memory Report
 - ui-live-canvas.contract.ts
 - agent-conversations.contract.ts
-- CredentialGateway
+- workflowArchitectModelSynthesizer.ts
 - States and Variants
 - UI Styling Skill
 - dependencies
-- toolExecutorFactory.ts
+- httpToolExecutor.ts
 - Requirements Checklist: 005-event-routines-triggers
 - Workflow
 - Phase 5 Episodic Memory Report
@@ -167,7 +167,7 @@
 - Tasks: Agent Thinking Visibility
 - functionToolExecutor.ts
 - .add_color_palette
-- api/projects/route.ts
+- studioToolComposition.ts
 - studio-memory-postgres
 - Phase 2 Structured Agent Handoff Report
 - Phase 4 Memory Consolidation Report
@@ -206,9 +206,9 @@
 - color
 - Primary Color Meanings
 - Core Logo Types
-- DashboardService
+- thinkingText.ts
 - color
-- compiler/validation.ts
+- InMemoryRunStore
 - Phase 4 — Execution Timeline & Live Execution (Real LangGraph Bridge)
 - approval.ts
 - required
@@ -222,7 +222,7 @@
 - fetch-background.py
 - executionBff.ts
 - Implementation Plan: Agent Capability Discovery and Manual Override
-- runExecutor.ts
+- RunExecutor
 - properties
 - Feature Specification: In-Canvas Live Execution & Observability
 - User Scenarios & Testing *(mandatory)*
@@ -238,7 +238,7 @@
 - Feature Specification: Independent Agent Configuration Per Workflow Step
 - Technical Decisions & Rationale
 - data-mapping.contract.ts
-- dualModeOrchestration.test.ts
+- studioBoardToolHandlers.ts
 - Design Principles
 - Design Principles
 - Component Specifications
@@ -304,7 +304,7 @@
 - DesignSystemGenerator
 - Typography Specifications
 - tools/index.ts
-- cliMcpBridge.ts
+- cliMcpBridge.test.ts
 - Feature Specification: [FEATURE NAME]
 - Research: Project & Workspace Lists and Dashboards
 - User Scenarios & Testing *(mandatory)*
@@ -347,7 +347,7 @@
 - Design Routing Guide
 - Design System
 - Slide System
-- primitive
+- duration
 - speckit-plan
 - speckit-specify
 - speckit-tasks
@@ -356,7 +356,7 @@
 - OrganizationTopologyCanvas.tsx
 - web/package.json
 - .grok/skills/design-system/scripts/html-token-validator.py
-- radius
+- shadow
 - Core Principles
 - Quickstart: Project & Workspace Lists and Dashboards
 - Manual / contract scenarios (expected outcomes)
@@ -433,7 +433,7 @@
 - Feature Specification: Phase 0.5 — Baseline Repair
 - Implementation Plan: Light and Dark Appearance
 - User Scenarios & Testing *(mandatory)*
-- application/index.ts
+- productionEpisodicMemory.test.ts
 - Implementation Plan: Autonomous ReAct Agent Loop
 - agent-step-config.contract.ts
 - Contract: Agent Step Configuration Schema
@@ -450,7 +450,7 @@
 - enum
 - speckit-checklist
 - required
-- workingMemoryRuntime.test.ts
+- orgPath
 - 56. Testing Requirements
 - CIP Deliverable Guide
 - queryExpansion.ts
@@ -473,7 +473,7 @@
 - HTML Slide Template
 - speckit-clarify
 - speckit-implement
-- api/projects/[projectId]/workspaces/route.ts
+- WorkflowNodes.tsx
 - TestThresholdGate
 - PostgresConversationStore
 - 015-canvas-routing-usability/plan.md
@@ -505,7 +505,7 @@
 - ui-archetype-controls.contract.ts
 - Tailwind CSS Customization
 - Implementation Plan: Agent Conversations — Talk Directly to Any Agent Call of a Run
-- ConversationPolicyService
+- ConversationCoordinator
 - Quickstart: Autonomous ReAct Agent Loop
 - Human-in-the-loop approvals
 - User Scenarios & Testing *(mandatory)*
@@ -514,7 +514,7 @@
 - Specification Quality Checklist: Transform Step
 - Quickstart: Agent Thinking Visibility
 - User Scenarios & Testing *(mandatory)*
-- orchestratorAgent.ts
+- .run
 - position
 - db-reset.ts
 - studio_projects
@@ -559,7 +559,7 @@
 - agent-detail-journeys.spec.ts
 - auth.edge.ts
 - skillConfiguration.ts
-- مستندات Multi-Agent Studio
+- asIso
 - Q: now, how can I run this application completely?
 - Q: فرض کن این پروژه رو توی رزومه گذاشتم و توی مصاحبه، تو به عنوان مصاحبه کننده میخوای در موردش ازم سوال بپرسی. سوالاتت رو بنویس.
 - Q: make .env files ready to run 'pnpm dev'
@@ -577,7 +577,7 @@
 - MemoryService
 - Tool registry
 - Contract: Organization Strategy, Delegation, and Goal Project Validation (Phase 0.5)
-- workflowArchitectModelSynthesizer.ts
+- workflowArchitectDeterministic.ts
 - Dependencies & Execution Order
 - 4. Node configs
 - Quickstart Results: Expanded Workflow Topology Support
@@ -592,7 +592,7 @@
 - Color Documentation Format
 - Platform-Specific Guidelines
 - Stationery Set
-- Memory Explorer
+- OrganizationProfile
 - Routing by Task Type
 - QueueAndFailedSection.tsx
 - Multi-Page Design Systems
@@ -626,7 +626,7 @@
 - Legal & Compliance
 - Accessibility Requirements
 - ConversationApiService
-- Feature Specification: First-Class Skills and Workspace Instructions (`AGENTS.md`)
+- User Scenarios & Testing *(mandatory)*
 - Decision 2: Evaluator-optimizer = archetype + specialized loop config (reuse guard machinery)
 - Decision 3: Explicit `parallel_split` / `parallel_join` nodes + join policy
 - Decision 4: Subgraph = runtime nested workflow invoke (not compile-time flatten)
@@ -664,17 +664,17 @@
 - config.ts
 - studio_fence_tenant_insert
 - patch
-- Research: Studio Tools for Agents via MCP
+- 025-studio-tools-mcp/tasks.md
 - color
-- toolRuntime.ts
+- ToolExecutorFactory
 - Brand Consistency Checklist
 - End-to-End Validation Scenarios
-- AppearanceToggle.tsx
-- StudioCallContext
+- DefaultMemoryContextFormatter
+- toolRuntime.ts
 - CIP Mockup Prompt Engineering
-- .getAgent
+- organization/organizationService.ts
 - login-agent-codex.ts
-- searchToolExecutor.ts
+- toolExecutorFactory.ts
 - 2. Natural-Language Workflow Architect Models
 - workflows/graphify.md
 - docs/AGENTS.md
@@ -706,7 +706,7 @@
 - ambiguous_python_import_ccf6e9c6eada
 - ambiguous_python_import_d0c83433af4c
 - { GET, POST }
-- databaseToolExecutor.ts
+- generate_icon
 - Workflow Engine
 - credential_broker_leases
 - Color Semantics
@@ -725,7 +725,7 @@
 - 1. Studio Skills Registry Endpoints (`apps/server` -> `/studio/skills`)
 - xml_etree_elementtree
 - 1. Shared Domain Entities (`packages/types`)
-- api/clarification.ts
+- generate_icon
 - Multi-Agent Studio
 - Decision 1: Implement the loop inside `ApiAgentExecutor` (+ `toolBinding` helper)
 - Decision 2: Inject `ToolRuntime` + resolved `ToolRecord[]` via `AgentExecutionInput`
@@ -741,21 +741,21 @@
 - Phase 4: User Story 2 — Keep Thinking Separate from the Answer (Priority: P1)
 - Phase 5: User Story 2 - Correct an Agent While the Workflow Is Running (Priority: P1)
 - dependencies
-- stepTrialService.ts
-- in-memory-studio-store.ts
-- AuthorizationSource
+- radius
+- studio/contracts.ts
+- cliMcpStdioBridge.cjs
 - 4. Sandboxed Execution Barrier & Host Repository Protection
 - Design Principles
 - eventsource-parser
 - next-auth
 - tailwind-merge
 - Design Principles
-- .grok/skills/design-system/scripts/generate-tokens.cjs
+- topologyValidation.ts
 - Dependencies & Execution Order
 - User Scenarios & Testing *(mandatory)*
 - Color Usage Guidelines
 - Execution Steps
-- .agents/skills/design-system/scripts/embed-tokens.cjs
+- .createOrganizationProfile
 - CIP Design Reference
 - Icon Design Reference
 - Phase 0 Research: Inline Agent Authoring Drawer, Natural-Language Workflow Architect, and Visual Organization & Capability Topology Map
@@ -779,7 +779,7 @@
 - Implementation Plan: Visual Dataflow Overlay, Edge Contract Diagnostics, and Effective Agent Context Preview
 - .grok/skills/brand/references/update.md
 - Logo Design Reference
-- Specification Quality Checklist: Agent Thinking Visibility
+- verification-real-tools.ts
 - Token Architecture
 - .grok/skills/design-system/templates/design-tokens-starter.json
 - 1.4 Single-Step Playground Entities (`StepTrialRequest` / `StepTrialResponse`)
@@ -808,7 +808,7 @@
 - Brand
 - Slide Strategies
 - Component Tokens
-- required
+- .grok/skills/brand/scripts/sync-brand-to-tokens.cjs
 - button
 - Slide Strategies
 - ._base_config
@@ -816,14 +816,14 @@
 - End-to-End Validation Scenarios
 - running-the-platform.fa.mdx
 - US2 implementation verification — 2026-10-11
-- Functional Requirements
+- Feature Specification: First-Class Skills and Workspace Instructions (`AGENTS.md`)
 - TestGeneratedConfigIsValidJs
 - Functional Requirements
 - Phase 0 Research & Architectural Decisions: Time-Travel Replay, Single-Step Playground, and Checkpoint-Forked Run Iteration
 - input
 - concepts.mdx
 - $type
-- padding-x
+- StudioToolReceiptKey
 - speckit-checklist/SKILL.md
 - required
 - Data Model: Align Configurations with Grok Build Policies
@@ -889,7 +889,7 @@
 - scripts
 - Dependency & Risk Register
 - Brand Guidelines Template
-- $type
+- Research: Studio Tools for Agents via MCP
 - $type
 - radius
 - speckit-taskstoissues/SKILL.md
@@ -897,9 +897,9 @@
 - tmp_events_test2.mjs
 - Contract: Grok Build Discovery
 - require-punycode.cjs
-- api/workspaces/[workspaceId]/instructions/file/route.ts
-- blue
-- deterministic-model-server.mjs
+- AbortableSemaphore
+- 800
+- Studio Tool Contracts
 - padding-y
 - architecture.fa.mdx
 - budgets-and-costs.mdx
@@ -915,14 +915,14 @@
 - Quickstart & End-to-End Validation Guide
 - 032_studio_task_tool_board.sql
 - TestFixtureValidation
-- Logo Variants
-- Minimum Size
+- TestTextLayoutDataContracts
+- api/projects/[projectId]/repositories/[repoId]/route.ts
 - Contract: Studio Cursor Agent Setup
-- foreground
-- muted-foreground
+- TestTextLayoutDataContracts
+- Phase 0.5 — Verified implementation baseline
 - destructive
-- primary
-- primary-hover
+- $type
+- lg
 - OrganizationGate.tsx
 - ring
 - ProjectFormDialogContent
@@ -943,52 +943,66 @@
 - secondary-foreground
 - studio_organization_goals
 - lucide-react
+- ReplayProtector
+- Critical repairs T081–T083
+- محدودیت‌ها و کارهای باقی‌مانده
 - mermaid
 - react-dom
 - @types/node
 - docs/postcss.config.mjs
+- Organization lifecycle operations
 - @tanstack/react-query
 - zustand
 - .grok/skills/design/references/slides-create.md
 - .grok/skills/slides/references/create.md
-- apps_docs_next_dev_types_root_params_d
-- apps_docs_next_dev_types_routes_d
+- padding-y
+- none
+- Co-branding
+- destructive-foreground
+- muted
+- primary-foreground
+- secondary-foreground
+- AttachRepositoryDialogContent
+- Immutable CLI worker image
+- .saveWorkspaceRepoState
+- organizationProjectValidation.test.ts
+- FailingDeleteStore
 - apps_docs_src_app_globals
 
 ## God Nodes (most connected - your core abstractions)
-1. `StudioStore` - 243 edges
-2. `RequestPrincipal` - 219 edges
-3. `InMemoryStudioStore` - 183 edges
-4. `StudioPrincipal` - 159 edges
-5. `PostgresStudioStore` - 136 edges
-6. `RunExecutor` - 116 edges
+1. `StudioStore` - 245 edges
+2. `RequestPrincipal` - 222 edges
+3. `InMemoryStudioStore` - 185 edges
+4. `StudioPrincipal` - 162 edges
+5. `PostgresStudioStore` - 138 edges
+6. `RunExecutor` - 117 edges
 7. `MemoryAccessContext` - 111 edges
 8. `cn()` - 107 edges
-9. `useWorkflowStore` - 90 edges
+9. `useWorkflowStore` - 92 edges
 10. `InMemoryRunStore` - 83 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Tool Gateway` --calls--> `Graphify Query`  [INFERRED]
   agent-worker-isolation.svg → .agents/rules/graphify.md
-- `TestTokenizer` --uses--> `BM25`  [INFERRED]
-  .grok/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
 - `TestShadcnInstaller` --uses--> `ShadcnInstaller`  [INFERRED]
   .grok/skills/ui-styling/scripts/tests/test_shadcn_add.py → .agents/skills/ui-styling/scripts/shadcn_add.py
 - `TestGeneratedConfigIsValidJs` --uses--> `TailwindConfigGenerator`  [INFERRED]
   .grok/skills/ui-styling/scripts/tests/test_tailwind_config_gen.py → .agents/skills/ui-styling/scripts/tailwind_config_gen.py
 - `TestTailwindConfigGenerator` --uses--> `TailwindConfigGenerator`  [INFERRED]
   .grok/skills/ui-styling/scripts/tests/test_tailwind_config_gen.py → .agents/skills/ui-styling/scripts/tailwind_config_gen.py
+- `TestReasoningMatch` --uses--> `DesignSystemGenerator`  [INFERRED]
+  .grok/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/ui-ux-pro-max/scripts/design_system.py
 
 ## Import Cycles
 - 3-file cycle: `src/agents/runtime/contextAssembler.ts -> src/agents/runtime/shortTermMemory.ts -> src/agents/runtime/types.ts -> src/agents/runtime/contextAssembler.ts`
-- 3-file cycle: `src/memory/infrastructure/index.ts -> src/memory/infrastructure/postgres-memory-job-store.ts -> src/studio/infrastructure/withOrganization.ts -> src/memory/infrastructure/index.ts`
 - 3-file cycle: `src/memory/infrastructure/index.ts -> src/memory/infrastructure/postgres-memory-store.ts -> src/studio/infrastructure/withOrganization.ts -> src/memory/infrastructure/index.ts`
+- 3-file cycle: `src/memory/infrastructure/index.ts -> src/memory/infrastructure/postgres-memory-job-store.ts -> src/studio/infrastructure/withOrganization.ts -> src/memory/infrastructure/index.ts`
 - 3-file cycle: `src/memory/application/memoryEvaluation.ts -> src/memory/application/memoryReliability.ts -> src/memory/contracts.ts -> src/memory/application/memoryEvaluation.ts`
-- 4-file cycle: `src/memory/infrastructure/index.ts -> src/memory/infrastructure/postgres-memory-job-store.ts -> src/memory/infrastructure/postgres-memory-store.ts -> src/studio/infrastructure/withOrganization.ts -> src/memory/infrastructure/index.ts`
 - 4-file cycle: `src/memory/infrastructure/index.ts -> src/memory/infrastructure/migrate.ts -> src/memory/infrastructure/postgres-memory-store.ts -> src/studio/infrastructure/withOrganization.ts -> src/memory/infrastructure/index.ts`
+- 4-file cycle: `src/memory/infrastructure/index.ts -> src/memory/infrastructure/postgres-memory-job-store.ts -> src/memory/infrastructure/postgres-memory-store.ts -> src/studio/infrastructure/withOrganization.ts -> src/memory/infrastructure/index.ts`
 - 4-file cycle: `src/memory/application/access.ts -> src/memory/contracts.ts -> src/memory/application/memoryEvaluation.ts -> src/memory/application/memoryReliability.ts -> src/memory/application/access.ts`
-- 5-file cycle: `src/agents/runtime/cliAgentExecutor.ts -> src/agents/runtime/cliMcpBridge.ts -> src/tools/toolRuntime.ts -> src/tools/toolExecutorFactory.ts -> src/tools/functionToolExecutor.ts -> src/agents/runtime/cliAgentExecutor.ts`
 - 5-file cycle: `src/agents/runtime/cliAgentExecutor.ts -> src/agents/runtime/types.ts -> src/tools/toolRuntime.ts -> src/tools/toolExecutorFactory.ts -> src/tools/functionToolExecutor.ts -> src/agents/runtime/cliAgentExecutor.ts`
+- 5-file cycle: `src/agents/runtime/cliAgentExecutor.ts -> src/agents/runtime/cliMcpBridge.ts -> src/tools/toolRuntime.ts -> src/tools/toolExecutorFactory.ts -> src/tools/functionToolExecutor.ts -> src/agents/runtime/cliAgentExecutor.ts`
 
 ## Hyperedges (group relationships)
 - **Design Skill Orchestration** — agents_skills_design_references_design_routing_guide, brand_visual_identity, design_cip_design_reference, banner_design_banner_sizes_and_styles [EXTRACTED 0.90]
@@ -1007,55 +1021,55 @@
 - **Studio Hierarchy & Lifecycle** — specs_001_project_workspace_dashboards_spec, specs_003_delete_workflow_button_spec [INFERRED 0.85]
 - **UI Styling Reference Set** — agents_skills_ui_styling_references_shadcn_theming, agents_skills_ui_styling_references_tailwind_customization, agents_skills_ui_styling_references_tailwind_responsive, agents_skills_ui_styling_references_tailwind_utilities [INFERRED 0.90]
 
-## Communities (998 total, 95 thin omitted)
+## Communities (1012 total, 99 thin omitted)
 
 ### Community 0 - "cn"
 Cohesion: 0.02
-Nodes (146): OrgProvider(), AgentSkillsPanel(), AgentSkillsPanelProps, EdgeSemanticTone, resolveEdgeColor(), resolveSemanticTone(), SEMANTIC_HEX, SEMANTIC_PILL_CLASS (+138 more)
+Nodes (158): OrgInfo, OrgProvider(), EdgeSemanticTone, resolveEdgeColor(), resolveSemanticTone(), SEMANTIC_HEX, SEMANTIC_PILL_CLASS, WorkflowEdgeComponent() (+150 more)
 
-### Community 1 - "StudioTask"
-Cohesion: 0.10
-Nodes (21): fingerprintAnswers(), checkStudioRestReferences(), TaskCommentService, registerTaskRoutes(), boundedText(), hasDependencyCycle(), normalizeId(), TASK_PRIORITIES (+13 more)
+### Community 1 - "RequestPrincipal"
+Cohesion: 0.04
+Nodes (59): belongsToAgent(), DashboardService, DEFAULT_AGENTS(), DEFAULT_MODEL(), duration(), metadataNumber(), periodOf(), AgentInstance (+51 more)
 
 ### Community 2 - "StudioStore"
-Cohesion: 0.03
-Nodes (49): ConversationApiServiceDeps, registerOrganizationMembershipRoutes(), object(), OrganizationMembershipService, role(), registerRoutineRoutes(), requireRoutineTarget(), createInboundWebhookRouter() (+41 more)
+Cohesion: 0.02
+Nodes (75): registerOrganizationMembershipRoutes(), object(), OrganizationMembershipService, role(), registerRoutineRoutes(), requireRoutineTarget(), createInboundWebhookRouter(), readBoundedRequestBody() (+67 more)
 
 ### Community 3 - "agentRuntime.ts"
-Cohesion: 0.05
-Nodes (50): RuntimeState, WorkflowAgentRunHooks, AssembledContext, ContextAssembler, ContextAssemblyRequest, ContextItem, DefaultContextAssembler, DefaultContextAssemblerOptions (+42 more)
+Cohesion: 0.08
+Nodes (29): classifyRunFailure(), MappableExecutionEvent, SHARED_EVENT_TYPES, TYPE_MAP, AGENT_TOOL_LIMIT_EXCEEDED, AgentExecutionMode, clampMaxToolSteps(), EffectiveReactSettings (+21 more)
 
 ### Community 4 - "search"
 Cohesion: 0.03
-Nodes (69): BM25, _contains_phrase(), detect_domain(), _domain_keywords(), _exact_match_diagnostic(), _exact_row_identity(), _exact_stack_identifier(), _file_signature() (+61 more)
+Nodes (62): _contains_phrase(), detect_domain(), _domain_keywords(), _exact_match_diagnostic(), _exact_row_identity(), _exact_stack_identifier(), _file_signature(), _get_bm25() (+54 more)
 
-### Community 5 - "runService.ts"
+### Community 5 - "WorkflowEditor.tsx"
 Cohesion: 0.03
-Nodes (81): ApprovalCard(), ApprovalPanel(), ApprovalPanelProps, RunDeliveryBadge(), RunDeliveryOutcomeBanner(), Toaster(), ToastItem(), ApprovalGateModal() (+73 more)
+Nodes (81): ApprovalCard(), ApprovalPanel(), ApprovalPanelProps, ForkLineageBadge(), ReadableContent(), ACTIVE_RUN_STATUSES, ActiveStepInfo, extractModelFromArgs() (+73 more)
 
-### Community 6 - "studioMcpTools.ts"
-Cohesion: 0.18
-Nodes (22): studioRunActor(), createStudioToolComposition(), descriptors, READ_SKILL_CALL_NAME, studioToolCatalog(), studioToolDescriptor(), studioToolId(), STUDIO_OPERATIONS (+14 more)
+### Community 6 - "cliMcpBridge.ts"
+Cohesion: 0.11
+Nodes (36): studioRunActor(), createStudioToolComposition(), approvalGrantedForTool(), buildCodexMcpBridgeArgs(), CliMcpBridgeHandle, normalizeInputSchema(), readJsonBody(), resolveCliMcpStdioBridgeScriptPath() (+28 more)
 
 ### Community 7 - "authoringTopology.ts"
 Cohesion: 0.07
 Nodes (40): BuildAgentContextPreviewInput, EffectiveAgentStepConfig, ResolveEffectiveAgentStepConfigInput, WorkflowArchetypeCategory, WorkflowArchetypeConfig, AgentImpactSummary, AgentWorkflowImpactEntry, CommittedRoleBinding (+32 more)
 
-### Community 8 - "createRunsRouter"
+### Community 8 - "principal.ts"
 Cohesion: 0.03
-Nodes (79): createMemoriesRouter(), createRunsRouter(), INTERNAL_PRINCIPAL_HEADER, resolveRequestPrincipal(), createMemoryAccessResolver(), DeriveMemoryAccessOptions, digest(), memoryAccessResolverFromEnvironment() (+71 more)
+Nodes (77): createMemoriesRouter(), INTERNAL_PRINCIPAL_HEADER, resolveRequestPrincipal(), verifiedRequests, createMemoryAccessResolver(), DeriveMemoryAccessOptions, digest(), memoryAccessResolverFromEnvironment() (+69 more)
 
 ### Community 9 - "[runId]/page.tsx"
-Cohesion: 0.04
-Nodes (105): RunsHistoryPage(), ACTIVE_RUN_STATUSES, aggregateRunTelemetry(), extractRunInputSummary(), formatRunDuration(), humanizeNodeId(), isNodeActiveEvent(), isNodeCompletedEvent() (+97 more)
+Cohesion: 0.05
+Nodes (84): ACTIVE_RUN_STATUSES, aggregateRunTelemetry(), extractRunInputSummary(), formatRunDuration(), humanizeNodeId(), isNodeActiveEvent(), isNodeCompletedEvent(), isNodeFailedEvent() (+76 more)
 
 ### Community 10 - "search"
 Cohesion: 0.03
-Nodes (70): BM25, _contains_phrase(), detect_domain(), _domain_keywords(), _exact_match_diagnostic(), _exact_row_identity(), _exact_stack_identifier(), _file_signature() (+62 more)
+Nodes (63): _contains_phrase(), detect_domain(), _domain_keywords(), _exact_match_diagnostic(), _exact_row_identity(), _exact_stack_identifier(), _file_signature(), _get_bm25() (+55 more)
 
-### Community 11 - "workingMemory.ts"
-Cohesion: 0.05
-Nodes (49): ALLOW_WORKFLOW_SCOPE, applyWorkingMemoryUpdates(), compareWorkingMemoryEntries(), countEntriesFromNode(), DEFAULT_WORKING_MEMORY_CONTEXT_BUDGET_TOKENS, extractWorkingMemoryUpdates(), isPlainRecord(), isWorkingMemoryVisible() (+41 more)
+### Community 11 - "runtime/index.ts"
+Cohesion: 0.03
+Nodes (100): RuntimeState, AssembledContext, ContextAssembler, ContextAssemblyRequest, ContextItem, ContextSource, DefaultContextAssembler, DefaultContextAssemblerOptions (+92 more)
 
 ### Community 12 - "types/src/index.ts"
 Cohesion: 0.02
@@ -1063,95 +1077,95 @@ Nodes (115): CatalogSource, CustomCatalogEntry, CustomCatalogKind, DiscoverableB
 
 ### Community 13 - "pathlib"
 Cohesion: 0.03
-Nodes (123): Regression test for sync-brand-to-tokens.cjs. The color parser required a…, apply_color(), apply_viewbox_size(), extract_svgs(), generate_batch(), generate_icon(), generate_sizes(), load_env() (+115 more)
+Nodes (121): Regression test for sync-brand-to-tokens.cjs. The color parser required a…, load_env(), Load .env files in priority order, enhance_prompt(), generate_batch(), generate_logo(), load_env(), main() (+113 more)
 
 ### Community 14 - "InMemoryMemoryStore"
-Cohesion: 0.08
-Nodes (29): runLiveEmbeddingEvaluation(), MemoryConflictError, MemoryStoreQuery, MemoryValidationError, InMemoryMemoryStore, matchesRecallTerms(), columns, decode() (+21 more)
+Cohesion: 0.07
+Nodes (28): runLiveEmbeddingEvaluation(), MemoryConflictError, MemoryStoreQuery, MemoryValidationError, InMemoryMemoryStore, matchesRecallTerms(), decode(), PostgresMemoryStore (+20 more)
 
 ### Community 15 - "cliAgentExecutor.ts"
-Cohesion: 0.08
-Nodes (41): configuredAgentTimeout(), AGY_BLOCKED_FLAGS, agyArgs(), agyStreamInput(), applyCodexReasoningEffortArgs(), assembledContextToPrompt(), claudeArgs(), CliAgentExecutor (+33 more)
+Cohesion: 0.10
+Nodes (39): configuredAgentTimeout(), discoverCliProviders(), AGY_BLOCKED_FLAGS, agyArgs(), agyStreamInput(), applyCodexReasoningEffortArgs(), assembledContextToPrompt(), claudeArgs() (+31 more)
 
 ### Community 16 - "MemoryAccessContext"
-Cohesion: 0.08
-Nodes (42): canUseNamespace(), contentHash(), isLive(), namespaceKey(), requireNamespaces(), sameNamespace(), ConsolidationBackfill, ConsolidationBackfillOptionsExtended (+34 more)
+Cohesion: 0.07
+Nodes (40): contentHash(), isLive(), namespaceKey(), requireNamespaces(), MemoryBackgroundJobsOptions, ConsolidationBackfill, ConsolidationBackfillOptionsExtended, createEmptyDiagnostics() (+32 more)
 
-### Community 17 - "RequestPrincipal"
-Cohesion: 0.08
-Nodes (7): RunApiService, isDuplicateSlugError(), StudioSkillService, findGeneratorCandidates(), RequestPrincipal, deriveMemoryAccessFromPrincipal(), startDispatched()
+### Community 17 - "createRunsRouter"
+Cohesion: 0.05
+Nodes (37): buildClarificationPackage(), BuildClarificationPackageInput, canonicalizeAnswers(), extractLegacyClarificationQuestions(), fingerprintAnswers(), LEGACY_CLARIFICATION_OUTPUT, legacyAgentClarificationQuestion(), questionsFromNeedsHuman() (+29 more)
 
 ### Community 18 - "memory/contracts.ts"
-Cohesion: 0.05
-Nodes (38): aggregateByAgent(), aggregateByKind(), computePopulationMetrics(), DeterministicRelevanceRule, emptyPopulationMetrics(), evaluateMemoryRelevance(), explainMemoryDecision(), explainStage() (+30 more)
+Cohesion: 0.04
+Nodes (39): aggregateByAgent(), aggregateByKind(), computePopulationMetrics(), DeterministicRelevanceRule, emptyPopulationMetrics(), evaluateMemoryRelevance(), explainMemoryDecision(), explainStage() (+31 more)
 
 ### Community 19 - "taskStatus.ts"
 Cohesion: 0.05
-Nodes (81): RoutinesPage(), TaskBoardPage(), WebhookTriggersPage(), AgentHeartbeatPanel(), fetchHeartbeat(), HeartbeatData, translations, availabilityTone() (+73 more)
+Nodes (89): Routine, RoutineHistoryItem, RoutinesPage(), translations, TaskBoardPage(), translations, WebhookDeliveryItem, WebhookTrigger (+81 more)
 
 ### Community 20 - "runCanvasProjection.ts"
-Cohesion: 0.03
-Nodes (91): ACTIVE_RUN_STATUSES, ActiveStepInfo, extractModelFromArgs(), findActiveStep(), formatElapsed(), humanizeNodeId(), LiveElapsedBadge(), RunThinkingSection() (+83 more)
+Cohesion: 0.04
+Nodes (80): RunExecutionGraphProps, CanvasNodeLiveStatus, EditorMode, InvokedSkillView, LiveCanvasRunActions, LiveRunTrayModel, LiveStreamStatus, LiveTrayEventFilter (+72 more)
 
-### Community 21 - "registerAgentRoutes"
-Cohesion: 0.07
-Nodes (14): registerAgentRoutes(), AgentService, registerToolRoutes(), assertNotReservedStudioTool(), mapDiscoveryError(), normalizeImportSpecs(), StudioToolService, validateMcpAlias() (+6 more)
+### Community 21 - "PostgresStudioStore"
+Cohesion: 0.05
+Nodes (10): decodeAgentHeartbeat(), decodeComment(), decodeMembership(), decodeRoutine(), decodeRoutineHistory(), decodeTask(), decodeTriggerEvent(), decodeWebhookDelivery() (+2 more)
 
 ### Community 22 - "memoryBenchmarkRunner.ts"
 Cohesion: 0.04
-Nodes (73): CliOptions, main(), MODES, parseMemoryBenchmarkOptions(), apiGraphql, apiRest, authBearer, backendAspNet (+65 more)
+Nodes (74): CliOptions, main(), MODES, parseMemoryBenchmarkOptions(), apiGraphql, apiRest, authBearer, backendAspNet (+66 more)
 
-### Community 23 - "organization/organizationService.ts"
-Cohesion: 0.08
-Nodes (24): OrganizationMemoryMetadataProvider, roles, statuses, goalFromRow(), GoalStatus, InMemoryOrganizationStore, OrganizationStore, PostgresOrganizationStore (+16 more)
+### Community 23 - "application/memoryService.ts"
+Cohesion: 0.09
+Nodes (24): canAccessMemory(), canUseNamespace(), IDEMPOTENCY_METADATA_KEY, publicMemory(), requireAccess(), sameNamespace(), HybridMemoryRetriever, HybridMemoryRetrieverOptions (+16 more)
 
 ### Community 24 - "scopedApiPath"
-Cohesion: 0.04
-Nodes (65): Alert, Budget, BudgetData, BudgetsPage(), ProjectsPage(), handleCreateProject(), handleEditProject(), handleRetireProject() (+57 more)
+Cohesion: 0.06
+Nodes (49): Alert, Budget, BudgetData, BudgetsPage(), Agent, Goal, GoalTask, Line (+41 more)
 
-### Community 25 - "runtime/index.ts"
+### Community 25 - "workerCredentials.ts"
 Cohesion: 0.04
-Nodes (81): diagnoseCliCredentials(), hasProxyInWorkerAllowedEnvKeys(), assertNoSecretLeak(), CheckResult, docker(), git(), main(), waitForRun() (+73 more)
+Nodes (59): path, result, { spawnSync }, assertNoSecretLeak(), CheckResult, docker(), git(), main() (+51 more)
 
 ### Community 26 - "cliDiscovery.ts"
-Cohesion: 0.06
-Nodes (61): CustomCatalogRepository, InMemoryCustomCatalogRepository, MAX_CUSTOM_CATALOG_ENTRIES, orgIdFor(), registerCapabilityRoutes(), RegisterCapabilityRoutesOptions, validateCustomCatalogValue(), API_CREDENTIAL_ENV_VARS (+53 more)
-
-### Community 27 - "CreateWorkflowDialog.tsx"
 Cohesion: 0.08
-Nodes (27): ARCHETYPE_ORDER, CreateWorkflowDialog(), CreateWorkflowDialogMode, CreateWorkflowDialogProps, CreateWorkflowDialogSubmitPayload, focusableElements(), OpenWorkflowDialog(), submit() (+19 more)
+Nodes (45): API_CREDENTIAL_ENV_VARS, ApiDiscoveryFetch, ApiDiscoveryOptions, ApiModelDiscoveryResult, discoverApiModels(), discoverApiProviders(), hasServerCredential(), bareExecutableName() (+37 more)
 
-### Community 28 - "server/src/index.ts"
+### Community 27 - "WorkflowSwitcher.tsx"
 Cohesion: 0.06
-Nodes (29): createDurableCheckpointer(), main(), ManagedPool, createMemoryComposition(), prepareOrganizationCheckpoints(), createOrganizationPurgeWorker(), canAccessRun(), conversationPolicyDepsFromRunStore() (+21 more)
+Nodes (36): ARCHETYPE_ORDER, CreateWorkflowDialog(), CreateWorkflowDialogMode, CreateWorkflowDialogProps, CreateWorkflowDialogSubmitPayload, focusableElements(), OpenWorkflowDialog(), submit() (+28 more)
+
+### Community 28 - "BM25"
+Cohesion: 0.05
+Nodes (21): BM25, BM25 ranking algorithm for text search, Lowercase, split, remove punctuation, filter short words, Build BM25 index from documents, Score all documents against query, BM25, BM25 ranking algorithm for text search, Lowercase, normalize synonyms, split, remove punctuation, filter stopwords (+13 more)
 
 ### Community 29 - "InMemoryConversationStore"
-Cohesion: 0.10
-Nodes (7): StoredAgentConversation, submissionIndexKey(), AvailabilityInput, ResolveAvailabilityInput, addRetentionDays(), boundText(), InMemoryConversationStore
+Cohesion: 0.09
+Nodes (4): StoredAgentConversation, submissionIndexKey(), addRetentionDays(), InMemoryConversationStore
 
-### Community 30 - "AgentRuntime"
-Cohesion: 0.07
-Nodes (22): AgentInstance, CompletedTask, DashboardCommand, DashboardItemSource, FailedTask, QueuedTask, StudioDashboardData, TimeFilter (+14 more)
+### Community 30 - "BudgetStore"
+Cohesion: 0.13
+Nodes (7): BudgetScope, BudgetStore, number(), Rate, rates(), RunBudgetController, tokens()
 
 ### Community 31 - "memorySemanticConflict.test.ts"
-Cohesion: 0.08
-Nodes (39): normalizeContent(), words(), classifyMemoryRelationship(), conflictGroupKey(), detectsTemporalReplacementOf(), episodeIdentity(), explicitConflict(), explicitSupersession() (+31 more)
+Cohesion: 0.06
+Nodes (45): normalizeContent(), words(), classifyMemoryRelationship(), conflictGroupKey(), detectsTemporalReplacementOf(), episodeIdentity(), explicitConflict(), explicitSupersession() (+37 more)
 
 ### Community 32 - "hybridMemoryRetriever.ts"
-Cohesion: 0.05
-Nodes (56): boundedInteger(), canAccessMemory(), IDEMPOTENCY_METADATA_KEY, matchesFilters(), publicMemory(), requireAccess(), embeddableMemoryText(), embedSafely() (+48 more)
+Cohesion: 0.08
+Nodes (37): boundedInteger(), matchesFilters(), sameEmbedding(), conflictKey(), cosine(), KIND_RANK, Scores, suppressionReason() (+29 more)
 
-### Community 33 - "WorkerRuntime"
-Cohesion: 0.07
-Nodes (30): path, result, { spawnSync }, diagnoseBrokerClientConfig(), diagnoseCliBrokerCredentials(), ref_node_child_process, defaultCliExecutable(), assertExecutionPolicy() (+22 more)
+### Community 33 - "dualModeOrchestration.test.ts"
+Cohesion: 0.04
+Nodes (46): WorkspaceInstructionDiscoveryOptions, createLeadOrchestratorPersona(), LEAD_ORCHESTRATOR_PERSONA_ID, LEAD_ORCHESTRATOR_PERSONA_NAME, LEAD_ORCHESTRATOR_SYSTEM_PROMPT, LEAD_ORCHESTRATOR_TOOL_IDS, leadOrchestratorPersona, createGapEngineerPersona() (+38 more)
 
-### Community 35 - "ConversationCoordinator"
-Cohesion: 0.12
-Nodes (14): ConversationCoordinator, getConversationRuntimeConfig(), asReplyText(), boundChars(), buildStudioHistories(), continuationKindFor(), executeWorkflowAgentWithCapture(), maybeMarkNoSessionCreated() (+6 more)
+### Community 35 - "workflowConversationCapture.ts"
+Cohesion: 0.14
+Nodes (14): getConversationRuntimeConfig(), asReplyText(), boundChars(), buildStudioHistories(), continuationKindFor(), executeWorkflowAgentWithCapture(), maybeMarkNoSessionCreated(), patchConversationSession() (+6 more)
 
 ### Community 36 - "conversation/index.ts"
-Cohesion: 0.08
-Nodes (30): ACTIVE_USER_STATUSES, AppendExchangeInput, ConversationSubmissionIdConflictError, CreateConversationInput, exchangeContentHash(), isActiveUserExchange(), isPendingUserExchange(), normalizeExchangeMessage() (+22 more)
+Cohesion: 0.11
+Nodes (27): CreateConversationInput, exchangeContentHash(), normalizeExchangeMessage(), ConversationCoordinatorOptions, EnsureWorkflowConversationInput, QueueUserMessageInput, QueueUserMessageResult, agentMatchesConversation() (+19 more)
 
 ### Community 37 - ".agents/skills/ui-ux-pro-max/scripts/validate_data.py"
 Cohesion: 0.07
@@ -1162,72 +1176,72 @@ Cohesion: 0.03
 Nodes (58): 10. Storage Abstraction, 11. Do Not Use Vector Search for Everything, 12. Hybrid Retrieval, 13. Retrieval Strategy, 14. Retrieval Query, 15. Memory Context Budget, 16. Embedding Provider Abstraction, 17. Embedding Configuration (+50 more)
 
 ### Community 39 - "mcpToolExecutor.ts"
-Cohesion: 0.17
-Nodes (15): Environment, mcpEnvironmentKey(), mcpManagedPolicy(), discoverMcpServerTools(), documentationDeliveryOutcome(), documentationFinalizerInput(), isPlainObject(), listConfiguredMcpServerAliases() (+7 more)
+Cohesion: 0.19
+Nodes (14): Environment, mcpEnvironmentKey(), mcpManagedPolicy(), discoverMcpServerTools(), documentationDeliveryOutcome(), documentationFinalizerInput(), isPlainObject(), listConfiguredMcpServerAliases() (+6 more)
 
-### Community 40 - "projectService.ts"
-Cohesion: 0.09
-Nodes (21): registerProjectRoutes(), maybeDeriveProjectNameFromTask(), maybeDeriveWorkspaceNameFromTask(), normalizeDescription(), normalizeName(), normalizeSettings(), parseStatusFilter(), persistWorkspaceRecord() (+13 more)
+### Community 40 - "organizationProfileService.ts"
+Cohesion: 0.08
+Nodes (17): roles, registerOrganizationProfileRoutes(), normalizeConfig(), normalizeDescription(), normalizeName(), normalizeSlug(), OrganizationProfileService, OrganizationCleanupUnavailableError (+9 more)
 
 ### Community 41 - "apiAgentExecutor.ts"
-Cohesion: 0.05
-Nodes (66): AccumulatedUsageState, accumulateUsage(), answerFromModel(), ApiAgentExecutor, approvalGrantedForTool(), asRecord(), assembledContextToMessages(), assertNotAborted() (+58 more)
+Cohesion: 0.09
+Nodes (37): AccumulatedUsageState, accumulateUsage(), answerFromModel(), ApiAgentExecutor, approvalGrantedForTool(), asRecord(), assembledContextToMessages(), assertNotAborted() (+29 more)
 
 ### Community 42 - "agentExecutorFactory.ts"
-Cohesion: 0.05
-Nodes (47): RFC-1918, ref_node_dns, AgentExecutorFactory, localAgyExecutable(), AgentExecutionFailedError, UnsupportedBackendError, event(), fetchLocalModel() (+39 more)
+Cohesion: 0.04
+Nodes (58): SubgraphRunnerResult, RFC-1918, ref_node_dns, AgentExecutorFactory, localAgyExecutable(), CliMcpBridgeOptions, AgentExecutionFailedError, UnsupportedBackendError (+50 more)
 
-### Community 43 - "CredentialBrokerService"
-Cohesion: 0.17
-Nodes (5): CredentialLease, BrokerAppOptions, generateLeaseId(), ActiveLeaseCounter, CredentialBrokerService
+### Community 43 - "runs/page.tsx"
+Cohesion: 0.10
+Nodes (29): extractRunTokensAndCost(), formatDuration(), initialStatus(), RunsHistoryContent(), RunsHistoryPage(), runStatusBadgeClass(), STATUSES, RunDeliveryBadge() (+21 more)
 
 ### Community 44 - "workspaceInstructionDiscoveryService.ts"
 Cohesion: 0.07
-Nodes (46): applyWorkspaceMembership(), ensureWorkspaceRepoDurableState(), markWorkspaceRepoDirty(), classifyGitError(), execFileAsync, isPathInsideRoot(), isTestEnv(), listChangedFiles() (+38 more)
+Nodes (45): ensureWorkspaceRepoDurableState(), markWorkspaceRepoDirty(), classifyGitError(), execFileAsync, isPathInsideRoot(), isTestEnv(), listChangedFiles(), listCliWorkspaceRoots() (+37 more)
 
 ### Community 45 - "leaseStore.ts"
-Cohesion: 0.06
-Nodes (12): assertBinding(), assertConsumeable(), CredentialLeaseRecord, InMemoryLeaseStore, LEASE_COLUMNS, LeasePgPool, LeaseRow, LeaseStatus (+4 more)
+Cohesion: 0.07
+Nodes (11): assertBinding(), assertConsumeable(), InMemoryLeaseStore, LEASE_COLUMNS, LeasePgPool, LeaseRow, LeaseStatus, LeaseStore (+3 more)
 
-### Community 46 - "studio/contracts.ts"
+### Community 46 - "studio.ts"
 Cohesion: 0.03
-Nodes (103): createDashboardRouter(), feedbackLedger, assertApprovalDecisionAuthorized(), DEFAULT_ALLOWED_DECISIONS, extractGateAuthorization(), mapOrganizationRoleToApprovalRoles(), normalizeDecisions(), normalizeRoles() (+95 more)
+Nodes (96): createDashboardRouter(), feedbackLedger, ApiError, PrincipalVariables, requireOrganizationContext(), requirePrincipal(), requirePrincipalPermission(), respondWithApiError() (+88 more)
 
 ### Community 47 - "e2e-resilience-pg.ts"
-Cohesion: 0.12
-Nodes (30): ALICE, api(), assertNoSecretLeak(), authHeader(), BOB, buildAgents(), buildFailureWorkflow(), buildMainWorkflow() (+22 more)
+Cohesion: 0.10
+Nodes (36): diagnoseBrokerClientConfig(), diagnoseCliBrokerCredentials(), diagnoseCliCredentials(), hasProxyInWorkerAllowedEnvKeys(), ALICE, api(), assertNoSecretLeak(), authHeader() (+28 more)
 
 ### Community 48 - "DesignSystemGenerator"
 Cohesion: 0.03
 Nodes (49): _contrast_ratio(), _derive_dark_palette(), DesignSystemGenerator, _filter_anti_patterns_for_mode(), _palette_is_dark(), _query_wants_dark(), WCAG relative luminance of a #RRGGBB string, or None if unparseable., True when a colors.csv row's Background is a dark surface. (+41 more)
 
-### Community 49 - "ConversationThread.tsx"
-Cohesion: 0.09
-Nodes (27): ACTIVE_RUN_STATUSES, AgentConversationsSection(), AgentConversationsSectionProps, ConversationComposer(), newSubmissionId(), ConversationApprovalCard(), ConversationThread(), ConversationThreadProps (+19 more)
+### Community 49 - "services/workflowService.ts"
+Cohesion: 0.04
+Nodes (55): ACTIVE_RUN_STATUSES, AgentConversationsSection(), AgentConversationsSectionProps, ConversationComposer(), newSubmissionId(), ConversationApprovalCard(), ConversationThread(), ConversationThreadProps (+47 more)
 
 ### Community 50 - "memoryEvalRunner.ts"
-Cohesion: 0.08
-Nodes (41): CliOptions, main(), parseOptions(), HybridMemoryRetriever, MemoryUsefulnessLabel, materializeScenarioMemory(), daysAgo(), deterministicEvalEmbedding() (+33 more)
+Cohesion: 0.09
+Nodes (37): CliOptions, main(), parseOptions(), MemoryUsefulnessLabel, materializeScenarioMemory(), daysAgo(), deterministicEvalEmbedding(), EVAL_STOP_WORDS (+29 more)
 
 ### Community 51 - "mdx.tsx"
 Cohesion: 0.06
 Nodes (32): { GET }, Layout(), Page(), Layout(), copy, HomePage(), inter, metadata (+24 more)
 
 ### Community 52 - "workflowCompiler.ts"
-Cohesion: 0.05
-Nodes (55): applyInputMappings(), applyOutputMappings(), assertSafeNesting(), collectSubgraphRefs(), createStudioSubgraphRunner(), readPath(), subgraphCheckpointers, SubgraphMapping (+47 more)
+Cohesion: 0.03
+Nodes (116): isOwnershipError(), ArchetypeRoleAgentIds, scaffoldAutonomousSwarm(), scaffoldEvaluatorOptimizer(), scaffoldHierarchicalSupervisor(), findGeneratorCandidates(), isModelDraftUsable(), isProposedAgentSpecValid() (+108 more)
 
-### Community 53 - "graphEngine.ts"
-Cohesion: 0.08
-Nodes (16): ref_readline, CLIHumanAdapter, HumanAdapter, AgentGraphEngine, Tracer, WorkflowAnnotation, Agent, WorkflowState (+8 more)
+### Community 53 - "orchestratorAgent.ts"
+Cohesion: 0.07
+Nodes (22): ref_readline, CLIHumanAdapter, HumanAdapter, AgentGraphEngine, Tracer, WorkflowAnnotation, getLLM(), Agent (+14 more)
 
 ### Community 54 - "Tasks: Organization-Centric Tenancy Migration (Phases 1–5)"
 Cohesion: 0.04
 Nodes (46): CRITICAL — completed isolation and authorization gaps, Critical repair verification (2026-10-12), Dependencies & Execution Order, Format: `[ID] [P?] [Story] Description`, HIGH — completed/foundational repairs and remaining core work, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3 (+38 more)
 
 ### Community 55 - "memoryReliability.ts"
-Cohesion: 0.05
-Nodes (31): ConflictRelation, DEFAULT_FRESHNESS_CONFIG, DEFAULT_RELIABILITY_SCORING, DefaultMemoryReinforcementService, DefaultMemoryVerificationService, DeterministicConfidencePolicy, DeterministicConflictDetector, FreshnessConfig (+23 more)
+Cohesion: 0.06
+Nodes (30): ConflictRelation, DEFAULT_FRESHNESS_CONFIG, DEFAULT_RELIABILITY_SCORING, DefaultMemoryReinforcementService, DefaultMemoryVerificationService, DeterministicConfidencePolicy, DeterministicConflictDetector, FreshnessConfig (+22 more)
 
 ### Community 56 - "Tasks: Agent Conversations — Talk Directly to Any Agent Call of a Run"
 Cohesion: 0.07
@@ -1239,11 +1253,11 @@ Nodes (44): author, name, url, bugs, contributors, description, devDependencies,
 
 ### Community 58 - "brokerHarness.ts"
 Cohesion: 0.10
-Nodes (26): BrokerErrorCode, brokerErrorMessage(), BrokerServiceAuth, createBrokerApp(), ErrorResponder, failure(), jsonError(), normalizeIdempotencyKey() (+18 more)
+Nodes (24): BrokerServiceAuth, createBrokerApp(), ErrorResponder, failure(), jsonError(), normalizeIdempotencyKey(), readJson(), ServiceIdentity (+16 more)
 
 ### Community 59 - "episodicMemory.ts"
 Cohesion: 0.08
-Nodes (20): validateContent(), DefaultEpisodeService, DeterministicEpisodeExtractor, DeterministicEpisodicPolicy, EpisodePolicyDecision, EpisodeServiceOptions, episodeToMemoryCandidate(), EPISODIC_EXTRACTOR_VERSION (+12 more)
+Nodes (21): validateContent(), DefaultEpisodeService, DeterministicEpisodeExtractor, DeterministicEpisodicPolicy, EpisodePolicyDecision, EpisodeServiceOptions, episodeToMemoryCandidate(), EPISODIC_EXTRACTOR_VERSION (+13 more)
 
 ### Community 60 - "Tailwind CSS Utility Reference"
 Cohesion: 0.05
@@ -1258,8 +1272,8 @@ Cohesion: 0.05
 Nodes (41): Base Color Presets, Best Practices, Color Customization, Color Format, Component Customization, CSS Variable System, Customize Styles, Customize Variants (+33 more)
 
 ### Community 63 - "tls.ts"
-Cohesion: 0.09
-Nodes (37): ref_hono_node_server, AppFetch, BrokerMtlsServerConfig, BrokerSecureServerConfig, BrokerServerHandle, BrokerTlsError, BrokerTlsErrorCode, buildCaChain() (+29 more)
+Cohesion: 0.10
+Nodes (36): AppFetch, BrokerMtlsServerConfig, BrokerSecureServerConfig, BrokerServerHandle, BrokerTlsError, BrokerTlsErrorCode, buildCaChain(), buildIdentityMatcher() (+28 more)
 
 ### Community 64 - "slide_search_core.py"
 Cohesion: 0.08
@@ -1270,16 +1284,16 @@ Cohesion: 0.18
 Nodes (6): studio_agent_heartbeats, studio_trigger_events, studio_claim_trigger_events(), studio_claim_heartbeats(), studio_claim_trigger_events(), studio_claim_trigger_events()
 
 ### Community 66 - "memoryLiveEmbeddingRunner.ts"
-Cohesion: 0.06
-Nodes (27): embeddingProviderFromEnvironment(), main(), { Pool }, { resolve }, { runMemoryMigrations }, createEmbeddingProvider(), EmbeddingUsageStats, HttpEmbeddingConfig (+19 more)
+Cohesion: 0.11
+Nodes (16): embeddableMemoryText(), embedSafely(), validVector(), createEmbeddingProvider(), EmbeddingUsageStats, HttpEmbeddingConfig, HttpEmbeddingProvider, normalizeForCache() (+8 more)
 
 ### Community 67 - "ref_react"
-Cohesion: 0.02
-Nodes (166): Invitation, Invitations(), AgentRegistry(), StatusFilter, MemoryEditor(), ALL_SCOPES, DisplayedMemoryEntry, KINDS (+158 more)
+Cohesion: 0.03
+Nodes (143): Invitation, Invitations(), AgentRegistry(), StatusFilter, MemoryEditor(), ALL_SCOPES, DisplayedMemoryEntry, KINDS (+135 more)
 
 ### Community 68 - "auth.ts"
-Cohesion: 0.08
-Nodes (30): dynamic, GET(), PATCH(), dynamic, POST(), AuthenticatedLayout(), loadMembershipContext(), OrganizationLayout() (+22 more)
+Cohesion: 0.11
+Nodes (21): dynamic, POST(), dynamic, POST(), AuthenticatedLayout(), loadMembershipContext(), OrganizationLayout(), TopLevelTasksRedirectPage() (+13 more)
 
 ### Community 69 - "archetype.ts"
 Cohesion: 0.06
@@ -1295,7 +1309,7 @@ Nodes (39): 10. CLI Backend, 11. CLI Availability / Runtime Status, 12. Local Ba
 
 ### Community 72 - "audit.ts"
 Cohesion: 0.07
-Nodes (24): { AUDIT_TABLE_DDL }, { LEASE_TABLE_DDL }, { Pool }, { readFileSync }, { resolve }, ALLOWED_KEYS, AUDIT_TABLE_DDL, auditEvent() (+16 more)
+Nodes (23): { AUDIT_TABLE_DDL }, { LEASE_TABLE_DDL }, { Pool }, { readFileSync }, { resolve }, ALLOWED_KEYS, AUDIT_TABLE_DDL, auditEvent() (+15 more)
 
 ### Community 73 - "Brand Guidelines v1.0"
 Cohesion: 0.05
@@ -1310,8 +1324,8 @@ Cohesion: 0.06
 Nodes (24): RELIABILITY_KEYS, calculateTriggerScore(), DEFAULT_PROCEDURAL_EVIDENCE_CONFIG, DefaultProceduralService, DeterministicProceduralExtractor, DeterministicProceduralPolicy, PROCEDURAL_EXTRACTOR_VERSION, ProceduralEvidenceConfig (+16 more)
 
 ### Community 76 - "nodeValidators.ts"
-Cohesion: 0.11
-Nodes (27): checkNodeResultSources(), NODE_VALIDATORS, NodeValidator, validateAgentNode(), validateApprovalNode(), validateConditionNode(), validateDynamicFanoutNode(), validateInputNode() (+19 more)
+Cohesion: 0.18
+Nodes (16): checkNodeResultSources(), NODE_VALIDATORS, NodeValidator, validateAgentNode(), validateApprovalNode(), validateConditionNode(), validateDynamicFanoutNode(), validateInputNode() (+8 more)
 
 ### Community 77 - "devDependencies"
 Cohesion: 0.10
@@ -1322,8 +1336,8 @@ Cohesion: 0.08
 Nodes (25): AgentConversationSummary, CONVERSATION_AVAILABILITY_COPY, CONVERSATION_DEFAULTS, ConversationApprovalStatus, ConversationApprovalView, ConversationAvailability, ConversationContinuationKind, ConversationDetailResponse (+17 more)
 
 ### Community 79 - "docs/README.md"
-Cohesion: 0.10
-Nodes (23): BookStack MCP in Agent Studio workflows, Build and smoke test, Immutable CLI worker image, Publish and select an immutable digest, Credential Broker Architecture, اصولی که نباید شکسته شوند, محدودیت‌ها و کارهای باقی‌مانده, محدودیت‌های عمدی (+15 more)
+Cohesion: 0.11
+Nodes (22): BookStack MCP in Agent Studio workflows, Credential Broker Architecture, Monthly budgets, Organization, Organization goals and cost budgets, Organization memory and context precedence, Organization Lifecycle, Memory Backend (+14 more)
 
 ### Community 80 - "Tasks: Independent Agent Configuration Per Workflow Step"
 Cohesion: 0.06
@@ -1350,8 +1364,8 @@ Cohesion: 0.06
 Nodes (34): Dependencies & Execution Order, Format: `[ID] [P?] [Story] Description`, Implementation for Foundation, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3, Implementation for User Story 4, Implementation for User Story 5 (+26 more)
 
 ### Community 86 - "secretStore.ts"
-Cohesion: 0.10
-Nodes (11): InMemorySecretStore, readVersion(), SecretStore, SecretStoreFetch, SecretStoreInput, sharedKey(), SharedSecretPolicy, StoredSecret (+3 more)
+Cohesion: 0.09
+Nodes (12): BrokerError, InMemorySecretStore, readVersion(), SecretStore, SecretStoreFetch, SecretStoreInput, sharedKey(), SharedSecretPolicy (+4 more)
 
 ### Community 87 - "spacing"
 Cohesion: 0.06
@@ -1374,12 +1388,12 @@ Cohesion: 0.06
 Nodes (33): Dependencies & Execution Order, Implementation for Foundation, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3, Implementation for User Story 4, Implementation for User Story 5, Implementation for User Story 6 (+25 more)
 
 ### Community 92 - "FlowCanvas.tsx"
-Cohesion: 0.03
-Nodes (95): RunExecutionGraphInner(), RunExecutionGraphProps, workflowEdgeTypes, AgentDropCandidate, buildStarterTemplate(), EMPTY_LIVE_DEFINITION, findAgentNodeAtPoint(), FlowCanvas() (+87 more)
+Cohesion: 0.05
+Nodes (60): RunExecutionGraph(), RunExecutionGraphInner(), AgentDropCandidate, buildStarterTemplate(), EMPTY_LIVE_DEFINITION, findAgentNodeAtPoint(), FlowCanvas(), PALETTE_AGENT_MIME (+52 more)
 
 ### Community 93 - ".agents/skills/design/scripts/cip/generate.py"
-Cohesion: 0.05
-Nodes (45): BM25, detect_domain(), get_cip_brief(), _load_csv(), Load CSV and return list of dicts, Core search function using BM25, Auto-detect the most relevant domain from query, Main search function with auto-domain detection (+37 more)
+Cohesion: 0.08
+Nodes (38): detect_domain(), get_cip_brief(), _load_csv(), Load CSV and return list of dicts, Core search function using BM25, Auto-detect the most relevant domain from query, Main search function with auto-domain detection, Search across all domains and combine results (+30 more)
 
 ### Community 94 - "Form & Input Components"
 Cohesion: 0.06
@@ -1410,16 +1424,16 @@ Cohesion: 0.07
 Nodes (31): UI/UX Pro Max Skill, Accessibility, Available Domains, Available Stacks, Common Rules for Professional UI, Common Sticking Points, Example Workflow, How to Use This Skill (+23 more)
 
 ### Community 101 - "workerRuntime.ts"
-Cohesion: 0.05
-Nodes (39): activeContainers, assertRemoved(), Check, docker(), policy, runCheck(), workspace, CliRuntimePolicy (+31 more)
+Cohesion: 0.06
+Nodes (38): activeContainers, assertRemoved(), Check, docker(), policy, runCheck(), workspace, CliRuntimePolicy (+30 more)
 
 ### Community 102 - "ExecutionTelemetry"
 Cohesion: 0.10
 Nodes (14): boundedNumber(), createObservabilityRuntime(), ObservabilityRuntime, parseCaptureMode(), ref_langfuse_tracing, AgentTelemetryContext, ExecutionTelemetry, isTelemetryFailure() (+6 more)
 
 ### Community 103 - "projectsWorkspaces.ts"
-Cohesion: 0.09
-Nodes (34): dynamic, dynamic, dynamic, dynamic, GET(), PATCH(), dynamic, GET() (+26 more)
+Cohesion: 0.08
+Nodes (41): dynamic, dynamic, dynamic, dynamic, dynamic, GET(), PATCH(), dynamic (+33 more)
 
 ### Community 104 - "Phase 1 Context Assembler Report"
 Cohesion: 0.06
@@ -1470,24 +1484,24 @@ Cohesion: 0.07
 Nodes (29): Dependencies & Execution Order, Format: `[ID] [P?] [Story] Description`, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3, Implementation for User Story 4, Implementation for User Story 5, Implementation Strategy (+21 more)
 
 ### Community 116 - "broker/index.ts"
-Cohesion: 0.10
-Nodes (38): BrokerServerConfig, BrokerError, CREDENTIAL_BROKER_CONTRACT_VERSION, CREDENTIAL_PROVIDERS, CREDENTIAL_PURPOSES, CredentialConsumeRequest, CredentialLeaseRequest, CredentialProvider (+30 more)
+Cohesion: 0.09
+Nodes (37): BrokerErrorCode, brokerErrorMessage(), CREDENTIAL_BROKER_CONTRACT_VERSION, CREDENTIAL_PROVIDERS, CREDENTIAL_PURPOSES, CredentialConsumeRequest, CredentialLease, CredentialLeaseRequest (+29 more)
 
 ### Community 117 - ".agents/skills/design-system/scripts/html-token-validator.py"
 Cohesion: 0.13
 Nodes (24): get_context(), is_allowed_exception(), is_allowed_rgba(), is_inside_block(), load_css_variables(), main(), print_result(), print_summary() (+16 more)
 
-### Community 118 - "studioToolComposition.ts"
-Cohesion: 0.06
-Nodes (67): CodedApiError, restMutationError(), StudioActor, parseStudioScope(), prepareAgentCreation(), providers, createStudioAgent(), BoardCall (+59 more)
+### Community 118 - "studioToolPolicyService.ts"
+Cohesion: 0.12
+Nodes (26): StudioActor, parseStudioScope(), prepareAgentCreation(), providers, createStudioAgent(), BoardCall, StudioToolPolicyAdmin, accessLevel() (+18 more)
 
 ### Community 119 - "properties"
 Cohesion: 0.13
 Nodes (15): type, type, pattern, type, properties, branchKey, config, fallbackBranch (+7 more)
 
 ### Community 120 - "ref_fs"
-Cohesion: 0.08
-Nodes (29): adjustBrightness(), { execFileSync }, extractColorsFromMarkdown(), fs, generateColorScale(), main(), path, updateDesignTokens() (+21 more)
+Cohesion: 0.06
+Nodes (38): adjustBrightness(), { execFileSync }, extractColorsFromMarkdown(), fs, generateColorScale(), main(), path, updateDesignTokens() (+30 more)
 
 ### Community 121 - ".agents/skills/design/scripts/logo/core.py"
 Cohesion: 0.05
@@ -1503,11 +1517,11 @@ Nodes (19): dependencies, bcryptjs, class-variance-authority, clsx, @multi-agent
 
 ### Community 124 - "conversationRunner.ts"
 Cohesion: 0.08
-Nodes (22): StoredConversationExchange, toApprovalView(), ConversationCoordinatorError, ApprovalPauseInfo, asText(), buildExchangeOutput(), classifyExchangeExecutionError(), collectReportedPaths() (+14 more)
+Nodes (23): resolveAgentToolsForRuntime(), StoredConversationExchange, toApprovalView(), ConversationCoordinatorError, ApprovalPauseInfo, asText(), buildExchangeOutput(), classifyExchangeExecutionError() (+15 more)
 
 ### Community 125 - "taskBoard.ts"
-Cohesion: 0.18
-Nodes (24): dynamic, dynamic, GET(), POST(), TaskActionBody, cancelTask(), createTask(), CreateTaskInput (+16 more)
+Cohesion: 0.19
+Nodes (23): dynamic, dynamic, GET(), POST(), TaskActionBody, cancelTask(), createTask(), CreateTaskInput (+15 more)
 
 ### Community 126 - "Phase 7 Memory Reliability Report"
 Cohesion: 0.07
@@ -1534,12 +1548,12 @@ Cohesion: 0.07
 Nodes (28): ansi_ljust(), _detect_page_type(), format_ascii_box(), format_markdown(), format_master_md(), format_page_override_md(), generate_design_system(), _generate_intelligent_overrides() (+20 more)
 
 ### Community 132 - "verification-load-smoke.ts"
-Cohesion: 0.12
-Nodes (21): assert(), blocked(), check(), CheckResult, createBoundedLoop(), createLargeDag(), docker(), main() (+13 more)
+Cohesion: 0.14
+Nodes (22): assert(), blocked(), check(), CheckResult, createBoundedLoop(), createLargeDag(), docker(), listenerCount() (+14 more)
 
-### Community 133 - "PostgresRunStore"
+### Community 133 - "server/src/index.ts"
 Cohesion: 0.03
-Nodes (40): decode(), PostgresBudgetStore, OrganizationCleanupUnavailableError, OrganizationPurgeDependencies, OrganizationPurgeWorker, PurgeResult, TenantCredentialCleanup, StepTrialDependencies (+32 more)
+Nodes (62): currentPeriodView(), decode(), month(), PostgresBudgetStore, createDurableCheckpointer(), main(), createPostgresPool(), ManagedPool (+54 more)
 
 ### Community 134 - "Phase 6 Procedural Memory Report"
 Cohesion: 0.08
@@ -1553,9 +1567,9 @@ Nodes (15): CanvasNodeLiveStatus, EditorMode, LiveCanvasController, LiveCanvasRu
 Cohesion: 0.08
 Nodes (25): AgentConversationSummary, CONVERSATION_AVAILABILITY_COPY, CONVERSATION_DEFAULTS, ConversationApprovalStatus, ConversationApprovalView, ConversationAvailability, ConversationContinuationKind, ConversationDetailResponse (+17 more)
 
-### Community 137 - "CredentialGateway"
+### Community 137 - "workflowArchitectModelSynthesizer.ts"
 Cohesion: 0.11
-Nodes (16): StudioToolServiceOptions, ModelSynthesizerFactoryOptions, createCredentialComposition(), CredentialComposition, BrokerWorkerCredentialResolver, WorkerCredentialResolver, BrokerClientConfig, CredentialGateway (+8 more)
+Nodes (23): DeterministicScaffoldOutput, buildMetadataCatalog(), createWorkflowArchitectModelSynthesizer(), createWorkflowArchitectServiceOptions(), extractTextContent(), hasArchitectProviderCredentials(), ModelSynthesizerFactoryOptions, stripJsonFences() (+15 more)
 
 ### Community 138 - "States and Variants"
 Cohesion: 0.08
@@ -1569,9 +1583,9 @@ Nodes (25): ui-styling, Accessibility Patterns, Alternative: Tailwind-Only Setup
 Cohesion: 0.06
 Nodes (35): axios, commander, dotenv, inquirer, @langchain/anthropic, @langchain/google-genai, @langchain/openai, langfuse (+27 more)
 
-### Community 141 - "toolExecutorFactory.ts"
-Cohesion: 0.10
-Nodes (20): ref_node_http, ref_node_net, FunctionToolExecutor, DestinationResolver, forbiddenAddresses, globalIpv6Addresses, isPublicAddress(), pinnedHttpFetch() (+12 more)
+### Community 141 - "httpToolExecutor.ts"
+Cohesion: 0.13
+Nodes (17): ref_node_http, ref_node_net, json(), port, readJson(), server, DestinationResolver, forbiddenAddresses (+9 more)
 
 ### Community 142 - "Requirements Checklist: 005-event-routines-triggers"
 Cohesion: 0.08
@@ -1590,8 +1604,8 @@ Cohesion: 0.08
 Nodes (23): Dependencies & Execution Order, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3, Implementation for User Story 4, Implementation for User Story 5, Implementation Strategy, Incremental Delivery (+15 more)
 
 ### Community 146 - "007-organization-tenancy-audit/tasks.md"
-Cohesion: 0.11
-Nodes (14): Applied migration inventory, Commands and gates, Complete Jest result, Failure history and verification boundary, Phase 0.5 — Verified implementation baseline, Source and runtime, Behavior, Critical repairs T081–T083 (+6 more)
+Cohesion: 0.21
+Nodes (4): Phase 0.5 Data Model, State transitions, Transactional boundary (new, in code only), Validation rules
 
 ### Community 147 - "Data Model: Canvas Routing Usability"
 Cohesion: 0.14
@@ -1607,15 +1621,15 @@ Nodes (25): Format: `[ID] [P?] [Story] Description`, Implementation for User Sto
 
 ### Community 150 - "functionToolExecutor.ts"
 Cohesion: 0.15
-Nodes (17): CliWorkerMode, containerWorkerPolicyFromEnvironment(), assertAllowedWorkspace(), createRepoTestWorkerRuntime(), packageManagerCommand(), parseRepoChecks(), REPO_CHECK_COMMANDS, REPO_CHECK_NAMES (+9 more)
+Nodes (17): CliWorkerMode, assertAllowedWorkspace(), createRepoTestWorkerRuntime(), FunctionToolExecutor, packageManagerCommand(), parseRepoChecks(), REPO_CHECK_COMMANDS, REPO_CHECK_NAMES (+9 more)
 
 ### Community 151 - ".add_color_palette"
 Cohesion: 0.14
 Nodes (4): Add custom font families. Args: fonts: Dict of font_type: [font_names] e.g.,…, Add custom spacing values. Args: spacing: Dict of name: value e.g., {'18':…, Add plugin requirements. Args: plugins: List of plugin names e.g.,…, Add full color palette (50-950 shades) for a base color. Args: name: Color name…
 
-### Community 152 - "api/projects/route.ts"
-Cohesion: 0.23
-Nodes (11): dynamic, dynamic, POST(), dynamic, GET(), POST(), createOrganization(), createProject() (+3 more)
+### Community 152 - "studioToolComposition.ts"
+Cohesion: 0.09
+Nodes (23): BoardOperation, wantsAssignment(), LegacyAction, legacyActions, legacySuccess(), legacyTask(), legacyTaskArgs(), normalizedIntent() (+15 more)
 
 ### Community 153 - "studio-memory-postgres"
 Cohesion: 0.09
@@ -1654,12 +1668,12 @@ Cohesion: 0.19
 Nodes (3): GitHubClient, execFileAsync, LocalGitClient
 
 ### Community 162 - "Logo Usage Rules"
-Cohesion: 0.11
-Nodes (18): Absolute Don'ts, Approved Backgrounds, Before Using Logo, Clear Space, Co-branding, Color Rules, Color Usage, File Formats (+10 more)
+Cohesion: 0.09
+Nodes (21): Absolute Don'ts, Approved Backgrounds, Before Using Logo, Clear Space, Color Rules, Color Usage, Color Variants, Digital (+13 more)
 
 ### Community 163 - "radius"
-Cohesion: 0.11
-Nodes (27): $type, $value, lg, sm, $type, $value, $type, $value (+19 more)
+Cohesion: 0.12
+Nodes (23): $type, $value, sm, $type, $value, $type, $value, $type (+15 more)
 
 ### Community 164 - "Feature Specification: Agent Conversations — Talk Directly to Any Agent Call of a Run"
 Cohesion: 0.09
@@ -1758,8 +1772,8 @@ Cohesion: 0.14
 Nodes (6): InMemoryNotificationOutbox, NotificationChannel, NotificationDispatcher, NotificationMessage, NotificationOutbox, NotificationSink
 
 ### Community 188 - "color"
-Cohesion: 0.21
-Nodes (14): $type, $value, 500, green, red, white, yellow, 500 (+6 more)
+Cohesion: 0.15
+Nodes (21): $type, $value, $type, $value, 500, 600, blue, green (+13 more)
 
 ### Community 189 - "Primary Color Meanings"
 Cohesion: 0.11
@@ -1769,17 +1783,17 @@ Nodes (18): Accessibility Considerations, Analogous, Black, Blue, Color Combinat
 Cohesion: 0.11
 Nodes (18): 1. Wordmark (Logotype), 2. Lettermark (Monogram), 3. Pictorial Mark (Brand Mark), 4. Abstract Mark, 5. Mascot, 6. Emblem, 7. Combination Mark, Aesthetic Styles (+10 more)
 
-### Community 191 - "DashboardService"
-Cohesion: 0.24
-Nodes (7): belongsToAgent(), DashboardService, DEFAULT_AGENTS(), DEFAULT_MODEL(), duration(), metadataNumber(), periodOf()
+### Community 191 - "thinkingText.ts"
+Cohesion: 0.12
+Nodes (19): chunkThinkingText(), CliThinkingParser, extractCliThinkingEntry(), extractCliThinkingLine(), firstString(), isBlankThinking(), isThinkingType(), shouldFollowThinkingTail() (+11 more)
 
 ### Community 192 - "color"
 Cohesion: 0.11
-Nodes (19): $type, $value, background, destructive-foreground, muted, primary-foreground, secondary, secondary-foreground (+11 more)
+Nodes (19): $type, $value, background, foreground, muted-foreground, primary, primary-hover, secondary (+11 more)
 
-### Community 193 - "compiler/validation.ts"
-Cohesion: 0.06
-Nodes (24): ArchetypeRoleAgentIds, scaffoldAutonomousSwarm(), scaffoldEvaluatorOptimizer(), scaffoldHierarchicalSupervisor(), summarizeValidation(), stampWorkflowArchetype(), ALL_TARGETS, ARCHETYPE_DRAFT_ISSUE_CODES (+16 more)
+### Community 193 - "InMemoryRunStore"
+Cohesion: 0.04
+Nodes (21): recoverInterruptedRuns(), RecoveryOptions, Listener, MemoryOwner, RunEntry, RunListFilters, matchesFilters(), RunStore (+13 more)
 
 ### Community 194 - "Phase 4 — Execution Timeline & Live Execution (Real LangGraph Bridge)"
 Cohesion: 0.11
@@ -1806,8 +1820,8 @@ Cohesion: 0.05
 Nodes (37): 1. Color Palette, 2. Typography, 3. Logo Usage, 4. Voice & Tone, 5. Imagery Guidelines, 6. Design Components, Accessibility, AI Image Generation (+29 more)
 
 ### Community 200 - "credentialGateway.ts"
-Cohesion: 0.17
-Nodes (13): assertLeaseBinding(), assertRequest(), boundedTtl(), buildTlsDispatcher(), clampInt(), errorFromResponse(), HttpCredentialGateway, HttpCredentialGatewayOptions (+5 more)
+Cohesion: 0.20
+Nodes (12): assertLeaseBinding(), assertRequest(), boundedTtl(), buildTlsDispatcher(), clampInt(), errorFromResponse(), HttpCredentialGateway, HttpCredentialGatewayOptions (+4 more)
 
 ### Community 201 - "Brand Consistency Checklist"
 Cohesion: 0.11
@@ -1833,9 +1847,9 @@ Nodes (27): dynamic, GET(), POST(), DELETE, GET, PATCH, POST, PUT (+19 more)
 Cohesion: 0.07
 Nodes (26): Content Quality, Feature Readiness, Notes, Requirement Completeness, Specification Quality Checklist: Agent Capability Discovery and Manual Override, Complexity Tracking, Constitution Check, Documentation (this feature) (+18 more)
 
-### Community 207 - "runExecutor.ts"
-Cohesion: 0.02
-Nodes (59): LangGraphEventAdapter, streamRunEvents(), WorkflowValidationLimits, AgentExecutionEvent, CompileOptions, log, LogContext, ApprovalManager (+51 more)
+### Community 207 - "RunExecutor"
+Cohesion: 0.05
+Nodes (22): streamRunEvents(), ApprovalManager, PausedContext, resolveApprovalTimeoutDecision(), CompiledResult, GraphRunner, recoverInterruptedRunsDurable(), recoverInterruptedRunsInMemory() (+14 more)
 
 ### Community 208 - "properties"
 Cohesion: 0.11
@@ -1854,12 +1868,12 @@ Cohesion: 0.18
 Nodes (11): 1. Overview, 2. Variable reference (authored token), 3. NodeDataMapping (optional on `WorkflowNode`), 4. DataWire (optional `WorkflowDefinition.dataWires`), 5. Port catalog (v1, not persisted), 6. Resolution state (runtime, not persisted), 7. Validation and runtime outcomes, 8. Live preview (event payload, not a new record) (+3 more)
 
 ### Community 212 - "Feature Specification: Agent Thinking Visibility"
-Cohesion: 0.18
-Nodes (11): Architectural Context & Feature Boundary, Assumptions, Current Gap, Feature Specification: Agent Thinking Visibility, Functional Requirements, Key Entities, Measurable Outcomes, Out of Scope (+3 more)
+Cohesion: 0.11
+Nodes (16): Content Quality, Feature Readiness, Notes, Requirement Completeness, Specification Quality Checklist: Agent Thinking Visibility, Architectural Context & Feature Boundary, Assumptions, Current Gap (+8 more)
 
 ### Community 213 - "card"
-Cohesion: 0.15
-Nodes (17): $type, $value, $type, $value, bg, bg, border, padding (+9 more)
+Cohesion: 0.20
+Nodes (12): $type, $value, bg, bg, padding, shadow, card, bg (+4 more)
 
 ### Community 214 - "enum"
 Cohesion: 0.15
@@ -1897,9 +1911,9 @@ Nodes (17): Alternatives Considered, Decision 10: Validation parity (web + serve
 Cohesion: 0.12
 Nodes (16): DATA_HANDLE_PREFIX, DATA_MAPPING_DESIGN_CODES, DATA_MAPPING_MAX_BYTES, DATA_MAPPING_MAX_PATH_SEGMENTS, DATA_MAPPING_PREVIEW_CHARS, DATA_PORTS, DataInputPort, DataMappingDefinitionFields (+8 more)
 
-### Community 223 - "dualModeOrchestration.test.ts"
-Cohesion: 0.09
-Nodes (21): createLeadOrchestratorPersona(), LEAD_ORCHESTRATOR_PERSONA_ID, LEAD_ORCHESTRATOR_PERSONA_NAME, LEAD_ORCHESTRATOR_SYSTEM_PROMPT, LEAD_ORCHESTRATOR_TOOL_IDS, leadOrchestratorPersona, createGapEngineerPersona(), createQaRemediationRecursionGuard() (+13 more)
+### Community 223 - "studioBoardToolHandlers.ts"
+Cohesion: 0.20
+Nodes (20): commentProjection(), domainInputField(), domainInputMessage(), essentials(), ids(), maxReference(), page(), publicText() (+12 more)
 
 ### Community 224 - "Design Principles"
 Cohesion: 0.12
@@ -1946,8 +1960,8 @@ Cohesion: 0.06
 Nodes (34): Accessibility, Available Domains, Available Stacks, Common Rules for Professional UI, Common Sticking Points, Example Workflow, How to Use This Skill, Icons & Visual Elements (+26 more)
 
 ### Community 235 - "archetype"
-Cohesion: 0.22
-Nodes (10): default, description, enum, type, enum, type, hierarchical-supervisor, linear-pipeline (+2 more)
+Cohesion: 0.29
+Nodes (8): default, description, enum, type, enum, hierarchical-supervisor, linear-pipeline, archetype
 
 ### Community 236 - "common.ps1"
 Cohesion: 0.23
@@ -2022,8 +2036,8 @@ Cohesion: 0.13
 Nodes (15): Inspection facts, Out of scope (recorded, not changed), Phase 0.5 Research — Baseline Repair, R-10 Test TypeScript configuration, R-11 Fresh baseline on a clean committed SHA, R-12 CI alignment (review point), R-1 Atomicity across organization and studio stores, R-2 Calling task creation inside an outer transaction (+7 more)
 
 ### Community 255 - "properties"
-Cohesion: 0.13
-Nodes (15): properties, type, default, description, type, default, maximum, minimum (+7 more)
+Cohesion: 0.12
+Nodes (17): properties, type, type, default, description, type, default, maximum (+9 more)
 
 ### Community 256 - "properties"
 Cohesion: 0.12
@@ -2146,8 +2160,8 @@ Cohesion: 0.06
 Nodes (31): Dependencies & Execution Order, Format: `[ID] [P?] [Story] Description`, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3, Implementation for User Story 4, Implementation Strategy, Incremental Delivery (+23 more)
 
 ### Community 286 - "DesignSystemGenerator"
-Cohesion: 0.02
-Nodes (77): ansi_ljust(), _contrast_ratio(), _derive_dark_palette(), DesignSystemGenerator, _detect_page_type(), _filter_anti_patterns_for_mode(), format_ascii_box(), format_markdown() (+69 more)
+Cohesion: 0.03
+Nodes (49): _contrast_ratio(), _derive_dark_palette(), DesignSystemGenerator, _filter_anti_patterns_for_mode(), _palette_is_dark(), _query_wants_dark(), WCAG relative luminance of a #RRGGBB string, or None if unparseable., True when a colors.csv row's Background is a dark surface. (+41 more)
 
 ### Community 287 - "Typography Specifications"
 Cohesion: 0.06
@@ -2155,11 +2169,11 @@ Nodes (30): Accessibility, Base System, Best Practices, Clean & Modern, Common F
 
 ### Community 288 - "tools/index.ts"
 Cohesion: 0.11
-Nodes (25): createAuthorizedStudioTaskToolExecutor(), invokeLeadOrchestratorBoardAction(), LeadOrchestratorBoardInvocation, DiscoveredMcpTool, McpFetch, InvalidStatusTransitionError, STUDIO_TASK_TOOL_NAME, StudioTaskToolAuthorizationOptions (+17 more)
+Nodes (26): createAuthorizedStudioTaskToolExecutor(), invokeLeadOrchestratorBoardAction(), LeadOrchestratorBoardInvocation, DiscoveredMcpTool, DiscoverMcpServerToolsOptions, McpFetch, InvalidStatusTransitionError, STUDIO_TASK_TOOL_NAME (+18 more)
 
-### Community 289 - "cliMcpBridge.ts"
-Cohesion: 0.10
-Nodes (20): appendCodexMcpConfigArgs(), approvalGrantedForTool(), buildCodexMcpBridgeArgs(), CliMcpBridgeHandle, CliMcpBridgeOptions, normalizeInputSchema(), readJsonBody(), resolveCliMcpStdioBridgeScriptPath() (+12 more)
+### Community 289 - "cliMcpBridge.test.ts"
+Cohesion: 0.14
+Nodes (7): appendCodexMcpConfigArgs(), STUDIO_MCP_BRIDGE_TOKEN_ENV, STUDIO_MCP_BRIDGE_URL_ENV, WorkerEvent, WorkerResult, postLoopback(), stream()
 
 ### Community 290 - "Feature Specification: [FEATURE NAME]"
 Cohesion: 0.15
@@ -2186,8 +2200,8 @@ Cohesion: 0.12
 Nodes (17): Alternatives Considered, Alternatives Rejected Summary, Decision, Decision, Decision, Decision 1: Add two archetypes; treat parallel + subgraph as primitives, Decision 7: Live observability via new RunEventType values + projection, Decision 8: Validation issue codes are specific (no generic-only cycle errors) (+9 more)
 
 ### Community 296 - "InMemoryStudioStore"
-Cohesion: 0.02
-Nodes (54): main(), AcceptWebhookDeliveryParams, AcceptWebhookDeliveryResult, OrganizationAuditEntry, OrganizationMembership, OrganizationProfile, OrganizationStatus, ProjectRepository (+46 more)
+Cohesion: 0.04
+Nodes (10): StudioPrincipal, InMemoryStudioStore, workspaceRepoMembershipKey(), FailingStore, seedFixtures(), seedTwoOrgs(), setupOrganization(), setupStoreWithServiceGrants() (+2 more)
 
 ### Community 297 - "Asset Approval Checklist"
 Cohesion: 0.17
@@ -2210,8 +2224,8 @@ Cohesion: 0.20
 Nodes (6): Generate configuration file content. Returns: Configuration file as string, Generate TypeScript configuration., Generate JavaScript configuration., Format plugins array for config. Validates each plugin name against a strict…, Add indentation to JSON string., Write configuration to file. Returns: Tuple of (success, message)
 
 ### Community 302 - "mockResumableCli.cjs"
-Cohesion: 0.11
-Nodes (27): ref_node_https, ref_node_readline, handleRequest(), http, https, postJson(), readline, rl (+19 more)
+Cohesion: 0.21
+Nodes (16): crypto, emitJson(), extractReportedPaths(), extractWritePath(), fail(), fs, loadSession(), main() (+8 more)
 
 ### Community 303 - "2. Architecture decisions for `/speckit-plan`"
 Cohesion: 0.13
@@ -2230,8 +2244,8 @@ Cohesion: 0.07
 Nodes (28): Alert, Anatomy, Anatomy, Anatomy, Anatomy, Anatomy, Badge, Button (+20 more)
 
 ### Community 307 - "checkpointResume.ts"
-Cohesion: 0.16
-Nodes (21): assertCheckpointForkable(), Checkpoint, CheckpointMetadata, CheckpointTuple, cloneCheckpointForFork(), cloneCheckpointForRetry(), cloneValue(), collectCheckpointTuples() (+13 more)
+Cohesion: 0.18
+Nodes (20): assertCheckpointForkable(), Checkpoint, CheckpointMetadata, CheckpointTuple, cloneCheckpointForFork(), cloneCheckpointForRetry(), cloneValue(), collectCheckpointTuples() (+12 more)
 
 ### Community 308 - "shadcn/ui Accessibility Patterns"
 Cohesion: 0.07
@@ -2325,9 +2339,9 @@ Nodes (11): Best Practices, Component Spec Pattern, Design System, Integration, 
 Cohesion: 0.18
 Nodes (11): Chart.js Integration, Command, Contextual Decision Flow, Decision System CSVs, Pattern Breaking (Duarte Sparkline), Reference Implementation, Slide Requirements, Slide Search (BM25) (+3 more)
 
-### Community 332 - "primitive"
-Cohesion: 0.18
-Nodes (11): fast, normal, slow, $type, $value, $type, $value, primitive (+3 more)
+### Community 332 - "duration"
+Cohesion: 0.20
+Nodes (10): fast, normal, slow, $type, $value, $type, $value, duration (+2 more)
 
 ### Community 333 - "speckit-plan"
 Cohesion: 0.18
@@ -2361,9 +2375,9 @@ Nodes (10): name, packageManager, private, scripts, build, dev, lint, start (+2 
 Cohesion: 0.13
 Nodes (24): get_context(), is_allowed_exception(), is_allowed_rgba(), is_inside_block(), load_css_variables(), main(), print_result(), print_summary() (+16 more)
 
-### Community 341 - "radius"
-Cohesion: 0.11
-Nodes (27): $type, $value, lg, sm, $type, $value, $type, $value (+19 more)
+### Community 341 - "shadow"
+Cohesion: 0.19
+Nodes (14): $type, $value, sm, $type, $value, shadow, default, md (+6 more)
 
 ### Community 342 - "Core Principles"
 Cohesion: 0.18
@@ -2390,8 +2404,8 @@ Cohesion: 0.18
 Nodes (11): 10. Security invariants currently enforced (to be preserved), 1. Topology, 2. Authentication (apps/web), 3. BFF and signed internal principal, 4. Authorization, 5. Persistence & query scoping, 6. Domain resources (tenancy class today), 7. Execution & background work (+3 more)
 
 ### Community 348 - "properties"
-Cohesion: 0.22
-Nodes (9): type, properties, metadata, statusMessage, taskId, maxLength, type, description (+1 more)
+Cohesion: 0.18
+Nodes (11): type, type, properties, auditResult, metadata, statusMessage, taskId, maxLength (+3 more)
 
 ### Community 349 - "Data Model: Dual-Mode Multi-Agent Orchestration"
 Cohesion: 0.18
@@ -2459,7 +2473,7 @@ Nodes (9): Alert Tokens, Badge Tokens, Button Tokens, Card Tokens, Component Tok
 
 ### Community 365 - "redact"
 Cohesion: 0.08
-Nodes (32): isSensitiveKey(), isWorkingMemoryKey(), redact(), redactUrls(), redactWorkingMemory(), summarizeWorkingMemoryEntry(), write(), AppendEventInput (+24 more)
+Nodes (41): isSensitiveKey(), isWorkingMemoryKey(), LangGraphEventAdapter, redact(), redactUrls(), redactWorkingMemory(), summarizeWorkingMemoryEntry(), write() (+33 more)
 
 ### Community 366 - "button"
 Cohesion: 0.20
@@ -2669,9 +2683,9 @@ Nodes (9): Complexity Tracking, Constitution Check, Documentation (this feature)
 Cohesion: 0.08
 Nodes (22): Content Quality, Feature Readiness, Notes, Requirement Completeness, Specification Quality Checklist: Explicit Workflow Archetype Selection and Configuration, Architectural Context & Feature Boundary, Architectural & Product Decisions, Assumptions & Clarifications (+14 more)
 
-### Community 418 - "application/index.ts"
-Cohesion: 0.04
-Nodes (35): MemoryComposition, DurableMemoryJobHandler, BoundedMemoryBackgroundJobs, MemoryBackgroundJobsOptions, BoundedMemoryConsolidationScheduler, Scope, DeterministicMemoryExtractor, record() (+27 more)
+### Community 418 - "productionEpisodicMemory.test.ts"
+Cohesion: 0.07
+Nodes (16): BoundedMemoryBackgroundJobs, DeterministicMemoryExtractor, record(), MemoryExtractionInput, MemoryExtractor, access, input, namespace (+8 more)
 
 ### Community 419 - "Implementation Plan: Autonomous ReAct Agent Loop"
 Cohesion: 0.22
@@ -2737,9 +2751,9 @@ Nodes (8): speckit-checklist, Anti-Examples: What NOT To Do, Checklist Purpose: 
 Cohesion: 0.20
 Nodes (10): evaluatorNodeIds, exhaustionOutcome, failBranch, generatorNodeIds, passBranch, allOf, required, type (+2 more)
 
-### Community 435 - "workingMemoryRuntime.test.ts"
-Cohesion: 0.10
-Nodes (11): AGENT_PRIVATE_WORKING_MEMORY, access, alice, Built, contentTexts(), entriesOf(), eve, NodeBehaviour (+3 more)
+### Community 435 - "orgPath"
+Cohesion: 0.14
+Nodes (18): dynamic, GET(), PATCH(), OrganizationIndexPage(), OnboardingLayout(), loadDraft(), OrganizationOnboardingPage(), onSubmit() (+10 more)
 
 ### Community 436 - "56. Testing Requirements"
 Cohesion: 0.25
@@ -2751,15 +2765,15 @@ Nodes (24): Apparel, Business Card, Car/Sedan, CIP Deliverable Guide, Core Ident
 
 ### Community 438 - "queryExpansion.ts"
 Cohesion: 0.12
-Nodes (21): HybridMemoryRetrieverOptions, classifyQueryIntent(), computeOverlap(), CONCEPT_CLUSTERS, ConceptCluster, DefaultMemoryQueryExpander, evaluateMemoryMatch(), ExpandedQuery (+13 more)
+Nodes (20): classifyQueryIntent(), computeOverlap(), CONCEPT_CLUSTERS, ConceptCluster, DefaultMemoryQueryExpander, evaluateMemoryMatch(), ExpandedQuery, extractMemoryStructuredTokens() (+12 more)
 
 ### Community 439 - "Deployment-dependent work"
 Cohesion: 0.25
 Nodes (7): Already resolved and therefore not open, Credential Broker deployment, Deployment-dependent work, Operational follow-up, Real provider and external-system verification, Remaining Limitations and Proof Boundaries, Shared rate limiting
 
 ### Community 440 - "شواهد آخرین verification"
-Cohesion: 0.25
-Nodes (8): اجرای مجدد, تست‌های یکپارچهcredential Broker, توضیحات تست‌ها, دستورات اعتبارسنجی, شواهد آخرین verification, نتیجه (اجرای 2026-09-24 — دسته‌های مرتبط مجدداً اجرا شده), نتیجه‌های قبلی (2026-09-14 — بدون اجرای مجدد), نکات verification
+Cohesion: 0.22
+Nodes (9): Feature 031 — Skills و Workspace Instructions (2026-12-26), اجرای مجدد, تست‌های یکپارچهcredential Broker, توضیحات تست‌ها, دستورات اعتبارسنجی, شواهد آخرین verification, نتیجه (اجرای 2026-09-24 — دسته‌های مرتبط مجدداً اجرا شده), نتیجه‌های قبلی (2026-09-14 — بدون اجرای مجدد) (+1 more)
 
 ### Community 441 - "Phase 12 — Distributed Production Hardening"
 Cohesion: 0.25
@@ -2782,8 +2796,8 @@ Cohesion: 0.25
 Nodes (7): 1. Apply Database Migrations, 2. Event-Driven Agent Wakeup, 3. Configure Recurring Routines, 4. Inbound Webhook Triggers, Assign a Task, Post a Comment with Mentions, Quickstart Guide: 005-event-routines-triggers
 
 ### Community 446 - "getAuthenticatedPrincipal"
-Cohesion: 0.12
-Nodes (19): dynamic, dynamic, dynamic, DELETE(), dynamic, dynamic, GET(), POST() (+11 more)
+Cohesion: 0.09
+Nodes (26): dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, GET(), POST() (+18 more)
 
 ### Community 447 - "States and Variants"
 Cohesion: 0.08
@@ -2814,8 +2828,8 @@ Cohesion: 0.29
 Nodes (6): Animation Classes, Background Images, Base Structure, Chart.js Integration, CSS Variables Reference, HTML Slide Template
 
 ### Community 454 - "Tasks: First-Class Skills and Workspace Instructions (`AGENTS.md`)"
-Cohesion: 0.08
-Nodes (26): Dependencies & Execution Order, Format: `[ID] [P?] [Story] Description`, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3, Implementation for User Story 4, Implementation for User Story 5, Implementation Strategy (+18 more)
+Cohesion: 0.07
+Nodes (28): Dependencies & Execution Order, Format: `[ID] [P?] [Story] Description`, Implementation for User Story 1, Implementation for User Story 2, Implementation for User Story 3, Implementation for User Story 4, Implementation for User Story 5, Implementation Strategy (+20 more)
 
 ### Community 455 - "HTML Slide Template"
 Cohesion: 0.29
@@ -2829,13 +2843,13 @@ Nodes (7): speckit-clarify, Completion Report, Done When, Mandatory Post-Executi
 Cohesion: 0.29
 Nodes (7): speckit-implement, Completion Report, Done When, Mandatory Post-Execution Hooks, Outline, Pre-Execution Checks, User Input
 
-### Community 458 - "api/projects/[projectId]/workspaces/route.ts"
-Cohesion: 0.39
-Nodes (6): dynamic, dynamic, GET(), POST(), createProjectWorkspace(), listProjectWorkspaces()
+### Community 458 - "WorkflowNodes.tsx"
+Cohesion: 0.14
+Nodes (24): LiveWorkflowNodeDataFields, AgentNodeComponent(), AgentSkillChip, AgentToolChip, ApprovalNodeComponent(), buildAgentSkillChips(), buildAgentToolChips(), ConditionNodeComponent() (+16 more)
 
 ### Community 460 - "PostgresConversationStore"
 Cohesion: 0.10
-Nodes (6): ConversationLeaseClaim, StoredConversationApproval, approvalParams(), conversationParams(), exchangeParams(), PostgresConversationStore
+Nodes (4): ConversationLeaseClaim, StoredConversationApproval, conversationParams(), PostgresConversationStore
 
 ### Community 461 - "015-canvas-routing-usability/plan.md"
 Cohesion: 0.27
@@ -2953,9 +2967,9 @@ Nodes (22): @apply Directive, Best Practices, Color Customization, Complete Tail
 Cohesion: 0.22
 Nodes (9): Complexity Tracking, Constitution Check, Documentation (this feature), Implementation Plan: Agent Conversations — Talk Directly to Any Agent Call of a Run, Phase Outputs, Project Structure, Source Code (repository root), Summary (+1 more)
 
-### Community 490 - "ConversationPolicyService"
-Cohesion: 0.16
-Nodes (3): agentMatchesConversation(), agentProvider(), ConversationPolicyService
+### Community 490 - "ConversationCoordinator"
+Cohesion: 0.10
+Nodes (6): ConversationApiServiceDeps, permissionsForRole(), ConversationCoordinator, ConversationAccessError, ConversationPolicyService, principal()
 
 ### Community 491 - "Quickstart: Autonomous ReAct Agent Loop"
 Cohesion: 0.14
@@ -2989,9 +3003,9 @@ Nodes (7): 1. Automated gates (primary), 2. Typecheck, 3. Manual Studio check, 4
 Cohesion: 0.29
 Nodes (7): Edge Cases, User Scenarios & Testing *(mandatory)*, User Story 1 - Read Thinking While the Agent Works (Priority: P1), User Story 2 - Keep Thinking Separate from the Answer (Priority: P1), User Story 3 - Review Thinking After the Step Ends (Priority: P1), User Story 4 - Follow Along Without Losing Your Place (Priority: P2), User Story 5 - Know When Thinking Is Missing (Priority: P2)
 
-### Community 499 - "orchestratorAgent.ts"
-Cohesion: 0.13
-Nodes (11): getLLM(), ProjectMode, VcsMode, GenerateCodeOptions, DocumentEvaluator, LLMDocumentEvaluator, ClassifiedIntent, IntentClassifier (+3 more)
+### Community 499 - ".run"
+Cohesion: 0.19
+Nodes (5): DocumentEvaluator, LLMDocumentEvaluator, IntentClassifier, OrchestratorAgent, IssueTrackerClient
 
 ### Community 500 - "position"
 Cohesion: 0.25
@@ -3157,9 +3171,9 @@ Nodes (3): { auth }, authEdgeConfig, config
 Cohesion: 0.11
 Nodes (24): assertNoCredentials(), credentialIssues(), createSkillRecord(), formatSkillCatalogSummary(), generateSkillId(), LegacySkillRecord, MAX_SKILL_CATALOG_BYTES, MAX_SKILL_DESCRIPTION_LENGTH (+16 more)
 
-### Community 545 - "مستندات Multi-Agent Studio"
-Cohesion: 0.40
-Nodes (5): قرارداد مستندات, مستندات Multi-Agent Studio, مستندات عملیاتی و قابلیت‌ها, مسیر آموزشی سایت, مسیر مطالعه
+### Community 545 - "asIso"
+Cohesion: 0.12
+Nodes (9): StudioEntityStatusFilter, matchesStatus(), asIso(), decodeNameSource(), decodeProject(), decodeProjectRepository(), decodeSettings(), decodeWorkspace() (+1 more)
 
 ### Community 546 - "Q: now, how can I run this application completely?"
 Cohesion: 0.40
@@ -3210,8 +3224,8 @@ Cohesion: 0.29
 Nodes (4): 1. Guided First-Run Onboarding, 2. Configuring an Allowlisted Local Process Agent, 3. Configuring an External HTTP / Webhook Agent, Quickstart: Server-Owned Agent Adapters and Guided First-Run Onboarding
 
 ### Community 561 - "MemoryService"
-Cohesion: 0.16
-Nodes (5): integer(), MemoryApiService, namespaceFromUrl(), visible(), MemoryService
+Cohesion: 0.15
+Nodes (6): integer(), MemoryApiService, namespaceFromUrl(), visible(), MemoryService, UpdateMemoryInput
 
 ### Community 562 - "Tool registry"
 Cohesion: 0.33
@@ -3221,9 +3235,9 @@ Nodes (6): Configuration and navigation, Existing platform limits, Migration fro
 Cohesion: 0.40
 Nodes (5): Contract: Organization Strategy, Delegation, and Goal Project Validation (Phase 0.5), POST /studio/organization/goals, POST /studio/organization/goals/:id/delegate, POST /studio/organization/strategy, Unchanged
 
-### Community 564 - "workflowArchitectModelSynthesizer.ts"
-Cohesion: 0.14
-Nodes (22): buildRoleBinding(), DEFAULT_MODEL_BACKEND, detectArchetype(), DeterministicScaffoldInput, DeterministicScaffoldOutput, extractParallelReviewRoles(), inferWorkflowName(), makeAgentNode() (+14 more)
+### Community 564 - "workflowArchitectDeterministic.ts"
+Cohesion: 0.27
+Nodes (12): buildRoleBinding(), DEFAULT_MODEL_BACKEND, detectArchetype(), DeterministicScaffoldInput, extractParallelReviewRoles(), inferWorkflowName(), makeAgentNode(), matchExistingAgent() (+4 more)
 
 ### Community 566 - "Dependencies & Execution Order"
 Cohesion: 0.40
@@ -3281,17 +3295,17 @@ Nodes (4): Documents, Platform-Specific Guidelines, Social Media, Website
 Cohesion: 0.50
 Nodes (4): Business Card, Envelope, Letterhead, Stationery Set
 
-### Community 580 - "Memory Explorer"
-Cohesion: 0.40
-Nodes (5): Access model, Memory Explorer, Verification, What is still out of scope, What it does
+### Community 580 - "OrganizationProfile"
+Cohesion: 0.18
+Nodes (5): main(), OrganizationProfile, decodeOrganization(), decodeOrganizationStatus(), slugifyOrganizationName()
 
 ### Community 581 - "Routing by Task Type"
 Cohesion: 0.10
 Nodes (19): Banner Design Tasks, Brand Identity Tasks, Component Creation, Corporate Identity Program Tasks, Design Routing Guide, Design System Migration, Icon Design Tasks, Implementation Tasks (+11 more)
 
 ### Community 582 - "QueueAndFailedSection.tsx"
-Cohesion: 0.08
-Nodes (47): DashboardPage(), TIME_FILTER_OPTIONS, CompletedAndCostSection(), GraphAgentNodeData, graphNodeTypes, EDGE_COLORS, NODE_ICONS, sampleGraph() (+39 more)
+Cohesion: 0.06
+Nodes (57): DashboardPage(), TIME_FILTER_OPTIONS, CompletedAndCostSection(), GraphAgentNodeData, graphNodeTypes, EDGE_COLORS, NODE_ICONS, sampleGraph() (+49 more)
 
 ### Community 583 - "Multi-Page Design Systems"
 Cohesion: 0.50
@@ -3300,6 +3314,10 @@ Nodes (4): Approach, Consistency Elements, Multi-Page Design Systems, Variation 
 ### Community 584 - "Refinement Process"
 Cohesion: 0.50
 Nodes (4): Final Verification, Initial Pass, Refinement Process, Second Pass (Critical)
+
+### Community 586 - "next-env.d.ts"
+Cohesion: 0.50
+Nodes (3): apps_docs_next_dev_types_root_params_d, apps_docs_next_dev_types_routes_d, NOTE: This file should not be edited
 
 ### Community 587 - "web/README.md"
 Cohesion: 0.50
@@ -3318,8 +3336,8 @@ Cohesion: 0.13
 Nodes (14): Dependencies & Execution Order, Format: `[ID] [P?] [Story] Description`, Implementation, Implementation Strategy, Parallel Examples, Phase 1: Setup, Phase 2: Foundational (blocks all stories), Phase 3: User Story 1 – Discover available providers/models/efforts (P1) 🎯 MVP (+6 more)
 
 ### Community 591 - "fontSize"
-Cohesion: 0.11
-Nodes (20): $type, $value, $type, $value, $type, $value, $type, $value (+12 more)
+Cohesion: 0.12
+Nodes (16): $type, $value, $type, $value, $type, $value, $type, $value (+8 more)
 
 ### Community 592 - "1. Built-In Server-Owned `read_skill` Capability Contract"
 Cohesion: 0.13
@@ -3366,8 +3384,8 @@ Cohesion: 0.50
 Nodes (3): Automated, Manual (pending operator), Quickstart results: 015-canvas-routing-usability
 
 ### Community 604 - "gray"
-Cohesion: 0.11
-Nodes (19): $type, $value, $type, $value, $type, $value, $type, $value (+11 more)
+Cohesion: 0.09
+Nodes (23): $type, $value, $type, $value, $type, $value, $type, $value (+15 more)
 
 ### Community 605 - "012_event_routines_triggers.sql"
 Cohesion: 0.60
@@ -3405,9 +3423,9 @@ Nodes (3): Accessibility Requirements, Checking Contrast, Contrast Ratios (WCAG 
 Cohesion: 0.24
 Nodes (8): ConversationApiService, toSummary(), toExchangeView(), asRecord(), markFinalOutputProducer(), resolveDefaultConversationId(), synthesizeLegacyConversations(), walkUpstreamAgentProducers()
 
-### Community 614 - "Feature Specification: First-Class Skills and Workspace Instructions (`AGENTS.md`)"
-Cohesion: 0.14
-Nodes (14): Assumptions, Clarifications, Edge Cases, Feature Specification: First-Class Skills and Workspace Instructions (`AGENTS.md`), Measurable Outcomes, Overview & Scope, Session 2026-12-26, Success Criteria *(mandatory)* (+6 more)
+### Community 614 - "User Scenarios & Testing *(mandatory)*"
+Cohesion: 0.29
+Nodes (7): Edge Cases, User Scenarios & Testing *(mandatory)*, User Story 1 - Manage Reusable Studio Skills and Attach Them to Agents (Priority: P1), User Story 2 - Safely Discover and Inspect Workspace Instructions & Repository Skills (Priority: P1), User Story 3 - Scope Skills & Workspace Instructions Per Workflow Step with Honest Runtime Execution (Priority: P1), User Story 4 - Preview Effective Context, Provenance, and Workflow Canvas Indicators (Priority: P2), User Story 5 - Inspect Live and Replay Instruction & Skill Provenance During Runs (Priority: P2)
 
 ### Community 615 - "Decision 2: Evaluator-optimizer = archetype + specialized loop config (reuse guard machinery)"
 Cohesion: 0.40
@@ -3518,8 +3536,8 @@ Cohesion: 0.11
 Nodes (19): $type, $value, $type, $value, $type, $value, $type, $value (+11 more)
 
 ### Community 650 - "config.ts"
-Cohesion: 0.20
-Nodes (15): ALL_SCOPES, assertFilesExist(), assertValidBrokerClientEnvironment(), boundedInt(), brokerClientConfigFromEnvironment(), BrokerEnvironment, brokerServerConfigFromEnvironment(), BrokerTlsConfig (+7 more)
+Cohesion: 0.14
+Nodes (21): ALL_SCOPES, assertFilesExist(), assertValidBrokerClientEnvironment(), boundedInt(), brokerClientConfigFromEnvironment(), BrokerEnvironment, BrokerServerConfig, brokerServerConfigFromEnvironment() (+13 more)
 
 ### Community 651 - "studio_fence_tenant_insert"
 Cohesion: 0.38
@@ -3529,17 +3547,13 @@ Nodes (5): studio_deleted_organizations, studio_fence_tenant_insert(), studio_re
 Cohesion: 0.18
 Nodes (6): patch, Test adding components with overwrite flag., Test successful component addition., Test component addition with subprocess error., Test component addition when npx is not found., Test successful addition of all components.
 
-### Community 653 - "Research: Studio Tools for Agents via MCP"
-Cohesion: 0.05
-Nodes (37): Acceptance Coverage, Content Quality, Feature Readiness, Notes, Requirement Completeness, Specification Quality Checklist: Studio Tools for Agents via MCP, Authorization matrix, Discovery and transport (+29 more)
+### Community 653 - "025-studio-tools-mcp/tasks.md"
+Cohesion: 0.08
+Nodes (22): Acceptance Coverage, Content Quality, Feature Readiness, Notes, Requirement Completeness, Specification Quality Checklist: Studio Tools for Agents via MCP, Data Model: Studio Tools for Agents via MCP, Durable request sequence (+14 more)
 
 ### Community 654 - "color"
 Cohesion: 0.11
 Nodes (19): $type, $value, background, foreground, muted-foreground, primary, primary-hover, secondary (+11 more)
-
-### Community 655 - "toolRuntime.ts"
-Cohesion: 0.16
-Nodes (6): ToolInputValidationError, ToolPolicyError, ToolExecutorFactory, InMemoryToolIdempotencyStore, ToolIdempotencyStore, ToolRuntime
 
 ### Community 656 - "Brand Consistency Checklist"
 Cohesion: 0.11
@@ -3549,29 +3563,29 @@ Nodes (17): Audit Frequency, Brand Consistency Checklist, Channel Audit, Collate
 Cohesion: 0.20
 Nodes (9): End-to-End Validation Scenarios, Prerequisites, Quickstart & Validation Guide: Feature `029-inline-authoring-org-map`, Scenario 1: Inline Agent Drawer, Shared Impact, and Safe Clone (US1), Scenario 2: Inline Agent Creation with Zero Dead Ends (US1 & US3), Scenario 3: Natural-Language Workflow Architect ("Describe → Scaffold") (US2), Scenario 4: Visual Organization & System Capability Map (US4 & US5), Scenario 5: Viewer-Role Read-Only Enforcement (US1–US5) (+1 more)
 
-### Community 658 - "AppearanceToggle.tsx"
-Cohesion: 0.36
-Nodes (9): AppearanceToggle(), applyAppearance(), AppShell(), Appearance, APPEARANCE_STORAGE_KEY, parseAppearance(), readAppearance(), toggleAppearance() (+1 more)
-
-### Community 659 - "StudioCallContext"
+### Community 658 - "DefaultMemoryContextFormatter"
 Cohesion: 0.18
-Nodes (5): StudioTaskObservations, isProtectedStudioTool(), StudioCallContext, StudioToolRuntimeAdapter, executeReadSkill()
+Nodes (7): DefaultMemoryContextFormatter, MemoryContextFormatterOptions, MemoryContextFormatter, computeEmbedding(), createDeterministicEmbeddingProvider(), tokenize(), WORD_VECTORS
+
+### Community 659 - "toolRuntime.ts"
+Cohesion: 0.11
+Nodes (8): SeenTask, StudioTaskObservations, isProtectedStudioTool(), StudioCallContext, StudioToolRuntimeAdapter, executeReadSkill(), InMemoryToolIdempotencyStore, ToolIdempotencyStore
 
 ### Community 660 - "CIP Mockup Prompt Engineering"
 Cohesion: 0.11
 Nodes (17): Apparel (Polo/T-Shirt), Base Prompt Structure, Business Card, CIP Mockup Prompt Engineering, Context Modifiers, Corporate Minimal, Deliverable-Specific Modifiers, Letterhead (+9 more)
 
-### Community 661 - ".getAgent"
-Cohesion: 0.17
-Nodes (8): OrganizationService, text(), OrganizationGoal, ReportingLine, buildOrganizationTopology(), BuildOrganizationTopologyInput, OrganizationMemoryNamespaceMetadata, requireActiveProject()
+### Community 661 - "organization/organizationService.ts"
+Cohesion: 0.11
+Nodes (21): OrganizationMemoryMetadataProvider, OrganizationService, roles, statuses, text(), GoalStatus, OrganizationGoal, OrganizationStore (+13 more)
 
 ### Community 662 - "login-agent-codex.ts"
 Cohesion: 0.32
 Nodes (11): AGENT_AUTH_FILE, AGENT_CODEX_HOME, DEVELOPER_AUTH_FILE, main(), printEnvHint(), REPO_ROOT, resolveCodexSpawn(), runCodex() (+3 more)
 
-### Community 663 - "searchToolExecutor.ts"
-Cohesion: 0.12
-Nodes (16): assert(), main(), methods, server, credentialEnvironmentName(), EnvironmentCredentialGateway, databaseCredentialEnvironmentName(), mcpCredentialEnvironmentName() (+8 more)
+### Community 663 - "toolExecutorFactory.ts"
+Cohesion: 0.09
+Nodes (24): credentialEnvironmentName(), assertReadOnlyQuery(), boundedRows(), boundedTimeout(), DatabaseClient, databaseCredentialEnvironmentName(), DatabasePool, DatabaseToolExecutor (+16 more)
 
 ### Community 664 - "2. Natural-Language Workflow Architect Models"
 Cohesion: 0.22
@@ -3581,9 +3595,9 @@ Nodes (8): 1. Agent Impact Summary, 2.1 Synthesis Request, 2.2 Role Binding & Pr
 Cohesion: 0.15
 Nodes (10): This is NOT the Next.js you know, R1 — Shared project instructions live in `AGENTS.md`, R2 — Nested Next.js instruction files keep generated framework text and drop policy role, R3 — One skill copy per surface, with native Terminal UI skills, R4 — Spec Kit identifier changes from `cursor-agent` to `grok`, R5 — Workspace safety stays on current Grok Build defaults, with compatibility filenames retained, R6 — Studio keeps Cursor compatibility identifiers and updates operator-facing names, R7 — Inventory, exclusions, and verification (+2 more)
 
-### Community 705 - "databaseToolExecutor.ts"
-Cohesion: 0.24
-Nodes (8): assertReadOnlyQuery(), boundedRows(), boundedTimeout(), DatabaseClient, DatabasePool, DatabaseToolExecutor, isSqlParameter(), serverAlias()
+### Community 705 - "generate_icon"
+Cohesion: 0.19
+Nodes (13): apply_color(), apply_viewbox_size(), extract_svgs(), generate_batch(), generate_icon(), generate_sizes(), main(), Extract SVG code blocks from model response (+5 more)
 
 ### Community 724 - "Color Semantics"
 Cohesion: 0.11
@@ -3597,9 +3611,9 @@ Nodes (12): 1.1 `GET /studio/skills`, 1.2 `POST /studio/skills`, 1.3 `GET /studi
 Cohesion: 0.17
 Nodes (12): 1.1 `SkillRecord` (`packages/types/src/skillConfiguration.ts`), 1.2 `WorkspaceInstructionFile` & Discovery Result (`packages/types/src/skillConfiguration.ts`), 1.3 `InstructionProvenanceStatus` (`packages/types/src/skillConfiguration.ts`), 1.4 Extensions to `AgentRecord` & `AgentNodeConfig` (`packages/types/src/index.ts`), 1.5 Effective Step Configuration (`packages/types/src/agentStepConfig.ts`), 1.6 Effective Context Preview (`packages/types/src/agentContextPreview.ts`), 1. Shared Domain Entities (`packages/types`), 2.1 `studio_skills` Table (+4 more)
 
-### Community 755 - "api/clarification.ts"
-Cohesion: 0.26
-Nodes (11): buildClarificationPackage(), BuildClarificationPackageInput, canonicalizeAnswers(), extractLegacyClarificationQuestions(), LEGACY_CLARIFICATION_OUTPUT, legacyAgentClarificationQuestion(), questionsFromNeedsHuman(), recoverPendingApprovalClarification() (+3 more)
+### Community 755 - "generate_icon"
+Cohesion: 0.19
+Nodes (13): apply_color(), apply_viewbox_size(), extract_svgs(), generate_batch(), generate_icon(), generate_sizes(), main(), Extract SVG code blocks from model response (+5 more)
 
 ### Community 756 - "Multi-Agent Studio"
 Cohesion: 0.33
@@ -3638,8 +3652,8 @@ Cohesion: 0.50
 Nodes (4): Decision, Decision 6: Scaffolding at create time (not empty canvas), Problem, Rationale
 
 ### Community 765 - "server.ts"
-Cohesion: 0.26
-Nodes (10): startLeaseCleanup(), BrokerEnvironmentLike, createBrokerHttpApp(), createBrokerPool(), createCredentialBrokerService(), denyAllAuthorization(), NO_USAGE, RunningBroker (+2 more)
+Cohesion: 0.10
+Nodes (16): ref_hono_node_server, AuditRecorder, startLeaseCleanup(), AuthorizationSource, QuotaUsageSource, BrokerCompositionOptions, BrokerEnvironmentLike, createBrokerHttpApp() (+8 more)
 
 ### Community 766 - "Phase 3: User Story 1 — Branch Approval Outcomes From Labeled Handles (Priority: P1) 🎯 MVP"
 Cohesion: 0.67
@@ -3661,13 +3675,17 @@ Nodes (3): Implementation for User Story 2, Phase 5: User Story 2 - Correct an A
 Cohesion: 0.12
 Nodes (17): dependencies, fumadocs-core, @fumadocs/language, fumadocs-mdx, fumadocs-ui, lucide-react, next, react (+9 more)
 
-### Community 771 - "stepTrialService.ts"
-Cohesion: 0.20
-Nodes (20): asRecord(), classifyStepTrialEffects(), classifyStepTrialEffectsDeep(), collectWorkflowAgents(), conditionRequested(), disclosureFor(), executeAgentTrial(), executeStepTrial() (+12 more)
+### Community 771 - "radius"
+Cohesion: 0.19
+Nodes (13): lg, xl, $type, $value, $type, $value, radius, full (+5 more)
 
-### Community 772 - "in-memory-studio-store.ts"
-Cohesion: 0.03
-Nodes (68): createStudioRouter(), permissionsForRole(), BudgetAlert, currentPeriodView(), InMemoryBudgetStore, key(), month(), createPostgresPool() (+60 more)
+### Community 772 - "studio/contracts.ts"
+Cohesion: 0.02
+Nodes (103): createStudioRouter(), CacheEntry, OrganizationContextDeniedError, OrganizationContextResolverOptions, OrganizationServiceGrant, PrincipalKind, ALL, BY_ROLE (+95 more)
+
+### Community 773 - "cliMcpStdioBridge.cjs"
+Cohesion: 0.22
+Nodes (11): ref_node_https, ref_node_readline, handleRequest(), http, https, postJson(), readline, rl (+3 more)
 
 ### Community 774 - "4. Sandboxed Execution Barrier & Host Repository Protection"
 Cohesion: 0.40
@@ -3681,9 +3699,9 @@ Nodes (15): 22 Art Direction Styles, Banner Sizes & Art Direction Styles Referen
 Cohesion: 0.12
 Nodes (15): 22 Art Direction Styles, Banner Sizes & Art Direction Styles Reference, Complete Banner Sizes, CTA Rules, Design Principles, Pinterest Research Queries, Print, Print Specs (+7 more)
 
-### Community 780 - ".grok/skills/design-system/scripts/generate-tokens.cjs"
-Cohesion: 0.36
-Nodes (9): flattenTokens(), fs, generateCSS(), generateTailwind(), main(), parseArgs(), path, resolveReference() (+1 more)
+### Community 780 - "topologyValidation.ts"
+Cohesion: 0.33
+Nodes (11): AddIssue, branchWired(), canReachIds(), conditionDeclaresBranch(), isAdjacentToRoles(), SubgraphValidationOptions, validateAutonomousSwarm(), validateEvaluatorOptimizer() (+3 more)
 
 ### Community 781 - "Dependencies & Execution Order"
 Cohesion: 0.40
@@ -3701,9 +3719,9 @@ Nodes (3): Color Usage Guidelines, Do's, Don'ts
 Cohesion: 0.12
 Nodes (15): 1. Initialize Convergence Context, 2. Load Artifacts (Progressive Disclosure), 3. Build the Intent Inventory, 4. Assess the Codebase and Classify Findings, 5. Assign Severity, 6. Present the In-Session Findings Summary, 7. Append Convergence Tasks (or report converged), 8. Provide Next Actions (Handoff) (+7 more)
 
-### Community 786 - ".agents/skills/design-system/scripts/embed-tokens.cjs"
-Cohesion: 0.18
-Nodes (8): args, fs, minimal, MINIMAL_TOKENS, path, projectRoot, tokensPath, wrapStyle
+### Community 786 - ".createOrganizationProfile"
+Cohesion: 0.20
+Nodes (7): membershipKey(), slugifyOrganizationName(), seedOrgWithRoles(), seedOrg(), removedMember(), seedUser(), seedOrg()
 
 ### Community 787 - "CIP Design Reference"
 Cohesion: 0.13
@@ -3727,7 +3745,7 @@ Nodes (5): Content Quality, Feature Readiness, Notes, Requirement Completeness, 
 
 ### Community 792 - "input"
 Cohesion: 0.29
-Nodes (8): padding-y, input, $type, $value, focus-ring, padding-y, $type, $value
+Nodes (8): padding-x, input, $type, $value, focus-ring, padding-x, $type, $value
 
 ### Community 793 - "Copywriting Formulas"
 Cohesion: 0.13
@@ -3738,8 +3756,8 @@ Cohesion: 0.50
 Nodes (4): Decision, Decision 8: Base-agent switch — preserve instruction, block incompatibilities, Problem, Rationale
 
 ### Community 795 - "blue"
-Cohesion: 0.28
-Nodes (9): $type, $value, $type, $value, 50, 800, blue, 50 (+1 more)
+Cohesion: 0.17
+Nodes (15): $type, $value, $type, $value, $type, $value, 50, 500 (+7 more)
 
 ### Community 797 - "Copywriting Formulas"
 Cohesion: 0.13
@@ -3774,8 +3792,8 @@ Cohesion: 0.14
 Nodes (13): Animation Tokens, Base Layer, Button Example, Component Classes, CSS Variables Setup, Dark Mode Toggle, HSL Format Benefits, shadcn/ui Alignment (+5 more)
 
 ### Community 807 - "color"
-Cohesion: 0.21
-Nodes (14): $type, $value, 500, green, red, white, yellow, 500 (+6 more)
+Cohesion: 0.22
+Nodes (13): $type, $value, green, red, white, yellow, 500, 500 (+5 more)
 
 ### Community 808 - "Layout Patterns"
 Cohesion: 0.14
@@ -3793,9 +3811,9 @@ Nodes (12): Color Presets, Examples, Files Modified, Important, Overview, Skills
 Cohesion: 0.15
 Nodes (12): Available Styles, Color Psychology, Commands, Design Brief (Start Here), Detailed References, Generate Logo, Industry Defaults, Logo Design Reference (+4 more)
 
-### Community 812 - "Specification Quality Checklist: Agent Thinking Visibility"
-Cohesion: 0.29
-Nodes (5): Content Quality, Feature Readiness, Notes, Requirement Completeness, Specification Quality Checklist: Agent Thinking Visibility
+### Community 812 - "verification-real-tools.ts"
+Cohesion: 0.20
+Nodes (6): assert(), main(), methods, server, EnvironmentCredentialGateway, sameRequest()
 
 ### Community 813 - "Token Architecture"
 Cohesion: 0.15
@@ -3909,9 +3927,9 @@ Nodes (9): Common Structures, Duarte Sparkline Pattern, Matching Strategy to Con
 Cohesion: 0.20
 Nodes (9): Alert Tokens, Badge Tokens, Button Tokens, Card Tokens, Component Tokens, Dialog/Modal Tokens, Input Tokens, Table Tokens (+1 more)
 
-### Community 841 - "required"
-Cohesion: 0.25
-Nodes (8): completenessScore, identifiedGaps, passedChecks, totalChecks, userStoryCode, required, type, auditResult
+### Community 841 - ".grok/skills/brand/scripts/sync-brand-to-tokens.cjs"
+Cohesion: 0.33
+Nodes (8): adjustBrightness(), { execFileSync }, extractColorsFromMarkdown(), fs, generateColorScale(), main(), path, updateDesignTokens()
 
 ### Community 842 - "button"
 Cohesion: 0.20
@@ -3941,9 +3959,9 @@ Nodes (8): ۱. استک کامل محلی Studio (پیشنهادی), ۲. اجر�
 Cohesion: 0.33
 Nodes (5): Delivered behavior, TDD and enforcement transition, Threat-model evidence, US2 implementation verification — 2026-10-11, Verification commands and results
 
-### Community 850 - "Functional Requirements"
-Cohesion: 0.25
-Nodes (8): Functional Requirements, Key Entities, Per-Step Workflow Scoping & Validation, Requirements *(mandatory)*, Runtime Context Assembly, Progressive Disclosure & Honest Provenance, Server-Side Workspace Instruction & Repository Skill Discovery, Studio UI Visualization & Configuration, Three-Layer Instruction Architecture & Skills Registry
+### Community 850 - "Feature Specification: First-Class Skills and Workspace Instructions (`AGENTS.md`)"
+Cohesion: 0.13
+Nodes (15): Assumptions, Clarifications, Feature Specification: First-Class Skills and Workspace Instructions (`AGENTS.md`), Functional Requirements, Key Entities, Measurable Outcomes, Overview & Scope, Per-Step Workflow Scoping & Validation (+7 more)
 
 ### Community 851 - "TestGeneratedConfigIsValidJs"
 Cohesion: 0.25
@@ -3969,17 +3987,17 @@ Nodes (7): 1. Organization (Tenant) and Roles, 2. Project vs. Project Workspace 
 Cohesion: 0.60
 Nodes (5): $type, $value, 700, 700, 700
 
-### Community 857 - "padding-x"
-Cohesion: 0.67
-Nodes (4): padding-x, padding-x, $type, $value
+### Community 857 - "StudioToolReceiptKey"
+Cohesion: 0.33
+Nodes (3): StudioToolReceiptKey, receiptMemoryKey(), receiptKeyValues()
 
 ### Community 858 - "speckit-checklist/SKILL.md"
 Cohesion: 0.25
 Nodes (7): Anti-Examples: What NOT To Do, Checklist Purpose: "Unit Tests for English", Example Checklist Types & Sample Items, Execution Steps, Post-Execution Checks, Pre-Execution Checks, User Input
 
 ### Community 859 - "required"
-Cohesion: 0.25
-Nodes (8): failedTestsCount, iterationCount, taskId, testsPassed, totalTests, qaResult, required, type
+Cohesion: 0.14
+Nodes (14): completenessScore, failedTestsCount, identifiedGaps, iterationCount, passedChecks, taskId, testsPassed, totalChecks (+6 more)
 
 ### Community 860 - "Data Model: Align Configurations with Grok Build Policies"
 Cohesion: 0.25
@@ -4225,9 +4243,9 @@ Nodes (5): 1. Risks, 2. Dependencies, 3. Unresolved design decisions, Dependency
 Cohesion: 0.40
 Nodes (4): Brand Guidelines Template, Document Structure, Extractable Fields, Usage
 
-### Community 924 - "$type"
-Cohesion: 0.60
-Nodes (5): $type, $value, 700, 700, 700
+### Community 924 - "Research: Studio Tools for Agents via MCP"
+Cohesion: 0.25
+Nodes (8): R1 — Share Studio operation logic at the runtime boundary, R2 — Catalog, live discovery, and trusted actor, R3 — Scoped grants, delegation, and ownership, R4 — Replay, effects, and audit share a commit, R5 — Version every board record and serialize gated moves, R6 — Structured outcomes and bounded compatibility, R7 — Release storage and verification, Research: Studio Tools for Agents via MCP
 
 ### Community 925 - "$type"
 Cohesion: 0.60
@@ -4253,17 +4271,13 @@ Nodes (5): Contract: Grok Build Discovery, Instructions, Skills, Verification co
 Cohesion: 0.40
 Nodes (4): Module, path, punycodeEntry, ref_node_module
 
-### Community 933 - "api/workspaces/[workspaceId]/instructions/file/route.ts"
-Cohesion: 0.70
-Nodes (3): dynamic, GET(), getWorkspaceInstructionFile()
+### Community 934 - "800"
+Cohesion: 0.67
+Nodes (4): $type, $value, 800, 800
 
-### Community 934 - "blue"
-Cohesion: 0.18
-Nodes (15): $type, $value, $type, $value, $type, $value, 50, 600 (+7 more)
-
-### Community 935 - "deterministic-model-server.mjs"
-Cohesion: 0.60
-Nodes (4): json(), port, readJson(), server
+### Community 935 - "Studio Tool Contracts"
+Cohesion: 0.29
+Nodes (7): Authorization matrix, Discovery and transport, Inputs and output fields, Legacy interface, Outcomes, Studio REST and runtime seams, Studio Tool Contracts
 
 ### Community 936 - "padding-y"
 Cohesion: 0.67
@@ -4321,37 +4335,29 @@ Nodes (5): 1. Prerequisites & Local Environment Setup, 2. Automated Verification
 Cohesion: 0.67
 Nodes (3): studio_advance_task_revision(), studio_fence_tenant_insert, studio_task_tool_aliases
 
-### Community 952 - "Logo Variants"
-Cohesion: 0.67
-Nodes (3): Color Variants, Logo Variants, Primary Variants
-
-### Community 953 - "Minimum Size"
-Cohesion: 0.67
-Nodes (3): Digital, Minimum Size, Print
+### Community 953 - "api/projects/[projectId]/repositories/[repoId]/route.ts"
+Cohesion: 0.47
+Nodes (4): dynamic, DELETE(), dynamic, removeProjectRepository()
 
 ### Community 954 - "Contract: Studio Cursor Agent Setup"
 Cohesion: 0.50
 Nodes (4): Contract: Studio Cursor Agent Setup, Non-goals, Operator documentation requirements, Retained identifiers
 
-### Community 955 - "foreground"
-Cohesion: 0.67
-Nodes (3): foreground, $type, $value
-
-### Community 956 - "muted-foreground"
-Cohesion: 0.67
-Nodes (3): muted-foreground, $type, $value
+### Community 956 - "Phase 0.5 — Verified implementation baseline"
+Cohesion: 0.33
+Nodes (6): Applied migration inventory, Commands and gates, Complete Jest result, Failure history and verification boundary, Phase 0.5 — Verified implementation baseline, Source and runtime
 
 ### Community 957 - "destructive"
 Cohesion: 0.67
 Nodes (3): destructive, $type, $value
 
-### Community 958 - "primary"
-Cohesion: 0.67
-Nodes (3): primary, $type, $value
+### Community 958 - "$type"
+Cohesion: 0.60
+Nodes (5): $type, $value, border, border, border
 
-### Community 959 - "primary-hover"
-Cohesion: 0.67
-Nodes (3): primary-hover, $type, $value
+### Community 959 - "lg"
+Cohesion: 0.60
+Nodes (5): lg, $type, $value, lg, lg
 
 ### Community 961 - "ring"
 Cohesion: 0.67
@@ -4385,25 +4391,73 @@ Nodes (3): ring, $type, $value
 Cohesion: 0.67
 Nodes (3): secondary-foreground, $type, $value
 
+### Community 982 - "Critical repairs T081–T083"
+Cohesion: 0.40
+Nodes (4): Behavior, Critical repairs T081–T083, Evidence limits and remaining work, Executed TDD evidence
+
+### Community 983 - "محدودیت‌ها و کارهای باقی‌مانده"
+Cohesion: 0.50
+Nodes (4): اصولی که نباید شکسته شوند, محدودیت‌ها و کارهای باقی‌مانده, محدودیت‌های عمدی, کارهای بعدی
+
+### Community 989 - "Organization lifecycle operations"
+Cohesion: 0.50
+Nodes (4): Broker-backed deletion, Local verification, Organization lifecycle operations, Responses and recovery
+
+### Community 994 - "padding-y"
+Cohesion: 0.67
+Nodes (4): padding-y, padding-y, $type, $value
+
+### Community 995 - "none"
+Cohesion: 0.67
+Nodes (4): $type, $value, none, none
+
+### Community 996 - "Co-branding"
+Cohesion: 0.67
+Nodes (3): Co-branding, Layout Options, Partner Logo Guidelines
+
+### Community 997 - "destructive-foreground"
+Cohesion: 0.67
+Nodes (3): destructive-foreground, $type, $value
+
+### Community 998 - "muted"
+Cohesion: 0.67
+Nodes (3): muted, $type, $value
+
+### Community 999 - "primary-foreground"
+Cohesion: 0.67
+Nodes (3): primary-foreground, $type, $value
+
+### Community 1000 - "secondary-foreground"
+Cohesion: 0.67
+Nodes (3): secondary-foreground, $type, $value
+
+### Community 1001 - "AttachRepositoryDialogContent"
+Cohesion: 1.00
+Nodes (3): AttachRepositoryDialogContent(), handleSubmit(), validateField()
+
+### Community 1002 - "Immutable CLI worker image"
+Cohesion: 0.67
+Nodes (3): Build and smoke test, Immutable CLI worker image, Publish and select an immutable digest
+
 ## Knowledge Gaps
-- **7241 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+7236 more)
+- **7253 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+7248 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **95 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **99 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `StudioStore` connect `StudioStore` to `StudioTask`, `stepTrialService.ts`, `in-memory-studio-store.ts`, `PostgresRunStore`, `studioMcpTools.ts`, `createRunsRouter`, `CredentialGateway`, `toolExecutorFactory.ts`, `RequestPrincipal`, `registerAgentRoutes`, `.getAgent`, `organization/organizationService.ts`, `functionToolExecutor.ts`, `server/src/index.ts`, `AgentRuntime`, `tools/index.ts`, `WorkerRuntime`, `projectService.ts`, `InMemoryStudioStore`, `workspaceInstructionDiscoveryService.ts`, `studio/contracts.ts`, `workflowCompiler.ts`, `compiler/validation.ts`, `runExecutor.ts`, `studioToolComposition.ts`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
-- **Why does `RequestPrincipal` connect `RequestPrincipal` to `StudioTask`, `StudioStore`, `stepTrialService.ts`, `verification-load-smoke.ts`, `PostgresRunStore`, `in-memory-studio-store.ts`, `createRunsRouter`, `registerAgentRoutes`, `.getAgent`, `organization/organizationService.ts`, `cliDiscovery.ts`, `server/src/index.ts`, `InMemoryConversationStore`, `AgentRuntime`, `WorkerRuntime`, `projectService.ts`, `studio/contracts.ts`, `memoryEvalRunner.ts`, `DashboardService`, `compiler/validation.ts`, `runExecutor.ts`, `ConversationApiService`, `ExecutionTelemetry`, `ConversationPolicyService`, `redact`, `studioToolComposition.ts`?**
-  _High betweenness centrality (0.007) - this node is a cross-community bridge._
-- **Why does `RunExecutor` connect `runExecutor.ts` to `StudioTask`, `StudioStore`, `agentRuntime.ts`, `verification-load-smoke.ts`, `in-memory-studio-store.ts`, `PostgresRunStore`, `studioMcpTools.ts`, `createRunsRouter`, `RequestPrincipal`, `organization/organizationService.ts`, `runtime/index.ts`, `server/src/index.ts`, `AgentRuntime`, `application/index.ts`, `studio/contracts.ts`, `workingMemoryRuntime.test.ts`, `compiler/validation.ts`, `dualModeOrchestration.test.ts`, `ExecutionTelemetry`?**
+- **Why does `StudioStore` connect `StudioStore` to `RequestPrincipal`, `studio/contracts.ts`, `server/src/index.ts`, `cliMcpBridge.ts`, `createRunsRouter`, `organization/organizationService.ts`, `PostgresStudioStore`, `functionToolExecutor.ts`, `studioToolComposition.ts`, `toolExecutorFactory.ts`, `BudgetStore`, `tools/index.ts`, `dualModeOrchestration.test.ts`, `conversation/index.ts`, `organizationProfileService.ts`, `InMemoryStudioStore`, `workspaceInstructionDiscoveryService.ts`, `studio.ts`, `workflowCompiler.ts`, `RunExecutor`, `studioBoardToolHandlers.ts`, `ConversationCoordinator`, `studioToolPolicyService.ts`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
+- **Why does `RunExecutor` connect `RunExecutor` to `RequestPrincipal`, `StudioStore`, `InMemoryRunStore`, `verification-load-smoke.ts`, `server/src/index.ts`, `ExecutionTelemetry`, `studio/contracts.ts`, `dualModeOrchestration.test.ts`, `principal.ts`, `agentRuntime.ts`, `productionEpisodicMemory.test.ts`, `cliMcpBridge.ts`, `studio.ts`, `createRunsRouter`, `workflowCompiler.ts`, `organization/organizationService.ts`, `workerCredentials.ts`, `BudgetStore`?**
+  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `InMemorySecretStore` connect `secretStore.ts` to `studio/contracts.ts`, `server/src/index.ts`, `audit.ts`, `broker/index.ts`, `brokerHarness.ts`, `server.ts`?**
   _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **What connects `fs`, `path`, `fs` to the rest of the system?**
-  _7241 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _7253 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `cn` be split into smaller, more focused modules?**
-  _Cohesion score 0.02486386931454196 - nodes in this community are weakly interconnected._
-- **Should `StudioTask` be split into smaller, more focused modules?**
-  _Cohesion score 0.09778672032193159 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.022768479776847976 - nodes in this community are weakly interconnected._
+- **Should `RequestPrincipal` be split into smaller, more focused modules?**
+  _Cohesion score 0.03519061583577713 - nodes in this community are weakly interconnected._
 - **Should `StudioStore` be split into smaller, more focused modules?**
-  _Cohesion score 0.02579412467160258 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.02062876830318691 - nodes in this community are weakly interconnected._
