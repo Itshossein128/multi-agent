@@ -135,3 +135,52 @@ describe("workflow editor store graph invariants", () => {
     expect(useWorkflowStore.getState().definition.edges).toHaveLength(1);
   });
 });
+
+describe("workflow changes during registry requests", () => {
+  const store = useWorkflowStore.getState();
+  const next = createEmptyDefinition("Next workflow");
+  const agent = createAgentRecord({ name: "Original" });
+  const tool = createToolRecord();
+
+  beforeEach(async () => {
+    jest.spyOn(workflowService, "getWorkflow").mockResolvedValue(next);
+    jest.spyOn(workflowService, "listAgents").mockResolvedValue([agent]);
+    jest.spyOn(workflowService, "listTools").mockResolvedValue([]);
+    jest.spyOn(workflowService, "listSkills").mockResolvedValue([]);
+    await store.loadWorkflow(next.id);
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  test.each(["loading", "error"] as const)("cannot save a previous graph while load state is %s", async loadState => {
+    const save = jest.spyOn(workflowService, "saveWorkflow").mockImplementation(async d => d);
+    useWorkflowStore.setState({ loadState });
+    await store.saveWorkflow();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test("late agent and tool creation cannot add nodes to another workflow", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    jest.spyOn(workflowService, "createAgent").mockReturnValue(pending.then(() => createAgentRecord()));
+    jest.spyOn(workflowService, "createTool").mockReturnValue(pending.then(() => tool));
+    const adding = [store.addAgentAndNode(), store.addToolAndNode()];
+    const other = createEmptyDefinition("Other");
+    jest.spyOn(workflowService, "getWorkflow").mockResolvedValue(other);
+    await store.loadWorkflow(other.id);
+    finish();
+    await Promise.all(adding);
+    expect(useWorkflowStore.getState()).toMatchObject({
+      definition: other, agents: [agent], tools: [], isDirty: false, canUndo: false, selectedNodeIds: [],
+    });
+  });
+
+  test("undoing a new agent keeps edits made while creation was pending", async () => {
+    jest.spyOn(workflowService, "createAgent").mockResolvedValue(createAgentRecord());
+    const adding = store.addAgentAndNode();
+    store.setWorkflowName("Edited while waiting");
+    await adding;
+    expect(useWorkflowStore.getState().definition.nodes).toHaveLength(1);
+    store.undo();
+    expect(useWorkflowStore.getState().definition).toMatchObject({ name: "Edited while waiting", nodes: [] });
+  });
+});

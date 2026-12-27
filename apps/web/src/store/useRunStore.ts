@@ -32,6 +32,14 @@ interface RunStoreState {
   clear: () => void;
 }
 
+// Match the API when a run ends before a pending approval response arrives.
+function approvalsForRun(run: Run | null, approvals: ApprovalRequest[]): ApprovalRequest[] {
+  if (!run || !TERMINAL_RUN_STATUSES.has(run.status)) return approvals;
+  return approvals.map(approval => approval.status === "requested"
+    ? { ...approval, status: "cancelled", metadata: { ...approval.metadata, canDecide: false, viewerAllowedDecisions: [] } }
+    : approval);
+}
+
 function appendOrMergeEvents(existing: RunEvent[], incoming: RunEvent[]): RunEvent[] {
   if (incoming.length === 0) return existing;
   // Fast O(k) path when incoming events are strictly newer than existing tail (99% of SSE arrivals)
@@ -63,7 +71,7 @@ export const useRunStore = create<RunStoreState>((set, get) => {
     const approvals = await runService.getApprovals(runId);
     if (generation !== attachment || get().runId !== runId || request !== approvalRequest) return;
     approvalCommit = request;
-    set({ approvals });
+    set({ approvals: approvalsForRun(get().run, approvals) });
   };
   return {
     runId: null,
@@ -105,7 +113,7 @@ export const useRunStore = create<RunStoreState>((set, get) => {
           const finalRun = terminal ? applyTerminalEvent(observed, terminal) : observed;
           return {
             run: finalRun,
-            approvals: approvalCommit === loadedApprovalCommit ? approvals : state.approvals,
+            approvals: approvalsForRun(finalRun, approvalCommit === loadedApprovalCommit ? approvals : state.approvals),
             events,
             streamStatus: TERMINAL_RUN_STATUSES.has(finalRun.status) ? "closed" : state.streamStatus,
             error: null,
@@ -134,7 +142,7 @@ export const useRunStore = create<RunStoreState>((set, get) => {
       set((state) =>
         state.runId === runId
           ? { runId, streamStatus: "idle" }
-          : { runId, events: [], approvals: [], selectedEventId: null, streamStatus: "idle" },
+          : { runId, run: null, error: null, events: [], approvals: [], selectedEventId: null, streamStatus: "idle" },
       );
 
       const applyIncomingBatch = (batch: RunEvent[]) => {
@@ -159,6 +167,7 @@ export const useRunStore = create<RunStoreState>((set, get) => {
           let run = state.run;
           if (run) {
             for (const event of fresh) {
+              if (TERMINAL_RUN_STATUSES.has(run.status)) break;
               run = applyRunEvent(run, event);
             }
           }
@@ -169,7 +178,7 @@ export const useRunStore = create<RunStoreState>((set, get) => {
               }
             }
           }
-          return { events, run };
+          return { events, run, approvals: approvalsForRun(run, state.approvals) };
         });
         if (liveAttentionDelivery) {
           notifyLiveDeliveryOutcome(runId, liveAttentionDelivery);

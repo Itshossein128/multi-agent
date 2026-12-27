@@ -78,14 +78,15 @@ const liveClasses: Record<CanvasNodeLiveStatus, string> = {
   waiting_human: "ring-2 ring-amber-400 border-amber-400",
   completed: "ring-2 ring-emerald-400 border-emerald-400",
   failed: "ring-2 ring-red-400 border-red-400",
+  stopped: "ring-1 ring-zinc-400 border-zinc-400",
   skipped: "opacity-50 border-dashed ring-1 ring-zinc-500",
 };
 
 function LiveStatusBadge({ liveStatus, liveErrorCode, waitingApproval }: LiveWorkflowNodeDataFields) {
   const status = waitingApproval ? "waiting_human" : liveStatus;
   if (!status) return null;
-  const Icon = { idle: Circle, running: LoaderCircle, waiting_human: Clock3, completed: CheckCircle2, failed: CircleAlert, skipped: CircleMinus }[status];
-  const label = { idle: "Idle", running: "Running", waiting_human: "Waiting for approval", completed: "Completed", failed: "Failed", skipped: "Skipped" }[status];
+  const Icon = { idle: Circle, running: LoaderCircle, waiting_human: Clock3, completed: CheckCircle2, failed: CircleAlert, stopped: CircleMinus, skipped: CircleMinus }[status];
+  const label = { idle: "Idle", running: "Running", waiting_human: "Waiting for approval", completed: "Completed", failed: "Failed", stopped: "Stopped", skipped: "Skipped" }[status];
   return <div className="mt-2 flex items-center gap-1.5 border-t border-zinc-800 pt-1.5 text-xs text-zinc-200" role="status">
     <Icon aria-hidden="true" className={cn("h-3.5 w-3.5", status === "running" && "animate-spin motion-reduce:animate-none")} />
     <span>{label}{status === "failed" && liveErrorCode ? ` · ${liveErrorCode}` : ""}</span>

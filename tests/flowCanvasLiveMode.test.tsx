@@ -2,7 +2,7 @@
 import { act } from "react";
 import { FlowCanvas } from "../apps/web/src/components/workflow/FlowCanvas";
 import { useWorkflowStore } from "../apps/web/src/store/useWorkflowStore";
-import { createEmptyDefinition, createNode } from "@multi-agent/types";
+import { createAgentRecord, createToolRecord, createEmptyDefinition, createNode } from "@multi-agent/types";
 import { renderUi } from "./renderUi";
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
@@ -104,4 +104,22 @@ test("bursty tool lifecycle events commit once per bounded 32ms window without e
     expect(cleared).toHaveBeenCalledWith(handle);
     scheduled.mockRestore(); cleared.mockRestore();
   } finally { jest.useRealTimers(); }
+});
+
+test("observing a past execution shows its agent and tool even after registry edits", async () => {
+  const tool = createToolRecord({ name: "Original tool" });
+  const agent = { ...createAgentRecord({ name: "Original agent" }), tools: [tool.id] };
+  const node = createNode("agent", { x: 0, y: 0 }, { agentId: agent.id });
+  const graph = { ...createEmptyDefinition(), nodes: [node] };
+  useWorkflowStore.setState({
+    ...useWorkflowStore.getInitialState(), definition: graph,
+    agents: [{ ...agent, name: "Renamed" }], tools: [],
+  });
+  const props = { live: true, liveDefinition: graph, liveRegistry: { agents: [agent], tools: [tool] } };
+  const view = await renderUi(<FlowCanvas {...props} />);
+  expect(mockProps.nodes[0].data.agent.name).toBe("Original agent");
+  expect(mockProps.nodes[0].data.agentTools).toEqual([tool]);
+  await view.rerender(<FlowCanvas live={false} />);
+  expect(mockProps.nodes[0].data.agent.name).toBe("Renamed");
+  await view.unmount();
 });

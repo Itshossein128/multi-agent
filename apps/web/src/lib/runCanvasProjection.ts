@@ -326,24 +326,21 @@ export function finalizeCanvasProjection(
   const { run, approvals = [], isHistorical = false } = options;
   const nodeStatus = new Map(accumulator.nodeStatus);
   const waitingApprovalNodeIds = new Set<string>();
-  if (!isHistorical && run?.status === "waiting_for_human" && run.currentNodeId)
-    nodeStatus.set(run.currentNodeId, "waiting_human");
-  if (!isHistorical) {
+  const runActive = !accumulator.hasTerminalRunEvent &&
+    (isHistorical || !run || ACTIVE_RUN_STATUSES.has(run.status));
+  if (runActive && !isHistorical) {
+    if (run?.status === "waiting_for_human" && run.currentNodeId)
+      nodeStatus.set(run.currentNodeId, "waiting_human");
     for (const approval of approvals)
-      if (approval.status === "requested") {
-        nodeStatus.set(approval.nodeId, "waiting_human");
-        waitingApprovalNodeIds.add(approval.nodeId);
-      }
+      if (approval.status === "requested") nodeStatus.set(approval.nodeId, "waiting_human");
   }
-  for (const [id, status] of nodeStatus)
-    if (status === "waiting_human")
+  for (const [id, status] of nodeStatus) {
+    // Cancellation can end a run without a final event for each active node.
+    if (!runActive && (status === "running" || status === "waiting_human"))
+      nodeStatus.set(id, "stopped");
+    else if (status === "waiting_human")
       waitingApprovalNodeIds.add(id);
-
-  const runActive = isHistorical
-    ? !accumulator.hasTerminalRunEvent
-    : run
-      ? ACTIVE_RUN_STATUSES.has(run.status)
-      : !accumulator.hasTerminalRunEvent;
+  }
 
   const nodeTelemetry = new Map<string, NodeLiveTelemetry>();
   for (const [id, acc] of accumulator.telemetryAccByNode) {

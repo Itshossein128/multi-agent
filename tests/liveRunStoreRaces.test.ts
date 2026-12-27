@@ -62,3 +62,17 @@ test.each(["human_approval.needs_clarification", "human_approval.rejection_halt"
  useRunStore.getState().attach("r"); mockStreams.get("r")!.onEvent({ ...event("r"), type }); await flush();
  expect(runService.getApprovals).toHaveBeenCalledWith("r");
 });
+
+test("late approval data and replayed pause cannot reopen a cancelled run", async () => {
+  (runService.getRun as jest.Mock).mockResolvedValueOnce({ id: "r", workflowId: "w", status: "running" });
+  (runService.getApprovals as jest.Mock).mockResolvedValue([approval("r")]);
+  await useRunStore.getState().load("r");
+  useRunStore.getState().attach("r");
+  const stream = mockStreams.get("r")!;
+  stream.onEvent(event("r"));
+  stream.onEvent({ ...event("r", 3), type: "run.cancelled" });
+  stream.onEvent({ ...event("r", 2), type: "run.paused" });
+  await flush();
+  expect(useRunStore.getState().run?.status).toBe("cancelled");
+  expect(useRunStore.getState().approvals[0]?.status).toBe("cancelled");
+});

@@ -24,6 +24,7 @@ export function useLiveCanvasSession(): LiveCanvasController & {
   useEffect(() => { query.current = searchQuery; }, [searchQuery]);
   const [attachedRunId, setAttachedRunId] = useState<string | null>(search.get("runId"));
   const [liveDefinition, setLiveDefinition] = useState<WorkflowDefinition | null>(null);
+  const [liveRegistry, setLiveRegistry] = useState<LiveCanvasController["liveRegistry"]>(null);
   const [selectedInspectNodeId, selectInspectNode] = useState<string | null>(search.get("focusNode"));
   const [error, setError] = useState<string | null>(null);
   const close = useRef<(() => void) | null>(null);
@@ -49,6 +50,7 @@ export function useLiveCanvasSession(): LiveCanvasController & {
     close.current = null;
     useRunStore.getState().clear();
     setAttachedRunId(runId);
+    setLiveRegistry(null);
     setLiveDefinition(snapshot ?? null);
     setError(null);
     selectInspectNode(null);
@@ -68,6 +70,7 @@ export function useLiveCanvasSession(): LiveCanvasController & {
       if (ticket === generation.current) {
         resolved = result.workflow;
         setLiveDefinition(result.workflow);
+        setLiveRegistry({ agents: result.agents ?? [], tools: result.tools ?? [] });
       }
     }
     catch {
@@ -96,11 +99,12 @@ export function useLiveCanvasSession(): LiveCanvasController & {
     close.current = null;
     useRunStore.getState().clear();
     setAttachedRunId(null);
+    setLiveRegistry(null);
     setLiveDefinition(null);
     selectInspectNode(null);
     setError(null);
     syncUrl();
   }, [syncUrl]);
   useEffect(() => () => { ++generation.current; activeRun.current = null; close.current?.(); useRunStore.getState().clear(); }, []);
-  return { mode: attachedRunId ? "live" : "design", attachedRunId, liveDefinition, selectedInspectNodeId, enterLive, exitLive, attachExistingRun, selectInspectNode, error };
+  return { mode: attachedRunId ? "live" : "design", attachedRunId, liveDefinition, liveRegistry, selectedInspectNodeId, enterLive, exitLive, attachExistingRun, selectInspectNode, error };
 }

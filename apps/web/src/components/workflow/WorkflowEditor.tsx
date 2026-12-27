@@ -158,6 +158,10 @@ function WorkflowEditorContent() {
     void Promise.resolve(runService.getRunCheckpoints?.(session.attachedRunId)).then((value) => { if (value) setCheckpoints(value); }).catch(() => setCheckpoints(null));
   }, [live, session.attachedRunId, run?.status]);
 
+  useEffect(() => {
+    setInlineAgentDrawer(null);
+  }, [requestedWorkflowId]);
+
   // Initial load
   useEffect(() => {
     focused.current = false;
@@ -299,6 +303,7 @@ function WorkflowEditorContent() {
                 <FlowCanvas
                   live={live}
                   liveDefinition={liveDefinition}
+                  liveRegistry={session.liveRegistry}
                   selectedInspectNodeId={session.selectedInspectNodeId}
                   onInspectNode={selectInspectNode}
                   replayProjection={live ? replay.projection : null}
@@ -312,6 +317,7 @@ function WorkflowEditorContent() {
                     node={(liveDefinition ?? definition).nodes.find(node => node.id === session.selectedInspectNodeId)}
                     onClose={closeInspector}
                     eventsOverride={replay.prefixEvents}
+                    isHistorical={replay.isHistorical}
                     onJumpToSequence={replay.jumpToSequence}
                     checkpoints={checkpoints?.checkpoints}
                     forkEligible={Boolean(checkpoints?.forkEligible)}
@@ -329,7 +335,7 @@ function WorkflowEditorContent() {
                     open={Boolean(playgroundNode)}
                     workflowId={(liveDefinition ?? definition).id}
                     node={playgroundNode}
-                    isWorkflowDirty={isDirty}
+                    isWorkflowDirty={isDirty && (!live || liveDefinition?.id === definition.id)}
                     onSaveWorkflow={saveWorkflow}
                     onClose={() => setPlaygroundNodeId(null)}
                   />
@@ -379,6 +385,8 @@ function WorkflowEditorContent() {
                   readOnly={isViewer}
                   onClose={() => setInlineAgentDrawer(null)}
                   onSaved={(saved, context) => {
+                    const current = useWorkflowStore.getState();
+                    if (current.loadState !== "ready" || current.definition.id !== definition.id) return;
                     if (context.mode === "create" && context.nodeId) {
                       bindNewAgentToNode(saved, context.nodeId);
                     } else {
@@ -390,12 +398,14 @@ function WorkflowEditorContent() {
                   }}
                   cloneAgentAction={cloneAgentForNode}
                   onClonedForStep={(cloned, nodeId) => {
+                    const current = useWorkflowStore.getState();
+                    if (current.loadState !== "ready" || current.definition.id !== definition.id) return;
                     setInlineAgentDrawer({ mode: "edit", agentId: cloned.id, nodeId });
                   }}
                 />
               )}
             </div>
-            {live && session.attachedRunId ? <LiveRunTray runId={session.attachedRunId} definition={liveDefinition ?? definition} onRetarget={session.enterLive} onJumpToEvent={replay.jumpToEvent} /> : <StatusBar />}
+            {live && session.attachedRunId ? <LiveRunTray runId={session.attachedRunId} definition={liveDefinition} onRetarget={session.enterLive} onJumpToEvent={replay.jumpToEvent} /> : <StatusBar />}
           </>
         )}
       </div>

@@ -50,6 +50,7 @@ export function NodeExecutionInspector({
   node,
   onClose,
   eventsOverride,
+  isHistorical = Boolean(eventsOverride),
   onJumpToSequence,
   checkpoints,
   forkEligible,
@@ -61,6 +62,7 @@ export function NodeExecutionInspector({
   node?: WorkflowNode;
   onClose: () => void;
   eventsOverride?: readonly RunEvent[];
+  isHistorical?: boolean;
   onJumpToSequence?: (sequence: number) => void;
   checkpoints?: readonly RunCheckpointEntry[];
   forkEligible?: boolean;
@@ -83,8 +85,8 @@ export function NodeExecutionInspector({
   const run = useRunStore((state) => state.run);
   const approvals = useRunStore(useShallow((state) => state.approvals.filter((approval) => approval.nodeId === nodeId)));
   const view = useMemo(
-    () => buildNodeExecutionView(nodeId, { events: sourceEvents, run, approvals, isHistorical: Boolean(eventsOverride) }, node),
-    [nodeId, sourceEvents, run, approvals, node, eventsOverride],
+    () => buildNodeExecutionView(nodeId, { events: sourceEvents, run, approvals, isHistorical }, node),
+    [nodeId, sourceEvents, run, approvals, node, isHistorical],
   );
   const [selectedAttempt, setSelectedAttempt] = useState<number | undefined>(view.activeAttemptNumber);
   useEffect(() => {
@@ -93,8 +95,8 @@ export function NodeExecutionInspector({
   const attempt = view.attempts.find((item) => item.attempt === selectedAttempt) ?? view.attempts.at(-1);
   const display = attempt ?? view;
   const topologyHints = useMemo(
-    () => projectRunCanvas({ events: topologyEvents, run, approvals, isHistorical: Boolean(eventsOverride) }).topologyHints,
-    [topologyEvents, run, approvals, eventsOverride],
+    () => projectRunCanvas({ events: topologyEvents, run, approvals, isHistorical }).topologyHints,
+    [topologyEvents, run, approvals, isHistorical],
   );
   const iteration = topologyHints?.iterationByNodeId?.[nodeId];
   const subgraphFrame = topologyHints?.subgraphFrames?.find((frame) => frame.parentNodeId === nodeId);

@@ -918,6 +918,7 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
             node={definition.nodes.find((node) => node.id === selectedNodeId)}
             onClose={() => setSelectedNodeId(null)}
             eventsOverride={replay.prefixEvents}
+            isHistorical={replay.isHistorical}
             onJumpToSequence={replay.jumpToSequence}
             checkpoints={checkpoints?.checkpoints}
             forkEligible={Boolean(checkpoints?.forkEligible)}

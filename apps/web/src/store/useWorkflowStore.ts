@@ -252,7 +252,7 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     },
 
     saveWorkflow: async () => {
-      if (get().saveState === "saving") return;
+      if (get().loadState !== "ready" || get().saveState === "saving") return;
       const { definition, agents, tools } = get();
       const sequence = loadSequence;
       set({ saveState: "saving", saveError: null });
@@ -393,15 +393,18 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     },
 
     addAgentAndNode: async (position) => {
-      pushHistory();
+      const sequence = loadSequence;
       set({ saveError: null });
       let agent: AgentRecord;
       try {
         agent = await workflowService.createAgent({ name: "New Agent" });
       } catch (error) {
+        if (sequence !== loadSequence) return;
         set({ saveError: error instanceof Error ? error.message : "Failed to create agent" });
         return;
       }
+      if (sequence !== loadSequence) return;
+      pushHistory();
       const pos = resolveNodePosition(position, get().flowHelpers);
       const node = createNode("agent", pos, { agentId: agent.id });
       set((state) => ({ agents: [...state.agents, agent] }));
@@ -422,15 +425,18 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     },
 
     addToolAndNode: async (position) => {
-      pushHistory();
+      const sequence = loadSequence;
       set({ saveError: null });
       let tool: ToolRecord;
       try {
         tool = await workflowService.createTool({ name: "New Tool" });
       } catch (error) {
+        if (sequence !== loadSequence) return;
         set({ saveError: error instanceof Error ? error.message : "Failed to create tool" });
         return;
       }
+      if (sequence !== loadSequence) return;
+      pushHistory();
       const pos = resolveNodePosition(position, get().flowHelpers);
       const node = createNode("tool", pos, { toolId: tool.id });
       set((state) => ({ tools: [...state.tools, tool] }));
@@ -731,7 +737,9 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
     },
 
     cloneAgentForNode: async (agentId, nodeId) => {
+      const sequence = loadSequence;
       const cloned = await workflowService.duplicateAgent(agentId);
+      if (sequence !== loadSequence) return cloned;
       pushHistory();
       set((state) => {
         const exists = state.agents.some((item) => item.id === cloned.id);

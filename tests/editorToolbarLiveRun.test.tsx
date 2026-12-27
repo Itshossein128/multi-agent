@@ -32,7 +32,7 @@ test("Run stays disabled on an empty canvas after loading", async () => {
 
 test("Run persists snapshot and enters Live on the editor", async () => {
   useWorkflowStore.setState({ ...useWorkflowStore.getInitialState(), definition: runnableWorkflow(), loadState: "ready", issues: [] });
-  const session = { mode: "design" as const, enterLive: mockEnter, exitLive: jest.fn() };
+  const session = { mode: "design" as const, liveDefinition: null, enterLive: mockEnter, exitLive: jest.fn() };
   const view = await renderUi(<EditorToolbar session={session}/>);
   const button = [...view.container.querySelectorAll("button")].find(b => b.textContent === "Run")!;
   await act(async () => button.click());
@@ -45,7 +45,7 @@ test("Run persists snapshot and enters Live on the editor", async () => {
 
 test("Run is disabled until the requested workflow has finished loading", async () => {
  useWorkflowStore.setState({ ...useWorkflowStore.getInitialState(), definition: runnableWorkflow(), loadState: "loading", issues: [] });
- const view = await renderUi(<EditorToolbar session={{ mode: "design", enterLive: mockEnter, exitLive: jest.fn() }} />);
+ const view = await renderUi(<EditorToolbar session={{ mode: "design", liveDefinition: null, enterLive: mockEnter, exitLive: jest.fn() }} />);
  const run = [...view.container.querySelectorAll("button")].find(button => button.textContent === "Run")!;
  expect(run.disabled).toBe(true);
  act(() => useWorkflowStore.setState({ loadState: "ready" })); expect(run.disabled).toBe(false);
@@ -56,7 +56,7 @@ test("New Run from Live confirms before replacing the attached observation", asy
   useWorkflowStore.setState({ ...useWorkflowStore.getInitialState(), definition: runnableWorkflow(), loadState: "ready", issues: [] });
   const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
   (runService.startRun as jest.Mock).mockResolvedValueOnce({ runId: "r2" });
-  const view = await renderUi(<EditorToolbar session={{ mode: "live", enterLive: mockEnter, exitLive: jest.fn() }} />);
+  const view = await renderUi(<EditorToolbar session={{ mode: "live", liveDefinition: useWorkflowStore.getState().definition, enterLive: mockEnter, exitLive: jest.fn() }} />);
   const button = [...view.container.querySelectorAll("button")].find(b => b.textContent === "New Run")!;
   expect(button.disabled).toBe(false);
   await act(async () => button.click());
@@ -72,10 +72,25 @@ test("declining the Live new-run confirmation does not start a run", async () =>
   const confirm = jest.spyOn(window, "confirm").mockReturnValue(false);
   mockEnter.mockClear();
   (runService.startRun as jest.Mock).mockClear();
-  const view = await renderUi(<EditorToolbar session={{ mode: "live", enterLive: mockEnter, exitLive: jest.fn() }} />);
+  const view = await renderUi(<EditorToolbar session={{ mode: "live", liveDefinition: useWorkflowStore.getState().definition, enterLive: mockEnter, exitLive: jest.fn() }} />);
   await act(async () => [...view.container.querySelectorAll("button")].find(b => b.textContent === "New Run")!.click());
   expect(runService.startRun).not.toHaveBeenCalled();
   expect(mockEnter).not.toHaveBeenCalled();
   confirm.mockRestore();
+  await view.unmount();
+});
+
+test("Live cannot launch or save an unrelated draft when following a different run", async () => {
+  const draft = { ...runnableWorkflow(), name: "Draft" };
+  const observed = { ...runnableWorkflow(), name: "Observed" };
+  const saveWorkflow = jest.fn(async () => {});
+  useWorkflowStore.setState({ ...useWorkflowStore.getInitialState(), definition: draft, loadState: "ready", isDirty: true, saveWorkflow });
+  const session = { mode: "live" as const, enterLive: mockEnter, exitLive: jest.fn(), liveDefinition: observed };
+  const view = await renderUi(<EditorToolbar session={session} />);
+  const button = [...view.container.querySelectorAll("button")].find(b => b.textContent === "New Run")!;
+  expect(button.disabled).toBe(true);
+  expect(view.container.querySelector<HTMLInputElement>('[aria-label="Workflow name"]')?.value).toBe("Observed");
+  await act(async () => button.click());
+  expect(saveWorkflow).not.toHaveBeenCalled();
   await view.unmount();
 });

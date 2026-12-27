@@ -45,3 +45,14 @@ test("multi-branch traversal retains both normal and conditional paths", () => {
     expect(edgeLiveStyle(edge, false)).toEqual({ traversed: false, liveAnimated: false });
   }
 });
+
+test("cancellation stops active nodes and pending approvals without rewriting replay history", () => {
+  const events = [event("human_approval.requested"), event("node.started", 2, {}, "other")];
+  const result = projectRunCanvas({ events: [...events, event("run.cancelled", 3)] });
+  expect(result.waitingApprovalNodeIds.size).toBe(0);
+  expect(result.nodeStatus.get("other")).toBe("stopped");
+  expect(result.nodeStatus.get("n")).toBe("stopped");
+  const earlier = projectRunCanvas({ events, isHistorical: true, run: { status: "cancelled" } as Run });
+  expect(earlier.waitingApprovalNodeIds.has("n")).toBe(true);
+  expect(earlier.nodeStatus.get("other")).toBe("running");
+});

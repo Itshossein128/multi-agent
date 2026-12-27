@@ -6,7 +6,9 @@
  */
 
 import type {
+  AgentRecord,
   ApprovalRequest,
+  ToolRecord,
   InstructionProvenanceStatus,
   NodeResultEnvelope,
   Run,
@@ -26,6 +28,7 @@ export type EditorMode = "design" | "live";
 export type CanvasNodeLiveStatus =
   | "idle"
   | "running"
+  | "stopped"
   | "waiting_human"
   | "completed"
   | "failed"
@@ -302,6 +305,7 @@ export interface LiveCanvasController {
   mode: EditorMode;
   attachedRunId: string | null;
   liveDefinition: WorkflowDefinition | null;
+  liveRegistry: { agents: AgentRecord[]; tools: ToolRecord[] } | null;
   selectedInspectNodeId: string | null;
 
   /** After successful startRun — enter Live, attach SSE, sync URL. */

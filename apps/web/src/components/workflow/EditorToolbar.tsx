@@ -68,7 +68,7 @@ function ToolButton({
   );
 }
 
-type ToolbarProps = { session?: Pick<LiveCanvasController, "mode" | "enterLive" | "exitLive"> };
+type ToolbarProps = { session?: Pick<LiveCanvasController, "mode" | "enterLive" | "exitLive" | "liveDefinition"> };
 
 export function EditorToolbar({ session }: ToolbarProps = {}) {
   const definition = useWorkflowStore(s => s.definition);
@@ -98,7 +98,9 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
   const agents = useWorkflowStore((s) => s.agents);
   const tools = useWorkflowStore((s) => s.tools);
   const issues = useWorkflowStore((s) => s.issues);
-  const name = useWorkflowStore((s) => s.definition.name);
+  const observed = live ? session.liveDefinition : null;
+  const differentWorkflow = live && observed?.id !== definition.id;
+  const name = live ? observed?.name ?? "" : definition.name;
   const isDirty = useWorkflowStore((s) => s.isDirty);
   const saveState = useWorkflowStore((s) => s.saveState);
   const canUndo = useWorkflowStore((s) => s.canUndo);
@@ -168,12 +170,12 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
           type="text"
           aria-label="Workflow name"
           value={name}
-          disabled={live}
+          disabled={live || loadState !== "ready"}
           onChange={(event) => setWorkflowName(event.target.value)}
           placeholder="Workflow name"
           className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 text-xs font-semibold text-zinc-100 placeholder-zinc-500 transition-colors hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:w-48 sm:flex-initial"
         />
-        {isDirty ? (
+        {!live && (isDirty ? (
           <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" aria-hidden="true" />
             Unsaved
@@ -182,7 +184,7 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
           <span className="shrink-0 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
             Saved
           </span>
-        )}
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -528,8 +530,8 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
         </div>
         <Button
           size="sm"
-          title={hasErrors ? "Resolve validation errors before running" : live ? "Start a new run and replace Live observation" : isDirty ? "Save changes and run" : "Run workflow"}
-          disabled={loadState !== "ready" || !nodeCount || hasErrors || isStarting || isSaving}
+          title={differentWorkflow ? "Open this workflow in Design to start a new run" : hasErrors ? "Resolve validation errors before running" : live ? "Start a new run and replace Live observation" : isDirty ? "Save changes and run" : "Run workflow"}
+          disabled={differentWorkflow || loadState !== "ready" || !nodeCount || hasErrors || isStarting || isSaving}
           onClick={async () => {
             if (live) {
               const confirmed = window.confirm(
@@ -575,7 +577,7 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
         <Button
           size="sm"
           onClick={() => saveWorkflow()}
-          disabled={live || isSaving}
+          disabled={live || loadState !== "ready" || isSaving}
           className="h-8 cursor-pointer gap-1.5 bg-indigo-600 text-xs text-white hover:bg-indigo-500"
         >
           <Save className={cn("h-3.5 w-3.5", isSaving && "animate-pulse")} aria-hidden="true" />

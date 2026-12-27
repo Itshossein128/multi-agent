@@ -38,7 +38,7 @@ import { evaluateWorkflowEdgeContracts, projectWorkflowDataflow } from "@multi-a
 
 import { useCanvasStatusSnapshot } from "./live/useCanvasStatusSnapshot";
 import { projectRunCanvas, edgeLiveStyle } from "@/lib/runCanvasProjection";
-import type { CanvasNodeLiveStatus, RunCanvasProjection } from "./live/liveCanvas.types";
+import type { CanvasNodeLiveStatus, LiveCanvasController, RunCanvasProjection } from "./live/liveCanvas.types";
 import { projectApprovalSourceHandle } from "@/lib/workflow/canvasRoutingHandles";
 import {
   createEvaluatorOptimizerConfig,
@@ -322,6 +322,7 @@ const EMPTY_LIVE_DEFINITION: WorkflowDefinition = {
 export function FlowCanvas({
   live = false,
   liveDefinition,
+  liveRegistry,
   selectedInspectNodeId,
   onInspectNode,
   replayProjection,
@@ -330,6 +331,7 @@ export function FlowCanvas({
 }: {
   live?: boolean;
   liveDefinition?: WorkflowDefinition | null;
+  liveRegistry?: LiveCanvasController["liveRegistry"];
   selectedInspectNodeId?: string | null;
   onInspectNode?: (nodeId: string) => void;
   replayProjection?: RunCanvasProjection | null;
@@ -352,8 +354,10 @@ export function FlowCanvas({
     }
     return codes;
   }, [statusEvents]);
-  const agents = useWorkflowStore((s) => s.agents);
-  const tools = useWorkflowStore((s) => s.tools);
+  const draftAgents = useWorkflowStore((s) => s.agents);
+  const draftTools = useWorkflowStore((s) => s.tools);
+  const agents = live && liveRegistry ? liveRegistry.agents : draftAgents;
+  const tools = live && liveRegistry ? liveRegistry.tools : draftTools;
   const skills = useWorkflowStore((s) => s.skills);
   const selectedNodeIds = useWorkflowStore((s) => s.selectedNodeIds);
   const selectedEdgeIds = useWorkflowStore((s) => s.selectedEdgeIds);
