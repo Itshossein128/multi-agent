@@ -161,4 +161,53 @@ describe("StepPlaygroundDrawer", () => {
     expect(aborted).toBe(true);
     await view.unmount();
   });
+
+  test("preserves sample input and result when the same node reference updates after save, and clears sourceRunId when switching nodes", async () => {
+    mockRecent.mockResolvedValue({ available: true, sourceRunId: "run-77", input: { topic: "saved-case" } });
+    mockTrial.mockResolvedValue({
+      status: "completed",
+      workflowId: "wf-1",
+      nodeId: "node-a",
+      nodeType: "agent",
+      durationMs: 12,
+      confirmed: true,
+      requiredEffects: ["model_quota"],
+      output: { summary: "ok" },
+    });
+    const nodeA1: WorkflowNode = { ...agentNode(), id: "node-a" };
+    const nodeA2: WorkflowNode = { ...nodeA1, config: { ...nodeA1.config, taskInstruction: "Updated prompt" } };
+    const nodeB: WorkflowNode = { ...agentNode(), id: "node-b" };
+    const onClose = jest.fn();
+
+    const view = await renderUi(
+      <StepPlaygroundDrawer open workflowId="wf-1" node={nodeA1} isWorkflowDirty onSaveWorkflow={async () => undefined} onClose={onClose} />,
+    );
+    await act(async () => {
+      [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Load input from recent run")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(view.container.textContent).toContain("run-77");
+    expect((view.container.querySelector("[aria-label='Step trial input']") as HTMLTextAreaElement).value).toContain("saved-case");
+
+    // Re-rendering with a new object reference for the same node ID (e.g. after Save Workflow First) keeps the user's input
+    await view.rerender(
+      <StepPlaygroundDrawer open workflowId="wf-1" node={nodeA2} isWorkflowDirty={false} onSaveWorkflow={async () => undefined} onClose={onClose} />,
+    );
+    expect((view.container.querySelector("[aria-label='Step trial input']") as HTMLTextAreaElement).value).toContain("saved-case");
+    expect(view.container.textContent).toContain("run-77");
+
+    // Switching to a different node clears stale sourceRunId and resets input
+    await view.rerender(
+      <StepPlaygroundDrawer open workflowId="wf-1" node={nodeB} isWorkflowDirty={false} onSaveWorkflow={async () => undefined} onClose={onClose} />,
+    );
+    expect(view.container.textContent).not.toContain("run-77");
+    expect((view.container.querySelector("[aria-label='Step trial input']") as HTMLTextAreaElement).value).not.toContain("saved-case");
+
+    // Escape closes the drawer
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await view.unmount();
+  });
 });

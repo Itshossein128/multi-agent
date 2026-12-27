@@ -119,6 +119,35 @@ async function collectWorkflowAgents(
   return [...byId.values()];
 }
 
+function finiteTokenCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+async function collectSubgraphAgents(
+  deps: StepTrialDependencies,
+  childWorkflowId: string,
+  principal: RequestPrincipal,
+  seed: AgentRecord[],
+  depth = 0,
+  seen = new Set<string>(),
+): Promise<AgentRecord[]> {
+  if (!deps.studioStore || !childWorkflowId || depth > MAX_SUBGRAPH_DEPTH || seen.has(childWorkflowId)) {
+    return seed;
+  }
+  seen.add(childWorkflowId);
+  const child = await deps.studioStore.getWorkflow(childWorkflowId, principal);
+  if (!child) return seed;
+  let merged = await collectWorkflowAgents(deps, child, principal, seed);
+  for (const childNode of child.nodes) {
+    if (childNode.type !== "subgraph") continue;
+    const nestedId = (childNode.config as SubgraphNodeConfig).workflowId;
+    if (nestedId) {
+      merged = await collectSubgraphAgents(deps, nestedId, principal, merged, depth + 1, seen);
+    }
+  }
+  return merged;
+}
+
 async function classifyStepTrialEffectsDeep(
   deps: StepTrialDependencies,
   node: WorkflowNode,
@@ -360,6 +389,7 @@ async function executeAgentTrial(
     },
     runId: trialRunId,
   });
+  const toolCallNames = new Map<string, string>();
   try {
     for await (const event of deps.agentRuntime.execute({
       agent,
@@ -394,20 +424,54 @@ async function executeAgentTrial(
       const payload = payloadRecord(event.payload);
       if (event.type === "llm.completed") {
         const usage = payloadRecord(payload.usage ?? payload);
+        const promptTokens =
+          finiteTokenCount(usage.promptTokens) ??
+          finiteTokenCount(usage.prompt_tokens) ??
+          finiteTokenCount(usage.inputTokens) ??
+          finiteTokenCount(usage.input_tokens);
+        const completionTokens =
+          finiteTokenCount(usage.completionTokens) ??
+          finiteTokenCount(usage.completion_tokens) ??
+          finiteTokenCount(usage.outputTokens) ??
+          finiteTokenCount(usage.output_tokens);
+        const totalTokens =
+          finiteTokenCount(usage.totalTokens) ??
+          finiteTokenCount(usage.total_tokens) ??
+          (promptTokens !== undefined || completionTokens !== undefined
+            ? (promptTokens ?? 0) + (completionTokens ?? 0)
+            : undefined);
         llmUsage = {
           model: typeof payload.model === "string" ? payload.model : undefined,
-          promptTokens: typeof usage.promptTokens === "number" ? usage.promptTokens : undefined,
-          completionTokens: typeof usage.completionTokens === "number" ? usage.completionTokens : undefined,
-          totalTokens: typeof usage.totalTokens === "number" ? usage.totalTokens : undefined,
+          promptTokens,
+          completionTokens,
+          totalTokens,
           durationMs: typeof payload.durationMs === "number" ? payload.durationMs : undefined,
         };
       }
+      if (event.type === "tool.started") {
+        const callId = typeof payload.toolCallId === "string" ? payload.toolCallId : undefined;
+        const name =
+          typeof payload.toolName === "string"
+            ? payload.toolName
+            : typeof payload.name === "string"
+              ? payload.name
+              : undefined;
+        if (callId && name) toolCallNames.set(callId, name);
+      }
       if (event.type === "tool.completed" || event.type === "tool.failed") {
         const toolId = typeof payload.toolId === "string" ? payload.toolId : undefined;
+        const callId = typeof payload.toolCallId === "string" ? payload.toolCallId : undefined;
+        const resolvedName =
+          typeof payload.toolName === "string"
+            ? payload.toolName
+            : typeof payload.name === "string"
+              ? payload.name
+              : (callId ? toolCallNames.get(callId) : undefined) ?? toolId ?? "tool";
         toolCalls.push({
           toolId,
-          name: typeof payload.name === "string" ? payload.name : toolId ?? "tool",
+          name: resolvedName,
           status: event.type === "tool.completed" ? "completed" : "failed",
+          durationMs: typeof payload.durationMs === "number" ? payload.durationMs : undefined,
           error: typeof payload.error === "string" ? payload.error : undefined,
         });
       }
@@ -572,10 +636,11 @@ export async function executeStepTrial(
     if (node.type === "subgraph") {
       if (!deps.studioStore) throw new ApiError(404, "Workflow not found.");
       const config = node.config as SubgraphNodeConfig;
+      const subgraphAgents = await collectSubgraphAgents(deps, config.workflowId, principal, agents);
       const runner = createStudioSubgraphRunner({
         studioStore: deps.studioStore,
         principal: { userId: principal.userId, tenantId: principal.tenantId },
-        agents,
+        agents: subgraphAgents,
         tools,
         skills,
         baseOptions: {

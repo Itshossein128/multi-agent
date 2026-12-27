@@ -398,4 +398,73 @@ describe("single-step playground service", () => {
       "approval_notification",
     ]));
   });
+
+  test("extracts snake_case API token usage and tool call metadata, and loads child-only agents for subgraph trials", async () => {
+    const { studioStore, workflow, nodes } = await seedStudio();
+    const store = new InMemoryRunStore();
+    const childOnlyAgent = {
+      ...createAgentRecord({ name: "Child Specialist", backend: { type: "api", provider: "openai", model: "gpt-child" } }),
+      id: "agent-child-only",
+    };
+    await studioStore.saveAgent({ ...childOnlyAgent, ownerId: principal.userId, tenantId: principal.tenantId }, principal);
+
+    const childIn = createNode("input", { x: 0, y: 0 });
+    const childStep = createNode("agent", { x: 1, y: 0 }, { agentId: childOnlyAgent.id });
+    const childOut = createNode("output", { x: 2, y: 0 });
+    const childWf: WorkflowDefinition = {
+      ...createEmptyDefinition("Child With Agent"),
+      id: "wf-child-with-agent",
+      nodes: [childIn, childStep, childOut],
+      edges: [
+        createEdge({ source: childIn.id, target: childStep.id }),
+        createEdge({ source: childStep.id, target: childOut.id }),
+      ],
+    };
+    await studioStore.saveWorkflow({ ...childWf, ownerId: principal.userId, tenantId: principal.tenantId }, principal);
+    await studioStore.saveWorkflow({
+      ...workflow,
+      nodes: workflow.nodes.map((n) => (n.id === nodes.subgraph.id ? { ...n, config: { workflowId: childWf.id } } : n)),
+      ownerId: principal.userId,
+      tenantId: principal.tenantId,
+    }, principal);
+
+    const runtime = {
+      async *execute(input: { agent: AgentRecord }) {
+        yield { type: "tool.started" as const, timestamp: nowIso(), payload: { toolCallId: "tc-1", toolId: "tool-echo", name: "Echo" } };
+        yield { type: "tool.completed" as const, timestamp: nowIso(), payload: { toolCallId: "tc-1", toolId: "tool-echo", durationMs: 7 } };
+        yield {
+          type: "llm.completed" as const,
+          timestamp: nowIso(),
+          payload: { model: input.agent.backend.type === "api" ? input.agent.backend.model : "unknown", usage: { input_tokens: 42, output_tokens: 18, total_tokens: 60 }, durationMs: 15 },
+        };
+        yield { type: "agent.completed" as const, timestamp: nowIso(), payload: { content: `done-by-${input.agent.id}` } };
+      },
+    };
+    const deps = { store, studioStore, agentRuntime: runtime };
+
+    const agentTrial = await executeStepTrial(
+      deps,
+      { workflowId: workflow.id, nodeId: nodes.writer.id, input: { topic: "usage-check" }, confirmLiveSideEffects: true },
+      principal,
+    );
+    expect(agentTrial.status).toBe("completed");
+    expect(agentTrial.llmUsage).toEqual({
+      model: "gpt-test",
+      promptTokens: 42,
+      completionTokens: 18,
+      totalTokens: 60,
+      durationMs: 15,
+    });
+    expect(agentTrial.toolCalls).toEqual([
+      { toolId: "tool-echo", name: "Echo", status: "completed", durationMs: 7, error: undefined },
+    ]);
+
+    const subTrial = await executeStepTrial(
+      deps,
+      { workflowId: workflow.id, nodeId: nodes.subgraph.id, input: { topic: "child-agent" }, confirmLiveSideEffects: true },
+      principal,
+    );
+    expect(subTrial.status).toBe("completed");
+    expect(subTrial.output).toEqual({ content: "done-by-agent-child-only" });
+  });
 });

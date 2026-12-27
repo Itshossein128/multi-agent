@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { StepTrialResponse, WorkflowNode } from "@multi-agent/types";
 import { isStepTrialRunnableNodeType, STEP_TRIAL_UNSUPPORTED_NODE_TYPES } from "@multi-agent/types";
 import { runService } from "@/services/runService";
@@ -38,22 +38,41 @@ export function StepPlaygroundDrawer({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const previousNodeIdRef = useRef<string>(node.id);
+  const inputFieldId = useId();
   const unsupported = (STEP_TRIAL_UNSUPPORTED_NODE_TYPES as readonly string[]).includes(node.type);
 
+  // Reset playground state only when switching to a different node, not when the
+  // same node's object reference updates (e.g. after clicking "Save Workflow First").
   useEffect(() => {
+    if (previousNodeIdRef.current === node.id) return;
+    previousNodeIdRef.current = node.id;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBusy(false);
     setInputText(defaultInput(node));
     setResult(null);
     setError(null);
     setUseLastSaved(false);
     setRecentAvailable(null);
+    setSourceRunId(undefined);
   }, [node]);
 
   useEffect(() => {
     if (!open) {
       abortRef.current?.abort();
       abortRef.current = null;
+      return;
     }
-  }, [open]);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   const parsedInput = useMemo(() => {
     try {
@@ -129,10 +148,21 @@ export function StepPlaygroundDrawer({
                 </div>
               </div>
             )}
-            <label className="block space-y-1">
-              <span>Sample input (text or JSON)</span>
-              <textarea aria-label="Step trial input" className="h-36 w-full rounded border border-zinc-700 bg-zinc-900 p-2 font-mono text-[11px]" value={inputText} onChange={(event) => setInputText(event.target.value)} />
-            </label>
+            <div className="space-y-1">
+              <label htmlFor={inputFieldId} className="block text-zinc-200">
+                Sample input (text or JSON)
+              </label>
+              <textarea
+                id={inputFieldId}
+                aria-label="Step trial input"
+                className="h-36 w-full rounded border border-zinc-700 bg-zinc-900 p-2 font-mono text-[11px]"
+                value={inputText}
+                onChange={(event) => {
+                  setInputText(event.target.value);
+                  setSourceRunId(undefined);
+                }}
+              />
+            </div>
             <button type="button" className="rounded border border-zinc-700 px-2 py-1" onClick={() => void loadRecent()}>Load input from recent run</button>
             {sourceRunId && <p role="status" className="text-zinc-400">Reused input from run {sourceRunId}</p>}
             {recentAvailable === false && <p role="status" className="text-zinc-400">No recent run input is available for this step.</p>}
