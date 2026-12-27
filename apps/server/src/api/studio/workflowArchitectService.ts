@@ -15,6 +15,7 @@ import {
   isWorkflowArchetypeValid,
   nowIso,
   uid,
+  validateAgent,
   type AgentNodeConfig,
   type AgentRecord,
   type CommittedRoleBinding,
@@ -108,23 +109,92 @@ function sanitizeRoleBindings(
   validAgentIds: Set<string>,
   validToolIds: Set<string>,
 ): ScaffoldRoleBinding[] {
-  return bindings.map((binding) => {
-    const matched = binding.matchedAgentId && validAgentIds.has(binding.matchedAgentId)
-      ? binding.matchedAgentId
-      : undefined;
-    const proposedAgent: ProposedAgentSpec | undefined = binding.proposedAgent
-      ? {
-          ...binding.proposedAgent,
-          tools: binding.proposedAgent.tools.filter((id) => validToolIds.has(id)),
-        }
-      : undefined;
-    return {
-      ...binding,
-      matchedAgentId: matched,
-      recommendedMode: matched ? "existing" : "create",
-      proposedAgent,
-    };
+  return bindings
+    .filter((binding): binding is ScaffoldRoleBinding => Boolean(binding && typeof binding === "object"))
+    .map((binding) => {
+      const nodeIds = Array.isArray(binding.nodeIds)
+        ? binding.nodeIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        : [];
+      const matched = binding.matchedAgentId && validAgentIds.has(binding.matchedAgentId)
+        ? binding.matchedAgentId
+        : undefined;
+      const proposedTools = Array.isArray(binding.proposedAgent?.tools)
+        ? binding.proposedAgent.tools.filter((id): id is string => typeof id === "string" && validToolIds.has(id))
+        : [];
+      const proposedAgent: ProposedAgentSpec | undefined = binding.proposedAgent
+        ? {
+            ...binding.proposedAgent,
+            tools: proposedTools,
+          }
+        : undefined;
+      return {
+        ...binding,
+        nodeIds,
+        matchedAgentId: matched,
+        recommendedMode: matched ? "existing" : "create",
+        proposedAgent,
+      };
+    });
+}
+
+function isProposedAgentSpecValid(spec: ProposedAgentSpec | undefined): boolean {
+  if (!spec || typeof spec !== "object") return false;
+  if (typeof spec.name !== "string" || !spec.name.trim()) return false;
+  if (!spec.backend || typeof spec.backend !== "object") return false;
+  const candidate = createAgentRecord({
+    name: spec.name.trim(),
+    description: typeof spec.description === "string" ? spec.description : "",
+    systemPrompt: typeof spec.systemPrompt === "string" ? spec.systemPrompt : "",
+    backend: spec.backend,
+    executionMode: spec.executionMode,
+    maxToolSteps: spec.maxToolSteps,
+    tools: Array.isArray(spec.tools) ? spec.tools : [],
   });
+  return validateAgent(candidate).length === 0;
+}
+
+function isModelDraftUsable(
+  workflow: WorkflowDefinition,
+  roleBindings: ScaffoldRoleBinding[],
+  tenantAgents: readonly AgentRecord[],
+  tenantTools: readonly ToolRecord[],
+  validAgentIds: Set<string>,
+): boolean {
+  if (archetypeConflictMessage(workflow)) return false;
+  const issues = validateWorkflow(workflow, [...tenantAgents], runtimeGuardrailsFromEnvironment(), [...tenantTools]);
+  // In a pre-commit scaffold, only MISSING_AGENT_CONFIG on unbound agent nodes is expected;
+  // any structural, completeness, archetype, topology, or tool error must fall back.
+  const unexpectedErrors = issues.filter(
+    (issue) => issue.level === "error" && issue.code !== "MISSING_AGENT_CONFIG",
+  );
+  if (unexpectedErrors.length > 0) return false;
+
+  const bindingByNodeId = new Map<string, ScaffoldRoleBinding>();
+  const bindingByRoleKey = new Map<string, ScaffoldRoleBinding>();
+  for (const binding of roleBindings) {
+    if (typeof binding.roleKey === "string" && binding.roleKey.trim()) {
+      bindingByRoleKey.set(binding.roleKey.trim(), binding);
+    }
+    for (const nodeId of binding.nodeIds) {
+      bindingByNodeId.set(nodeId, binding);
+    }
+  }
+
+  for (const node of workflow.nodes) {
+    if (node.type !== "agent") continue;
+    const cfg = node.config as AgentNodeConfig;
+    if (cfg.agentId && validAgentIds.has(cfg.agentId)) continue;
+    const roleKey = (node as unknown as { metadata?: { roleKey?: string } }).metadata?.roleKey;
+    const binding =
+      bindingByNodeId.get(node.id) ??
+      (typeof roleKey === "string" ? bindingByRoleKey.get(roleKey) : undefined);
+    if (!binding) return false;
+    const hasExistingMatch = Boolean(binding.matchedAgentId && validAgentIds.has(binding.matchedAgentId));
+    if (!hasExistingMatch && !isProposedAgentSpecValid(binding.proposedAgent)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export class WorkflowArchitectService {
@@ -231,13 +301,33 @@ export class WorkflowArchitectService {
           tools: tenantTools,
           principal,
         });
-        assertNoCredentials(candidate.workflow);
-        const validatedDef = deserializeWorkflowDefinition(candidate.workflow);
-        const conflict = archetypeConflictMessage(validatedDef);
-        const blocking = validateWorkflow(validatedDef, tenantAgents, runtimeGuardrailsFromEnvironment(), tenantTools)
-          .filter((i) => i.level === "error" && SAVE_BLOCKING_ISSUE_CODES.has(i.code));
-        if (!conflict && blocking.length === 0) {
-          draftOutput = { ...candidate, workflow: validatedDef };
+        assertNoCredentials(candidate);
+        const validatedDef = deserializeWorkflowDefinition({
+          ...candidate.workflow,
+          id: uid("wf"),
+        });
+        const sanitizedBindings = sanitizeRoleBindings(candidate.roleBindings, validAgentIds, validToolIds);
+        if (isModelDraftUsable(validatedDef, sanitizedBindings, tenantAgents, tenantTools, validAgentIds)) {
+          const matchedByNodeId = new Map<string, string>();
+          for (const binding of sanitizedBindings) {
+            if (!binding.matchedAgentId) continue;
+            for (const nodeId of binding.nodeIds) {
+              matchedByNodeId.set(nodeId, binding.matchedAgentId);
+            }
+          }
+          const normalizedDef: WorkflowDefinition = {
+            ...validatedDef,
+            nodes: validatedDef.nodes.map((node) => {
+              if (node.type !== "agent") return node;
+              const cfg = node.config as AgentNodeConfig;
+              if (cfg.agentId && validAgentIds.has(cfg.agentId)) return node;
+              return {
+                ...node,
+                config: { ...cfg, agentId: matchedByNodeId.get(node.id) ?? null },
+              };
+            }),
+          };
+          draftOutput = { ...candidate, workflow: normalizedDef, roleBindings: sanitizedBindings };
           generationMode = "model";
           modelDisclosure = {
             usedModel: true,
@@ -326,7 +416,11 @@ export class WorkflowArchitectService {
         tx.listAgents(principal),
         tx.listTools(principal),
       ]);
-      const validTools = new Set(tools.filter((t) => !t.isSystem || t.enabled !== false).map((t) => t.id));
+      const validTools = new Set(
+        tools
+          .filter((t) => !t.isSystem && t.enabled !== false && (!t.tenantId || t.tenantId === principal.tenantId))
+          .map((t) => t.id),
+      );
       const existingById = new Map(existingAgents.map((a) => [a.id, a]));
       const agentService = new AgentService(tx);
       const createdAgents: AgentRecord[] = [];
@@ -348,12 +442,17 @@ export class WorkflowArchitectService {
           }
           resolvedAgentId = agent.id;
         } else if (binding.mode === "create") {
+          if (!binding.agent || typeof binding.agent !== "object") {
+            throw new ApiError(400, `Proposed agent specification is required for role "${binding.roleKey}".`);
+          }
           assertNoCredentials(binding.agent);
           const agentName = binding.agent.name?.trim();
           if (!agentName) {
             throw new ApiError(400, `Proposed agent for role "${binding.roleKey}" is missing a name.`);
           }
-          const filteredTools = (binding.agent.tools ?? []).filter((toolId) => validTools.has(toolId));
+          const filteredTools = (Array.isArray(binding.agent.tools) ? binding.agent.tools : []).filter(
+            (toolId) => validTools.has(toolId),
+          );
           const created = await agentService.createNew(
             {
               ...createAgentRecord({
@@ -404,7 +503,10 @@ export class WorkflowArchitectService {
 
       const finalWorkflow: WorkflowDefinition = {
         ...baseWorkflow,
-        id: baseWorkflow.id || uid("wf"),
+        // Always mint a fresh workflow ID on commit so draft/client-supplied IDs
+        // (such as "wf-draft" or an existing workflow ID) can never overwrite an
+        // existing workflow or collide across users/tenants.
+        id: uid("wf"),
         name: trimmedName,
         nodes: boundNodes,
         ownerId: principal.userId,

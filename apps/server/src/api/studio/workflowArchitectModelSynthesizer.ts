@@ -154,9 +154,10 @@ export function createWorkflowArchitectModelSynthesizer(
       "You are the Multi-Agent Studio Workflow Architect.",
       "Design a valid multi-agent workflow scaffold as STRICT JSON only (no markdown prose).",
       "Reuse existing enabled agents from the catalog when their role matches; otherwise propose new agents.",
+      "Include exactly one input node, one output node, valid archetypeConfig matching archetype, and roleBindings covering every agent node.",
       "Never include secrets, API keys, or credentials.",
       "Required JSON shape:",
-      '{"suggestedName":"string","archetype":"linear-pipeline|hierarchical-supervisor|evaluator-optimizer|autonomous-swarm","rationale":"string","workflow":{"id":"wf-draft","name":"string","archetype":"...","nodes":[...],"edges":[...]},"roleBindings":[{"roleKey":"string","roleLabel":"string","nodeIds":["node-id"],"recommendedMode":"existing|create","matchedAgentId":"optional-id","matchReason":"optional","proposedAgent":{"roleKey":"string","name":"string","description":"string","systemPrompt":"string","backend":{"type":"api","provider":"openai","model":"gpt-4o-mini"},"tools":[]}}]}',
+      '{"suggestedName":"string","archetype":"linear-pipeline|hierarchical-supervisor|evaluator-optimizer|autonomous-swarm","rationale":"string","workflow":{"name":"string","archetype":"...","archetypeConfig":{"category":"..."},"nodes":[...],"edges":[...]},"roleBindings":[{"roleKey":"string","roleLabel":"string","nodeIds":["node-id"],"recommendedMode":"existing|create","matchedAgentId":"optional-id","matchReason":"optional","proposedAgent":{"roleKey":"string","name":"string","description":"string","systemPrompt":"string","backend":{"type":"api","provider":"openai","model":"gpt-4o-mini"},"tools":[]}}]}',
     ].join("\n");
 
     const userPrompt = JSON.stringify({
@@ -215,6 +216,7 @@ export function createWorkflowArchitectModelSynthesizer(
         : "Synthesized by the authorized organization model backend.",
       workflow: {
         ...parsed.workflow,
+        id: uid("wf"),
         archetype: parsed.archetype,
         name: typeof parsed.suggestedName === "string" && parsed.suggestedName.trim()
           ? parsed.suggestedName.trim().slice(0, 200)
