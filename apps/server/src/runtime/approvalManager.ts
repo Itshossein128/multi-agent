@@ -58,6 +58,30 @@ export interface PausedContext {
   };
 }
 
+const MAX_APPROVAL_TIMEOUT_MS = 2_147_483_647;
+const FAIL_CLOSED_TIMEOUT_RESPONSE = "Approval request timed out (fail-closed)";
+
+type ApprovalTimeoutDecision = {
+  decision: "approved" | "rejected";
+  response?: string;
+};
+
+/**
+ * Resolve the authoritative timeout decision for an approval type.
+ * Only explicit `"timeout"` approvals may auto-approve; `"required"` gates
+ * always fail closed by rejecting; `"manual"` and unknown/missing types
+ * never arm an auto-resolving timer.
+ */
+function resolveApprovalTimeoutDecision(approvalType: unknown): ApprovalTimeoutDecision | null {
+  if (approvalType === "timeout") {
+    return { decision: "approved" };
+  }
+  if (approvalType === "required") {
+    return { decision: "rejected", response: FAIL_CLOSED_TIMEOUT_RESPONSE };
+  }
+  return null;
+}
+
 /**
  * Manages human approval lifecycle: recording requests, resolving decisions,
  * resuming paused workflows, and rearming timeout timers.
@@ -130,17 +154,9 @@ export class ApprovalManager {
     });
     this.deps.store.append(runId, { id: uid("event"), runId, type: "run.paused", nodeId: value.nodeId, timestamp: stamp, sequence: 0, payload: { approvalId } });
     this.deps.store.append(runId, { id: uid("event"), runId, type: "human_approval.requested", nodeId: value.nodeId, timestamp: stamp, sequence: 0, payload: { approvalId, message: value.message, approvalType: value.approvalType, timeoutSeconds: value.timeoutSeconds } });
-    if ((value.approvalType === "timeout" || value.approvalType === "required") && value.timeoutSeconds > 0) {
-      const timer = setTimeout(() => {
-        try {
-          if (value.approvalType === "timeout") {
-            this.resolveApproval(runId, approvalId, { decision: "approved" });
-          } else if (value.approvalType === "required" || (value as { onTimeout?: string }).onTimeout === "fail_closed") {
-            this.resolveApproval(runId, approvalId, { decision: "rejected", response: "Approval request timed out (fail-closed)" });
-          }
-        } catch { /* already resolved by a human in the meantime */ }
-      }, value.timeoutSeconds * 1000);
-      this.deps.store.setApprovalTimer(runId, approvalId, timer);
+    const timeoutDecision = resolveApprovalTimeoutDecision(value.approvalType);
+    if (timeoutDecision && Number.isFinite(value.timeoutSeconds) && value.timeoutSeconds > 0) {
+      this.armApprovalTimer(runId, approvalId, timeoutDecision, value.timeoutSeconds * 1000);
     }
   }
 
@@ -215,19 +231,59 @@ export class ApprovalManager {
     return { idempotentReplay: false as const };
   }
 
-  /** Re-arm timeout approvals after process restart when remaining time can be computed. */
+  private armApprovalTimer(
+    runId: string,
+    approvalId: string,
+    timeoutDecision: ApprovalTimeoutDecision,
+    delayMs: number,
+  ) {
+    this.deps.store.clearApprovalTimer(runId, approvalId);
+    const boundedDelayMs = Math.min(MAX_APPROVAL_TIMEOUT_MS, Math.max(0, Math.round(delayMs)));
+    const timer = setTimeout(() => {
+      try {
+        this.resolveApproval(runId, approvalId, timeoutDecision);
+      } catch { /* already resolved by a human or run finished in the meantime */ }
+    }, boundedDelayMs);
+    this.deps.store.setApprovalTimer(runId, approvalId, timer);
+  }
+
+  /** Re-arm timeout and fail-closed required approval timers after process restart. */
   rearmApprovalTimers(runId: string) {
+    const events = this.deps.store.get(runId)?.events;
     for (const approval of this.deps.store.listApprovals(runId)) {
       if (approval.status !== "requested") continue;
-      const timeoutSeconds = Number((approval.metadata as { timeoutSeconds?: number })?.timeoutSeconds
-        ?? this.deps.store.get(runId)?.events.find((event) => event.type === "human_approval.requested" && (event.payload as { approvalId?: string }).approvalId === approval.id)?.payload?.timeoutSeconds);
+      const requestedEvent = events?.find(
+        (event) =>
+          event.type === "human_approval.requested" &&
+          (event.payload as { approvalId?: string } | undefined)?.approvalId === approval.id,
+      );
+      const requestedPayload = requestedEvent?.payload as
+        | { approvalType?: unknown; timeoutSeconds?: unknown }
+        | undefined;
+      const metadata = approval.metadata as
+        | { approvalType?: unknown; timeoutSeconds?: unknown }
+        | undefined;
+
+      const approvalType = metadata?.approvalType ?? requestedPayload?.approvalType;
+      const timeoutDecision = resolveApprovalTimeoutDecision(approvalType);
+      if (!timeoutDecision) continue;
+
+      const timeoutSeconds = Number(metadata?.timeoutSeconds ?? requestedPayload?.timeoutSeconds);
       if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) continue;
-      const elapsedMs = Date.now() - Date.parse(approval.requestedAt);
-      const remaining = Math.max(0, timeoutSeconds * 1000 - elapsedMs);
-      const timer = setTimeout(() => {
-        try { this.resolveApproval(runId, approval.id, { decision: "approved" }); } catch { /* already resolved */ }
-      }, remaining);
-      this.deps.store.setApprovalTimer(runId, approval.id, timer);
+
+      const requestedAtMs = Date.parse(approval.requestedAt);
+      if (!Number.isFinite(requestedAtMs)) {
+        // Fail closed when remaining time cannot be computed: never auto-approve
+        // without a valid timestamp, while still enforcing required gate timeouts.
+        if (timeoutDecision.decision === "rejected") {
+          this.armApprovalTimer(runId, approval.id, timeoutDecision, timeoutSeconds * 1000);
+        }
+        continue;
+      }
+
+      const elapsedMs = Math.max(0, Date.now() - requestedAtMs);
+      const remainingMs = Math.max(0, timeoutSeconds * 1000 - elapsedMs);
+      this.armApprovalTimer(runId, approval.id, timeoutDecision, remainingMs);
     }
   }
 

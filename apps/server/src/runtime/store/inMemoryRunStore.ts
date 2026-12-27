@@ -201,7 +201,11 @@ export class InMemoryRunStore implements RunStoreContract {
   }
 
   setApprovalTimer(runId: string, approvalId: string, timer: NodeJS.Timeout) {
-    this.entries.get(runId)?.approvalTimers.set(approvalId, timer);
+    const timers = this.entries.get(runId)?.approvalTimers;
+    if (!timers) return;
+    const existing = timers.get(approvalId);
+    if (existing && existing !== timer) clearTimeout(existing);
+    timers.set(approvalId, timer);
   }
 
   clearApprovalTimer(runId: string, approvalId: string) {

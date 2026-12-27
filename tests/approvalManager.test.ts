@@ -370,5 +370,202 @@ describe("ApprovalManager", () => {
       manager.rearmApprovalTimers("run-1");
       expect(store.state.timers.get("run-1")?.has("approval-1")).toBe(false);
     });
+
+    test("does not arm a timer or auto-approve manual approvals even when timeoutSeconds has elapsed", () => {
+      jest.useFakeTimers();
+      try {
+        const store = createMockStore();
+        const deps = createMockDeps(store);
+        const manager = new ApprovalManager(deps);
+
+        manager.handleApprovalRequested("run-1", {
+          id: "approval-manual",
+          value: { nodeId: "n1", message: "Manual review?", approvalType: "manual", timeoutSeconds: 300 },
+        });
+        // Simulate restart 10 minutes later (past default 300s timeoutSeconds)
+        store.updateApproval("run-1", "approval-manual", {
+          requestedAt: new Date(Date.now() - 600_000).toISOString(),
+        });
+
+        manager.rearmApprovalTimers("run-1");
+        expect(store.state.timers.get("run-1")?.has("approval-manual")).toBeFalsy();
+
+        jest.advanceTimersByTime(600_000);
+        expect(store.getApproval("run-1", "approval-manual")?.status).toBe("requested");
+        expect(store.state.runStatus).toBe("waiting_for_human");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    test("re-arms required approvals as fail-closed rejection rather than auto-approval", () => {
+      jest.useFakeTimers();
+      try {
+        const store = createMockStore();
+        const deps = createMockDeps(store);
+        const manager = new ApprovalManager(deps);
+
+        manager.handleApprovalRequested("run-1", {
+          id: "approval-required",
+          value: {
+            nodeId: "n1",
+            message: "Mandatory gate before code changes",
+            approvalType: "required",
+            timeoutSeconds: 60,
+            onTimeout: "fail_closed",
+          },
+        });
+        store.clearApprovalTimer("run-1", "approval-required");
+        // Simulate restart 50s after request -> 10s remaining
+        store.updateApproval("run-1", "approval-required", {
+          requestedAt: new Date(Date.now() - 50_000).toISOString(),
+        });
+
+        manager.rearmApprovalTimers("run-1");
+        expect(store.state.timers.get("run-1")?.has("approval-required")).toBe(true);
+
+        jest.advanceTimersByTime(9_000);
+        expect(store.getApproval("run-1", "approval-required")?.status).toBe("requested");
+
+        jest.advanceTimersByTime(2_000);
+        const resolved = store.getApproval("run-1", "approval-required");
+        expect(resolved?.status).toBe("rejected");
+        expect(resolved?.response).toBe("Approval request timed out (fail-closed)");
+        expect(store.state.eventLog.map((e) => e.type)).toContain("human_approval.rejected");
+        expect(store.state.eventLog.map((e) => e.type)).not.toContain("human_approval.approved");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    test("immediately fails closed when a required approval expired while the server was down", () => {
+      jest.useFakeTimers();
+      try {
+        const store = createMockStore();
+        const deps = createMockDeps(store);
+        const manager = new ApprovalManager(deps);
+
+        manager.handleApprovalRequested("run-1", {
+          id: "approval-expired-required",
+          value: { nodeId: "n1", message: "Required gate", approvalType: "required", timeoutSeconds: 30 },
+        });
+        store.clearApprovalTimer("run-1", "approval-expired-required");
+        store.updateApproval("run-1", "approval-expired-required", {
+          requestedAt: new Date(Date.now() - 120_000).toISOString(),
+        });
+
+        manager.rearmApprovalTimers("run-1");
+        jest.advanceTimersByTime(10);
+
+        const resolved = store.getApproval("run-1", "approval-expired-required");
+        expect(resolved?.status).toBe("rejected");
+        expect(resolved?.response).toBe("Approval request timed out (fail-closed)");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    test("re-arms timeout approvals as auto-approved using remaining time", () => {
+      jest.useFakeTimers();
+      try {
+        const store = createMockStore();
+        const deps = createMockDeps(store);
+        const manager = new ApprovalManager(deps);
+
+        manager.handleApprovalRequested("run-1", {
+          id: "approval-timeout",
+          value: { nodeId: "n1", message: "Auto-approve?", approvalType: "timeout", timeoutSeconds: 30 },
+        });
+        store.clearApprovalTimer("run-1", "approval-timeout");
+        store.updateApproval("run-1", "approval-timeout", {
+          requestedAt: new Date(Date.now() - 25_000).toISOString(),
+        });
+
+        manager.rearmApprovalTimers("run-1");
+        jest.advanceTimersByTime(4_000);
+        expect(store.getApproval("run-1", "approval-timeout")?.status).toBe("requested");
+
+        jest.advanceTimersByTime(2_000);
+        expect(store.getApproval("run-1", "approval-timeout")?.status).toBe("approved");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    test("falls back to human_approval.requested event when approval metadata lacks approvalType", () => {
+      jest.useFakeTimers();
+      try {
+        const store = createMockStore();
+        const deps = createMockDeps(store);
+        const manager = new ApprovalManager(deps);
+
+        manager.handleApprovalRequested("run-1", {
+          id: "approval-event-only",
+          value: { nodeId: "n1", message: "Required gate", approvalType: "required", timeoutSeconds: 20 },
+        });
+        store.clearApprovalTimer("run-1", "approval-event-only");
+        // Strip metadata to simulate legacy persisted approval row
+        store.updateApproval("run-1", "approval-event-only", { metadata: {} });
+
+        manager.rearmApprovalTimers("run-1");
+        jest.advanceTimersByTime(20_000);
+        expect(store.getApproval("run-1", "approval-event-only")?.status).toBe("rejected");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    test("fails closed and never auto-approves when approvalType is missing or requestedAt is invalid", () => {
+      jest.useFakeTimers();
+      try {
+        const store = createMockStore();
+        const deps = createMockDeps(store);
+        const manager = new ApprovalManager(deps);
+
+        store.addApproval("run-1", {
+          id: "approval-unknown-type",
+          runId: "run-1",
+          nodeId: "n1",
+          status: "requested",
+          message: "Legacy record without approvalType",
+          requestedAt: new Date(Date.now() - 60_000).toISOString(),
+          metadata: { timeoutSeconds: 10 },
+        });
+        store.addApproval("run-1", {
+          id: "approval-bad-ts",
+          runId: "run-1",
+          nodeId: "n2",
+          status: "requested",
+          message: "Corrupt timestamp",
+          requestedAt: "not-a-timestamp",
+          metadata: { approvalType: "timeout", timeoutSeconds: 10 },
+        });
+        store.addApproval("run-1", {
+          id: "approval-required-bad-ts",
+          runId: "run-1",
+          nodeId: "n3",
+          status: "requested",
+          message: "Required gate with corrupt timestamp",
+          requestedAt: "not-a-timestamp",
+          metadata: { approvalType: "required", timeoutSeconds: 10 },
+        });
+
+        manager.rearmApprovalTimers("run-1");
+        expect(store.state.timers.get("run-1")?.has("approval-unknown-type")).toBeFalsy();
+        expect(store.state.timers.get("run-1")?.has("approval-bad-ts")).toBeFalsy();
+        expect(store.state.timers.get("run-1")?.has("approval-required-bad-ts")).toBe(true);
+
+        // Required gate with invalid timestamp must not fire immediately on NaN; waits configured timeout then rejects
+        jest.advanceTimersByTime(100);
+        expect(store.getApproval("run-1", "approval-required-bad-ts")?.status).toBe("requested");
+
+        jest.advanceTimersByTime(10_000);
+        expect(store.getApproval("run-1", "approval-unknown-type")?.status).toBe("requested");
+        expect(store.getApproval("run-1", "approval-bad-ts")?.status).toBe("requested");
+        expect(store.getApproval("run-1", "approval-required-bad-ts")?.status).toBe("rejected");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });

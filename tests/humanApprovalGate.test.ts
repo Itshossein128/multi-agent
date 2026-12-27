@@ -6,7 +6,9 @@ import {
   type HumanApprovalInterruptContext,
   type WorkflowDefinition,
 } from "@multi-agent/types";
+import { MemorySaver } from "@langchain/langgraph";
 import { RunExecutor } from "../apps/server/src/runtime/runExecutor";
+import { recoverInterruptedRuns } from "../apps/server/src/runtime/recovery";
 import { RunStore } from "../apps/server/src/runtime/runStore";
 import { createRunsRouter } from "../apps/server/src/api/runs";
 import { InMemoryStudioStore } from "../src/studio/infrastructure/in-memory-studio-store";
@@ -432,5 +434,83 @@ describe("Human Approval Gate Lifecycle & Safety Tests (T025 - T028)", () => {
       branch: "needs-clarification",
       summary: "Two auth requirements need product sign-off.",
     });
+  });
+
+  test("re-armed required gate after restart still fails closed by rejecting on timeout", async () => {
+    const store = new RunStore();
+    const checkpointer = new MemorySaver();
+    const executor = new RunExecutor(store, undefined, checkpointer);
+    const { workflow, remediationNode } = createSupervisorApprovalWorkflow({
+      approvalType: "required",
+      timeoutSeconds: 0.15,
+    });
+
+    const runId = executor.start({
+      workflow,
+      agents: [],
+      input: { consolidatedGapReport: sampleGapReport() },
+    });
+
+    await waitFor(() => store.get(runId)?.run.status === "waiting_for_human");
+    const [approval] = store.listApprovals(runId);
+    expect(approval).toBeDefined();
+
+    // Simulate process restart: original in-memory timers are lost and a fresh executor recovers the paused run.
+    store.clearApprovalTimer(runId, approval.id);
+    const recoveredExecutor = new RunExecutor(store, undefined, checkpointer);
+    const recovery = recoverInterruptedRuns(recoveredExecutor, store, checkpointer);
+    expect(recovery.restored).toContain(runId);
+
+    await waitFor(() => store.get(runId)?.run.status === "completed", 3000);
+
+    const events = store.events(runId);
+    const eventTypes = events.map((e) => e.type);
+    const executedNodeIds = events.map((e) => e.nodeId).filter(Boolean);
+
+    expect(store.listApprovals(runId)[0]?.status).toBe("rejected");
+    expect(eventTypes).toContain("human_approval.rejected");
+    expect(eventTypes).not.toContain("human_approval.approved");
+    expect(executedNodeIds).not.toContain(remediationNode.id);
+  });
+
+  test("recovered manual approval stays paused after restart even when default timeoutSeconds elapses", async () => {
+    const store = new RunStore();
+    const checkpointer = new MemorySaver();
+    const executor = new RunExecutor(store, undefined, checkpointer);
+
+    const intake = createNode("input", { x: 0, y: 0 });
+    const approvalNode = createNode("approval", { x: 1, y: 0 });
+    approvalNode.config = {
+      message: "Manual sign-off required",
+      approvalType: "manual",
+      timeoutSeconds: 0.05,
+    };
+    const protectedStep = createNode("memory", { x: 2, y: -1 });
+    protectedStep.config = { key: "protected_write", mode: "write", memoryType: "short_term" };
+    const output = createNode("output", { x: 3, y: 0 });
+    const workflow: WorkflowDefinition = {
+      ...createEmptyDefinition("Manual approval recovery"),
+      nodes: [intake, approvalNode, protectedStep, output],
+      edges: [
+        createEdge({ source: intake.id, target: approvalNode.id }),
+        createEdge({ source: approvalNode.id, target: protectedStep.id, kind: "conditional", branchKey: "approved" }),
+        createEdge({ source: approvalNode.id, target: output.id, kind: "conditional", branchKey: "rejected" }),
+        createEdge({ source: protectedStep.id, target: output.id }),
+      ],
+    };
+
+    const runId = executor.start({ workflow, agents: [], input: { change: "deploy" } });
+    await waitFor(() => store.get(runId)?.run.status === "waiting_for_human");
+
+    const recoveredExecutor = new RunExecutor(store, undefined, checkpointer);
+    const recovery = recoverInterruptedRuns(recoveredExecutor, store, checkpointer);
+    expect(recovery.restored).toContain(runId);
+
+    // Wait well past timeoutSeconds (50ms) and verify manual approval is never auto-approved.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(store.get(runId)?.run.status).toBe("waiting_for_human");
+    expect(store.listApprovals(runId)[0]?.status).toBe("requested");
+    expect(store.events(runId).map((e) => e.nodeId)).not.toContain(protectedStep.id);
   });
 });
