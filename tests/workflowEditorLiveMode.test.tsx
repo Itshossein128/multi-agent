@@ -1,5 +1,7 @@
 /** @jest-environment jsdom */
 import { act } from "react";
+import { runService } from "../apps/web/src/services/runService";
+import type { RunCheckpointsResponse } from "@multi-agent/types";
 import { WorkflowEditor } from "../apps/web/src/components/workflow/WorkflowEditor";
 import { useWorkflowStore } from "../apps/web/src/store/useWorkflowStore";
 import { renderUi } from "./renderUi";
@@ -39,7 +41,7 @@ test("deep link attaches, freezes design, and preserves canvas through Exit", as
   await view.unmount();
 });
 
-jest.mock("../apps/web/src/components/workflow/live/NodeExecutionInspector", () => ({ NodeExecutionInspector: ({ nodeId, onClose }: any) => <aside data-testid="inspector">{nodeId}<button onClick={onClose}>Close inspector</button></aside> }));
+jest.mock("../apps/web/src/components/workflow/live/NodeExecutionInspector", () => ({ NodeExecutionInspector: ({ nodeId, onClose, forkEligible }: any) => <aside data-testid="inspector" data-fork={forkEligible}>{nodeId}<button onClick={onClose}>Close inspector</button></aside> }));
 test("Live clicks select the inspector without recording a design selection or replacing canvas", async () => {
  mockQuery = new URLSearchParams("workflowId=w&runId=r"); mockSession.mode = "live"; mockSession.selectedInspectNodeId = null;
  useWorkflowStore.setState({ ...useWorkflowStore.getInitialState(), loadState: "ready", loadWorkflow: jest.fn(async () => {}) });
@@ -69,4 +71,30 @@ test("Live hosts approval and tray controls and retry retargets the shared sessi
  mockSession.mode = "design"; mockQuery = new URLSearchParams("workflowId=w"); await view.rerender(<WorkflowEditor />);
  expect(view.container.querySelector('[data-testid="approval-banner"]')).toBeNull();
  expect(view.container.querySelector('[data-testid="run-tray"]')).toBeNull(); await view.unmount();
+});
+
+test("late checkpoints from the previous run cannot disable forking the current run", async () => {
+  let finish!: (value: RunCheckpointsResponse) => void;
+  const previous = new Promise<RunCheckpointsResponse>(resolve => { finish = resolve; });
+  const fetchCheckpoints = jest.spyOn(runService, "getRunCheckpoints")
+    .mockReturnValueOnce(previous)
+    .mockResolvedValue({ runId: "new", forkEligible: true, checkpoints: [] });
+  mockQuery = new URLSearchParams("workflowId=w&runId=r");
+  Object.assign(mockSession, { mode: "live", attachedRunId: "r", selectedInspectNodeId: "n" });
+  useWorkflowStore.setState({ ...useWorkflowStore.getInitialState(), loadState: "ready" });
+  const view = await renderUi(<WorkflowEditor />);
+  try {
+    mockQuery = new URLSearchParams("workflowId=w&runId=new");
+    mockSession.attachedRunId = "new";
+    await view.rerender(<WorkflowEditor />);
+    const eligible = () => view.container.querySelector('[data-testid="inspector"]')?.getAttribute("data-fork");
+    expect(eligible()).toBe("true");
+    await act(async () => { finish({ runId: "r", forkEligible: false, checkpoints: [] }); });
+    expect(eligible()).toBe("true");
+  } finally {
+    await view.unmount();
+    fetchCheckpoints.mockRestore();
+    mockSession.attachedRunId = "r";
+    mockSession.selectedInspectNodeId = null;
+  }
 });

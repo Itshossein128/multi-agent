@@ -27,10 +27,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { AgentRecord, RunCheckpointEntry, RunCheckpointsResponse, RunEvent, RunStatus, ToolRecord, WorkflowDefinition } from "@multi-agent/types";
+import type { AgentRecord, RunCheckpointEntry, RunEvent, RunStatus, ToolRecord, WorkflowDefinition } from "@multi-agent/types";
 import { useOrgPath } from "@/components/organization/OrgProvider";
 import { useRunStore } from "@/store/useRunStore";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { useRunCheckpoints } from "@/hooks/useRunCheckpoints";
 import { runService } from "@/services/runService";
 import { Button } from "@/components/ui/button";
 import { ExecutionTimeline } from "@/components/runs/ExecutionTimeline";
@@ -291,7 +292,7 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [graphMode, setGraphMode] = useState<"graph" | "list">("graph");
   const [showDataflowOverlay, setShowDataflowOverlay] = useState(false);
-  const [checkpoints, setCheckpoints] = useState<RunCheckpointsResponse | null>(null);
+  const checkpoints = useRunCheckpoints(runId, run?.status);
   const [forkTarget, setForkTarget] = useState<{ nodeId: string; attempt: number; checkpoint?: RunCheckpointEntry } | null>(null);
   const [playgroundNodeId, setPlaygroundNodeId] = useState<string | null>(null);
   const replay = useRunReplayController({ events, run, approvals });
@@ -305,6 +306,10 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
     let active = true;
     let closeStream: (() => void) | undefined;
     setLoadingRun(true);
+    setDefinition(undefined);
+    setAgents([]);
+    setTools([]);
+    setSelectedNodeId(null);
 
     void Promise.resolve(load(runId))
       .then(() => {
@@ -353,8 +358,9 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
   }, [runId, load, attach]);
 
   useEffect(() => {
-    void Promise.resolve(runService.getRunCheckpoints?.(runId)).then((value) => { if (value) setCheckpoints(value); }).catch(() => setCheckpoints(null));
-  }, [runId, run?.status]);
+    setForkTarget(null);
+    setPlaygroundNodeId(null);
+  }, [runId]);
 
   const nodeStatus = useMemo(() => {
     const map = new Map<string, RunEvent["type"]>();

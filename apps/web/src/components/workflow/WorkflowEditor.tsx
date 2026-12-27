@@ -28,8 +28,9 @@ import { TimeTravelScrubber } from "./live/TimeTravelScrubber";
 import { StepPlaygroundDrawer } from "./playground/StepPlaygroundDrawer";
 import { ForkFromCheckpointDialog } from "./live/ForkFromCheckpointDialog";
 import { ForkLineageBadge } from "@/components/runs/ForkLineageBadge";
+import { useRunCheckpoints } from "@/hooks/useRunCheckpoints";
 import { runService } from "@/services/runService";
-import type { RunCheckpointEntry, RunCheckpointsResponse } from "@multi-agent/types";
+import type { RunCheckpointEntry } from "@multi-agent/types";
 
 export const STUDIO_TEST_STEP_EVENT = "studio:test-step";
 
@@ -126,7 +127,7 @@ function WorkflowEditorContent() {
   const approvals = useRunStore((s) => s.approvals);
   const replay = useRunReplayController({ events, run, approvals });
   const [playgroundNodeId, setPlaygroundNodeId] = useState<string | null>(null);
-  const [checkpoints, setCheckpoints] = useState<RunCheckpointsResponse | null>(null);
+  const checkpoints = useRunCheckpoints(session.attachedRunId, run?.status);
   const [forkTarget, setForkTarget] = useState<{ nodeId: string; attempt: number; checkpoint?: RunCheckpointEntry } | null>(null);
   const playgroundNode = useMemo(
     () => (playgroundNodeId ? (liveDefinition ?? definition).nodes.find((node) => node.id === playgroundNodeId) : undefined),
@@ -151,12 +152,9 @@ function WorkflowEditorContent() {
   }, []);
 
   useEffect(() => {
-    if (!live || !session.attachedRunId) {
-      setCheckpoints(null);
-      return;
-    }
-    void Promise.resolve(runService.getRunCheckpoints?.(session.attachedRunId)).then((value) => { if (value) setCheckpoints(value); }).catch(() => setCheckpoints(null));
-  }, [live, session.attachedRunId, run?.status]);
+    setForkTarget(null);
+    setPlaygroundNodeId(null);
+  }, [session.attachedRunId]);
 
   useEffect(() => {
     setInlineAgentDrawer(null);
