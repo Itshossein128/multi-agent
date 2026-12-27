@@ -526,15 +526,48 @@ function validateExpandedTopologyClient(
 
   if (archetype === "autonomous-swarm") {
     const swarm = definition.archetypeConfig?.swarm;
-    if (!swarm || typeof swarm.maxHops !== "number" || typeof swarm.maxDepth !== "number" || typeof swarm.maxActivePeerTasks !== "number") {
+    const missing =
+      !swarm ||
+      typeof swarm.maxHops !== "number" ||
+      typeof swarm.maxDepth !== "number" ||
+      typeof swarm.maxActivePeerTasks !== "number";
+    if (missing) {
       add("SWARM_BOUNDS_REQUIRED", "Autonomous-swarm workflow requires archetypeConfig.swarm with maxHops, maxDepth, and maxActivePeerTasks.");
-      if (cycleNodes.size > 0) add("SWARM_UNBOUNDED_PEER_LOOP", "Autonomous-swarm contains peer cycles but has no enforceable hop/depth bounds.");
-    } else if (
-      swarm.maxHops < 1 || swarm.maxHops > 20 ||
-      swarm.maxDepth < 1 || swarm.maxDepth > 20 ||
-      swarm.maxActivePeerTasks < 1 || swarm.maxActivePeerTasks > DEFAULT_MAX_CONCURRENT_BRANCHES
-    ) {
-      add("SWARM_BOUNDS_INVALID", `Autonomous-swarm bounds invalid: hops/depth 1-20, maxActivePeerTasks 1-${DEFAULT_MAX_CONCURRENT_BRANCHES}.`);
+      if (cycleNodes.size > 0) {
+        add("SWARM_UNBOUNDED_PEER_LOOP", "Autonomous-swarm contains peer cycles but has no enforceable hop/depth bounds.");
+      }
+    } else {
+      const hopsOk = Number.isInteger(swarm.maxHops) && swarm.maxHops >= 1 && swarm.maxHops <= 20;
+      const depthOk = Number.isInteger(swarm.maxDepth) && swarm.maxDepth >= 1 && swarm.maxDepth <= 20;
+      const activeOk =
+        Number.isInteger(swarm.maxActivePeerTasks) &&
+        swarm.maxActivePeerTasks >= 1 &&
+        swarm.maxActivePeerTasks <= DEFAULT_MAX_CONCURRENT_BRANCHES;
+      if (!hopsOk || !depthOk || !activeOk) {
+        add("SWARM_BOUNDS_INVALID", `Autonomous-swarm bounds invalid: hops/depth 1-20, maxActivePeerTasks 1-${DEFAULT_MAX_CONCURRENT_BRANCHES}.`);
+      }
+      if (cycleNodes.size > 0 && (!hopsOk || !depthOk)) {
+        add("SWARM_UNBOUNDED_PEER_LOOP", "Autonomous-swarm peer cycles require enforceable hop/depth ceilings.");
+      }
+      if (cycleNodes.size > 0 && hopsOk && depthOk) {
+        const termination = swarm.terminationBranch?.trim();
+        const terminationDeclared =
+          Boolean(termination) &&
+          definition.nodes.some((node) => {
+            if (node.type !== "condition") return false;
+            const branches = (node.config as { branches?: Array<{ key?: string }> }).branches ?? [];
+            return branches.some((branch) => branch.key === termination);
+          });
+        const terminationWired =
+          Boolean(termination) &&
+          definition.edges.some((edge) => edge.kind === "conditional" && edge.branchKey === termination);
+        if (!termination || !terminationDeclared || !terminationWired) {
+          add(
+            "SWARM_UNBOUNDED_PEER_LOOP",
+            "Autonomous-swarm peer cycles require a reachable terminationBranch on a condition node.",
+          );
+        }
+      }
     }
   }
 

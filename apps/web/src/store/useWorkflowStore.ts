@@ -315,6 +315,16 @@ export const useWorkflowStore = create<WorkflowStoreState>()((set, get) => {
                   maxHops: 10,
                   maxDepth: 5,
                   maxActivePeerTasks: 4,
+                  ...(draft.nodes.some(
+                    (node) =>
+                      node.type === "condition" &&
+                      Array.isArray((node.config as { branches?: Array<{ key?: string }> }).branches) &&
+                      (node.config as { branches: Array<{ key?: string }> }).branches.some(
+                        (branch) => branch.key === "done",
+                      ),
+                  )
+                    ? { terminationBranch: "done" }
+                    : {}),
                 },
               }
             : {}),

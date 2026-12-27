@@ -56,9 +56,9 @@ const FOCUS_TARGETS: Record<string, string> = {
   SUBGRAPH_MAPPING_INVALID: "archetype-selector",
   SUBGRAPH_NESTING_UNSAFE: "archetype-selector",
   SUBGRAPH_DEPTH_EXCEEDED: "archetype-selector",
-  SWARM_BOUNDS_REQUIRED: "archetype-selector",
-  SWARM_BOUNDS_INVALID: "archetype-selector",
-  SWARM_UNBOUNDED_PEER_LOOP: "archetype-selector",
+  SWARM_BOUNDS_REQUIRED: "swarm-max-hops",
+  SWARM_BOUNDS_INVALID: "swarm-max-hops",
+  SWARM_UNBOUNDED_PEER_LOOP: "swarm-termination-branch",
 };
 
 function clampInteger(value: number, min: number, max: number, fallback: number): number {
@@ -611,27 +611,40 @@ export function EvaluatorOptimizerForm({ agentNodes }: { agentNodes: WorkflowNod
 }
 
 const SWARM_BOUNDS_FIELDS = [
-  { key: "maxHops", label: "Max peer hops", defaultVal: 10, min: 1, max: 20 },
-  { key: "maxDepth", label: "Max call depth", defaultVal: 5, min: 1, max: 20 },
-  { key: "maxActivePeerTasks", label: "Max active peer tasks", defaultVal: 4, min: 1, max: 8 },
+  { key: "maxHops", id: "swarm-max-hops", label: "Max peer hops", defaultVal: 10, min: 1, max: 20 },
+  { key: "maxDepth", id: "swarm-max-depth", label: "Max call depth", defaultVal: 5, min: 1, max: 20 },
+  { key: "maxActivePeerTasks", id: "swarm-max-active-peer-tasks", label: "Max active peer tasks", defaultVal: 4, min: 1, max: 8 },
 ] as const;
 
 export function AutonomousSwarmForm() {
   const definition = useWorkflowStore((state) => state.definition);
+  const issues = useWorkflowStore((state) => state.issues);
   const updateSupervisorConfig = useWorkflowStore((state) => state.updateSupervisorConfig);
   const canEdit = useCanEditArchetype();
   const swarm = definition.archetypeConfig?.swarm;
+  const branchKeys = conditionBranchKeys(definition.nodes);
+  const currentTermination = swarm?.terminationBranch?.trim() ?? "";
+  const terminationOptions = fallbackOptions(branchKeys, currentTermination);
+  const missingBranch = Boolean(currentTermination) && !branchKeys.includes(currentTermination);
+  const terminationIssue = issues.find((issue) => issue.code === "SWARM_UNBOUNDED_PEER_LOOP");
 
-  const patch = (partial: Partial<NonNullable<typeof swarm>>) =>
+  useFocusOnIssue("swarm-max-hops", ["SWARM_BOUNDS_REQUIRED", "SWARM_BOUNDS_INVALID"]);
+  useFocusOnIssue("swarm-termination-branch", ["SWARM_UNBOUNDED_PEER_LOOP"]);
+
+  const patch = (partial: Partial<NonNullable<typeof swarm>>) => {
+    const nextTermination =
+      "terminationBranch" in partial
+        ? partial.terminationBranch?.trim()
+        : swarm?.terminationBranch?.trim();
     updateSupervisorConfig({
       swarm: {
-        maxHops: swarm?.maxHops ?? 10,
-        maxDepth: swarm?.maxDepth ?? 5,
-        maxActivePeerTasks: swarm?.maxActivePeerTasks ?? 4,
-        ...(swarm?.terminationBranch ? { terminationBranch: swarm.terminationBranch } : {}),
-        ...partial,
+        maxHops: partial.maxHops ?? swarm?.maxHops ?? 10,
+        maxDepth: partial.maxDepth ?? swarm?.maxDepth ?? 5,
+        maxActivePeerTasks: partial.maxActivePeerTasks ?? swarm?.maxActivePeerTasks ?? 4,
+        ...(nextTermination ? { terminationBranch: nextTermination } : {}),
       },
     });
+  };
 
   return (
     <PanelSection title="Swarm Safety Bounds">
@@ -639,14 +652,18 @@ export function AutonomousSwarmForm() {
         {SWARM_BOUNDS_FIELDS.map((field) => {
           const value = swarm?.[field.key] ?? field.defaultVal;
           return (
-            <label key={field.key} className="block space-y-1.5">
-              <span className="flex items-center justify-between gap-2">
-                <span className={labelClass}>{field.label}</span>
+            <div key={field.key} className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={field.id} className={labelClass}>
+                  {field.label}
+                </label>
                 <span className="font-mono text-[10px] text-zinc-500">
                   {field.min}–{field.max}
                 </span>
-              </span>
+              </div>
               <input
+                id={field.id}
+                name={field.key}
                 type="number"
                 min={field.min}
                 max={field.max}
@@ -664,9 +681,66 @@ export function AutonomousSwarmForm() {
                   })
                 }
               />
-            </label>
+            </div>
           );
         })}
+
+        <div className="space-y-1.5 pt-1">
+          <label htmlFor="swarm-termination-branch" className={labelClass}>
+            Termination branch
+          </label>
+          <p id="swarm-termination-branch-help" className="text-[11px] leading-snug text-zinc-400">
+            Condition branch that exits peer loops. Required when the swarm contains cycles.
+          </p>
+          <select
+            id="swarm-termination-branch"
+            name="terminationBranch"
+            data-testid="swarm-termination-branch-select"
+            disabled={!canEdit}
+            value={currentTermination}
+            aria-invalid={terminationIssue || missingBranch ? "true" : undefined}
+            aria-describedby={
+              terminationIssue || missingBranch
+                ? "swarm-termination-branch-help swarm-termination-branch-error"
+                : "swarm-termination-branch-help"
+            }
+            style={selectChevronStyle()}
+            onChange={(event) =>
+              patch({ terminationBranch: event.target.value || undefined })
+            }
+            className={cn(
+              selectClass,
+              "disabled:cursor-not-allowed disabled:opacity-50",
+              (terminationIssue || missingBranch) && "border-red-500/80 focus-visible:ring-red-500",
+            )}
+          >
+            <option value="">
+              {branchKeys.length === 0
+                ? "No condition branches yet (add a Condition node)"
+                : "— none (acyclic swarm only) —"}
+            </option>
+            {terminationOptions.map((key) => (
+              <option key={key} value={key}>
+                {key}
+                {!branchKeys.includes(key) ? " (missing from condition nodes)" : ""}
+              </option>
+            ))}
+          </select>
+          {(terminationIssue || missingBranch) && (
+            <p
+              id="swarm-termination-branch-error"
+              role="alert"
+              className="flex items-start gap-1.5 text-[11px] text-red-300"
+            >
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {missingBranch
+                  ? `Branch "${currentTermination}" is not declared on any Condition node.`
+                  : terminationIssue?.message}
+              </span>
+            </p>
+          )}
+        </div>
       </div>
     </PanelSection>
   );
