@@ -9,6 +9,8 @@
 
 وابستگی‌های سرور از `apps/server/.env` و وابستگی‌های وب از `apps/web/.env.local` خوانده می‌شوند. secretهای واقعی را commit نکنید.
 
+برای راه‌اندازی محلی، مقدار `MEMORY_DATABASE_URL` را در هر دو سرویس و برای `pnpm db:migrate` در محیط ترمینال یا فایل `.env` ریشه تنظیم کنید. مقدار `INTERNAL_PRINCIPAL_SECRET` باید بین وب و سرور یکسان باشد. برای `AUTH_SECRET` در وب مقدار تصادفی جداگانه بسازید. نمونهٔ تنظیمات در [راهنمای شروع فارسی](../apps/docs/content/docs/getting-started.fa.mdx) و [نسخهٔ انگلیسی](../apps/docs/content/docs/getting-started.mdx) آمده است.
+
 ## راه‌های اجرا
 
 سایت مستندات در `apps/docs` صفحه‌ی **Ways to run / راه‌های اجرا** (`/docs/running-the-platform` و `/fa/docs/running-the-platform`) را به‌عنوان فهرست کامل مسیرهای start نگه می‌دارد. خلاصه‌ی عملیاتی:
@@ -103,6 +105,10 @@ pnpm --filter web test:e2e
 ```
 
 E2E به سرویس‌های web/server و PostgreSQL نیاز دارد؛ نتیجه‌ی آن را جدا از unit/integration tests گزارش کنید.
+
+برای اجرای کامل Jest، `MEMORY_TEST_DATABASE_URL` را به PostgreSQL آزمایشی با افزونهٔ pgvector وصل کنید. برای Playwright، `MEMORY_DATABASE_URL` را روی دیتابیس آزمایشی جداگانه تنظیم کنید و قبل از اجرا `pnpm db:migrate` را روی همان دیتابیس اجرا کنید. تست‌ها کاربر، سازمان و گردش کار می‌سازند.
+
+Playwright به‌طور پیش‌فرض وب و سرور را روی پورت‌های `3060` و `4100` اجرا می‌کند. با `E2E_PORT` و `E2E_EXECUTION_PORT` می‌توانید پورت‌های آزاد دیگری انتخاب کنید. اگر `next dev` از قبل فعال است، پس از بیلد وب با `E2E_USE_BUILD=1` از `next start` استفاده کنید. برای اتصال به سرویس‌های آزمایشی موجود، `E2E_BASE_URL` را تعیین کنید. تست لغو اجرای عامل از یک مدل شبیه‌سازی‌شده روی `http://127.0.0.1:11435` استفاده می‌کند. اگر سرور را خودتان اجرا کرده‌اید، این مبدأ را در `LOCAL_MODEL_ALLOWED_ORIGINS` سرور آزمایشی مجاز کنید. با `E2E_MODEL_PORT` می‌توانید پورت مدل را تغییر دهید.
 
 ## Clarification answers
 

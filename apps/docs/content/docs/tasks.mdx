@@ -41,5 +41,8 @@ Each task card and the slide-over Task Detail Panel give you full lifecycle cont
 - Start: Validates that dependencies are complete and dispatches a new Run from an immutable snapshot of the workflow and task.
 - Drag-and-Drop / Move: Drag cards between columns. If a task is blocked by unfinished dependencies, Studio prevents the transition and displays the exact blocking task titles.
 - Pause / Resume: Pause an active task or resume it when ready.
-- Waiting for Human: If a task's run hits a Human Approval Gate, resume it by approving or rejecting the gate on the Run page—never start a duplicate run to bypass a pause.
 - Retry, Cancel & Delete: Retry transient failures, cancel an unwanted run, or delete obsolete tasks.
+
+## Check delivery before closing a task
+
+Review delivery alongside execution status. A final tool can report `deliveryOutcome` or an agent can report `delivery` with `status` and `summary`. The values `delivered`, `needs_review`, `blocked` and `failed` inform the task update. Check the reason and next action before retrying. For open questions, use [Submit answers](/docs/agent-conversations).

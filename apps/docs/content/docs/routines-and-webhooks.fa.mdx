@@ -26,17 +26,26 @@ order: 15
 - عنوان، توضیحات، نوع و شناسه‌ی مقصد (Workflow یا Agent) و سقف نرخ درخواست در دقیقه (Rate Limit) را مشخص کنید.
 - پس از ساخت، کلید امضای وب‌هوک (signingSecret) فقط یک بار نمایش داده می‌شود؛ آن را کپی و در جای امن ذخیره کنید.
 
-## ۳. ارسال درخواست امضاشده و بررسی سوابق دریافت (Delivery Log)
+پیش از ساخت محرک، اپراتور باید مقدار ثابت و محرمانهٔ `WEBHOOK_ENCRYPTION_KEY` را با حداقل ۳۲ نویسه روی سرور اجرا تنظیم کند. این کلید برای رمزگذاری است و باید از کلید امضای فرستنده جدا باشد.
 
-فرستنده باید بدنه‌ی خام JSON را با کلید امضا و الگوریتم HMAC-SHA256 امضا کرده و به آدرس POST /api/webhooks/triggers/\<triggerId> بفرستد. همچنین با آیکون کلید می‌توانید کلید امضا را بازنشانی (Rotate) و با آیکون Activity گزارش درخواست‌های دریافتی (ACCEPTED / REJECTED) را بررسی کنید.
+## ۳. امضای درخواست و بررسی دریافت
+
+زمان یونیکس بر حسب ثانیه، یک نقطه و بایت‌های دقیق بدنهٔ JSON را با کلید امضای محرک و HMAC-SHA256 امضا کنید. اگر تولیدکننده فقط بدنه را امضا می‌کند، به یک واسط مورد اعتماد نیاز دارید. در مثال زیر `WEBHOOK_SIGNING_SECRET` و `TRIGGER_ID` را در محیط فرستنده تنظیم کنید.
 
 ```bash
 BODY='{"event":"pull_request.opened","pr":42}'
-SECRET="your-webhook-signing-secret"
-SIG=$(printf "%s" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | node -e '
+  const { createHmac } = require("node:crypto");
+  const body = require("node:fs").readFileSync(0);
+  console.log(createHmac("sha256", process.env.WEBHOOK_SIGNING_SECRET).update(body).digest("hex"));
+') || exit 1
 
-curl -X POST "http://localhost:4000/api/webhooks/triggers/<triggerId>" \
+curl -i "http://localhost:4000/api/webhooks/triggers/$TRIGGER_ID" \
   -H "Content-Type: application/json" \
-  -H "X-Hub-Signature-256: sha256=$SIG" \
-  -d "$BODY"
+  -H "X-Webhook-Timestamp: $TS" \
+  -H "X-Webhook-Signature: sha256=$SIG" \
+  --data-binary "$BODY"
 ```
+
+در **Delivery Log** وضعیت و علت رد را بخوانید. `202` یعنی درخواست در صف است. نتیجه را در [اجراها](/fa/docs/runs) ببینید. برای `401` زمان سیستم را با مهلت پنج دقیقه‌ای، کلید فعلی و بایت‌های بدنه بررسی کنید. `409` نشانهٔ تکرار است و `413` یعنی بدنه از ۱ مگابایت بزرگ‌تر است. **Rotate Secret** کلید قبلی را باطل می‌کند.

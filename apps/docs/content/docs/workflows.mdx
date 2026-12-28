@@ -12,6 +12,8 @@ The Workflow Studio (/o/\<orgSlug>/org) is a full-featured visual graph IDE. Des
 
 ## 1. Choose or convert a Workflow Archetype
 
+For a written brief or template, see [Workflow Architect and starters](/docs/workflow-architect). In a cyclic Swarm, set **Termination branch** to a route out of the loop.
+
 When you click New workflow in the top Workflow Switcher bar (or change the Active archetype dropdown in the right Overview panel), you choose one of four execution topologies:
 
 - Linear Pipeline (linear-pipeline): A strict directed acyclic graph (DAG). Cycles are forbidden, ensuring predictable sequential or parallel fan-out/fan-in execution.
@@ -28,7 +30,7 @@ Drag nodes from the left Node Palette onto the canvas (or click a palette item t
 - Agent: Executes a registered Agent. Supports Step Instructions, per-step Model settings overrides, Active tools mode (Inherit agent tools, No tools for this step, or Subset of agent tools), ReAct tool-calling step limit (1–10), and Session mode (stateless vs. shared with a sessionKey).
 - Tool: Invokes a registered Tool directly as a deterministic graph step.
 - Condition: Routes execution along outgoing conditional edges based on state fields or expressions. Always wire an unknown fallback branch for unresolved values.
-- Approval: Pauses the run (waiting_for_human) with a bounded proposal. Outgoing conditional edges use branch keys approved and rejected.
+- Approval: Pauses the run (waiting_for_human) with a bounded proposal. Outgoing conditional edges use branch keys `approved`, `rejected` and `needs_clarification`.
 - Memory: Reads from or writes to an authorized long-term memory namespace.
 - Input & Output: Define the entry portal and final output projection of the workflow.
 - Parallel Split & Parallel Join: Fan execution out into concurrent branches (parallel_split) and synchronize/merge results back together (parallel_join).
@@ -56,3 +58,9 @@ Test and observe workflows without leaving the editor:
 ## 5. Export and Import Workspace Packages
 
 In the top Workflow Switcher bar, use Export workspace and Import workspace to download or upload a portable .json package containing your workflows, agents, and tools. Studio validates archetype contracts before importing.
+
+## Define structured inputs
+
+On Input, allow JSON or Text & JSON. Under **I/O Contract → Input schema**, add `topic` as a string and `count` as an integer. Clear **Required** for optional fields. Use **Advanced JSON** for nested fields. Choose **Fill fields → Use values** or paste `{"topic":"releases","count":3}` in JSON mode. The root must be an object. Text mode wraps the input as `{"input":"…"}`. File references must already exist in the execution workspace.
+
+**Run** saves pending graph edits before starting. If saving fails, fix the error and try again. See [step tests, data flow and replay](/docs/testing-and-replay) to debug the saved version.

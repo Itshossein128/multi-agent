@@ -12,7 +12,7 @@ Multi-Agent Studio is built around a clean set of domain nouns. Understanding ho
 
 ## 1. Organization (Tenant) and Roles
 
-The Organization is the top-level multi-tenant boundary (tenantId). Every URL inside Studio is scoped under /o/\<orgSlug>/... and every database table enforces tenant isolation.
+The Organization is the top-level multi-tenant boundary (tenantId). Every URL inside Studio is scoped under /o/\<orgSlug>/... and the server verifies organization access.
 
 - owner: Full control over the organization, members, billing/budgets, and organization deletion.
 - admin: Can manage organization profile, invite/suspend members (except owners), and delete organization-scoped memories.
@@ -64,4 +64,6 @@ Autonomous operations wrap around your agents and workflows:
 - Goals & Reporting Lines (/o/\<orgSlug>/organization): Organize agents into a CEO → Manager → Member hierarchy, generate CEO strategy proposals, and delegate company goals into tracked tasks.
 - Routines (/o/\<orgSlug>/routines): Cron or interval schedules that trigger workflows or agents automatically.
 - Webhooks (/o/\<orgSlug>/webhooks): HMAC-SHA256 authenticated HTTP endpoints that trigger workflows or agents from GitHub, CI/CD, or external systems.
-- Budgets (/o/\<orgSlug>/budgets): Monthly USD spend caps at the Company, Agent, or Project level that reserve estimated cost before every invocation.
+- Budgets (/o/\<orgSlug>/budgets): Monthly USD spend caps at the Company, Agent, or Project level that reserve a configured amount before every invocation.
+
+A [skill](/docs/skills) describes a procedure. A [tool](/docs/tools-and-approvals) performs an authorized operation. Attaching instructions never grants the permissions needed to execute them.

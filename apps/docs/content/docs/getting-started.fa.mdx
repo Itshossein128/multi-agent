@@ -1,7 +1,7 @@
 ---
 title: "شروع کار با Multi-Agent Studio"
 description: "نصب پیش‌نیازها، تنظیم فایل‌های محیطی، اجرای استک و تکمیل مراحل Onboarding سازمان."
-source: "README.md"
+source: "docs/development.md"
 status: "Current"
 group: "شروع کنید"
 order: 1
@@ -10,21 +10,14 @@ order: 1
 
 <Overview items={[{"label":"رابط وب Studio","value":"http://localhost:3060"},{"label":"سرور اجرا (Hono)","value":"http://localhost:4000"},{"label":"سایت مستندات","value":"http://localhost:3070"},{"label":"PostgreSQL محلی","value":"127.0.0.1:55432 (pgvector/pg16)"}]} />
 
-```bash
-pnpm install --frozen-lockfile
-pnpm db:dev:up
-pnpm db:migrate
-pnpm dev
-```
-
 ## ۱. پیش‌نیازهای سیستم
 
 پیش از اجرای دستورات، مطمئن شوید ابزارهای زیر روی سیستم شما نصب هستند:
 
-- Node.js نسخه‌ی 20 یا بالاتر و pnpm نسخه‌ی 10.17.0.
+- برای اجرای `pnpm dev` یا سایت مستندات، Node.js نسخهٔ 22.15 یا بالاتر و pnpm نسخهٔ 10.17.0 نصب کنید. حداقل نسخهٔ Node.js برای Studio بدون مستندات ۲۰ است.
 - Docker Desktop یا Docker Engine برای اجرای کانتینر PostgreSQL 16 + pgvector و در صورت نیاز کانتینرهای CLI Worker.
 - Git برای مدیریت مخازن کد و شاخه‌ها (Branches) در Workspaceها.
-- حداقل یک کلید API از ارائه‌دهندگان مدل (OpenAI، Anthropic یا Google Gemini) یا یک سرور مدل محلی (Ollama / LM Studio).
+- برای فراخوانی مدل به کلید API ارائه‌دهنده یا سرور مدل محلی مانند Ollama یا LM Studio نیاز دارید. راه‌اندازی Studio و آزمون حافظه بدون کلید مدل امکان‌پذیر است.
 
 ## ۲. تنظیم فایل‌های محیطی (.env)
 
@@ -37,18 +30,21 @@ pnpm dev
 ```bash
 # apps/web/.env.local
 AUTH_SECRET="replace-with-32-byte-random-secret"
+INTERNAL_PRINCIPAL_SECRET="replace-with-the-same-long-random-secret-in-web-and-server"
 MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
 EXECUTION_SERVER_URL="http://localhost:4000"
-NEXT_PUBLIC_ORG_MEMORY_SCOPE="true"
 
 # apps/server/.env
 PORT=4000
+INTERNAL_PRINCIPAL_SECRET="replace-with-the-same-long-random-secret-in-web-and-server"
 STUDIO_STORE="postgres"
 MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
-OPENAI_API_KEY="sk-..."
+# OPENAI_API_KEY="sk-..."
 ```
 
-<Callout>در محیط توسعه می‌توانید پس از اجرای db:migrate دستور pnpm db:seed:dev را اجرا کنید تا داده‌های نمونه‌ی اولیه ساخته شوند.</Callout>
+دو مقدار تصادفی مستقل با دو بار اجرای `openssl rand -base64 32` تولید کنید. `AUTH_SECRET` فقط برای وب است. مقدار `INTERNAL_PRINCIPAL_SECRET` باید در وب و سرور یکسان باشد. متغیرهای محرمانه را با پیشوند `NEXT_PUBLIC_` منتشر نکنید.
+
+فرمان مهاجرت در ریشهٔ مخزن اجرا می‌شود. همان `MEMORY_DATABASE_URL` را در محیط ترمینال یا فایل محلی `.env` ریشه قرار دهید. برای اجرای مستندات به‌تنهایی فقط نصب وابستگی‌ها و `pnpm dev:docs` لازم است.
 
 ## ۳. راه‌اندازی دیتابیس، اجرای Migrationها و شروع استک
 
@@ -85,4 +81,4 @@ pnpm --filter web build
 pnpm build:docs
 ```
 
-<Callout title="آماده‌ی ساخت اولین گردش‌کار هستید؟">به صفحه‌ی «اولین Workflow شما» بروید تا در ۱۰ دقیقه یک پروژه، یک Agent، یک گراف تصویری و یک اجرای واقعی با تایید انسانی بسازید.</Callout>
+اکنون [اولین گردش‌کار](/fa/docs/first-workflow) را بسازید یا [روش‌های اجرای جداگانه](/fa/docs/running-the-platform) را ببینید.

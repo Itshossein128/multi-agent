@@ -26,12 +26,9 @@ API keys, tokens, passwords, and private keys are strictly forbidden inside Agen
 - Instead of raw keys, configurations reference a server-owned provider name or a Credential Broker alias.
 - Inbound webhook signing secrets are generated once, encrypted at rest, and never returned in subsequent GET responses.
 
-## 3. Multi-tenant isolation and Row-Level Security (RLS)
+## 3. Organization isolation
 
-Every resource belongs to an organization (tenant_id):
-
-- Composite foreign keys and PostgreSQL Row-Level Security (RLS) policies prevent cross-tenant reads or writes even if a query omits a filter.
-- Organization deletion purges tenant data across Studio tables, memory namespaces, and broker leases in a fail-closed transaction.
+Keep `ORG_MEMBERSHIP_ENFORCEMENT=enforce` for normal service. Diagnostic `shadow` mode returns `503` for every organization-scoped request. Verify migrations and `ORG_RLS=enforce` for PostgreSQL enforcement under the least-privilege `studio_app` and `studio_worker` roles. [Organization deletion](/docs/account-and-workspace) blocks access before retryable cleanup and retains broker audit history.
 
 ## 4. Worker sandboxing and Anti-SSRF guardrails
 

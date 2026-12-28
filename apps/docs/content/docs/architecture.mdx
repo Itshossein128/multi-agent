@@ -25,7 +25,7 @@ The Next.js application renders the authenticated UI and hosts the Backend-for-F
 
 - Authenticates users via Auth.js session cookies.
 - Resolves organization membership (/o/[orgSlug]) against studio_organizations and studio_organization_memberships.
-- Signs short-lived, HMAC-verified internal principal headers when forwarding requests to /api/o/[orgSlug]/execution/[...path] on the execution server.
+- The web route `/api/o/[orgSlug]/execution/[...path]` signs a short-lived internal identity assertion and forwards the request to the execution server.
 - Never holds provider API keys or executes LLM/tool calls directly.
 
 ## 2. Execution Server and Compiler (apps/server & src/)
@@ -45,7 +45,7 @@ Inside the execution boundary, dedicated runtime services handle each capability
 - ToolRuntime: Validates input/output schemas and executes function, HTTP (with anti-SSRF protection), database, search, and MCP tools.
 - MemoryService: Manages tenant- and namespace-scoped semantic, episodic, and procedural memories backed by pgvector embeddings.
 - RoutineScheduler & TriggerOutbox: Polls due cron/interval routines and dispatches webhook/routine triggers reliably.
-- BudgetService: Reserves estimated USD cost prior to agent execution and reconciles actual spend upon completion.
+- BudgetService: Reserves a configured amount before invocation and settles against usage and pricing when available.
 
 ## 4. Persistence, Credential Broker, and Workers
 
@@ -53,4 +53,4 @@ External boundaries keep state durable and secrets isolated:
 
 - PostgreSQL 16 + pgvector: Stores organizations, users, projects, workspaces, agents, tools, workflows, tasks, runs, run snapshots, events, approvals, budgets, routines, webhooks, and vector memories with Row-Level Security (RLS).
 - Credential Broker (src/broker/): Issues short-lived, single-use credential leases backed by HashiCorp Vault KV v2 or encrypted stores, with SHA-256 hash-chained audit logs.
-- CLI Worker Runtime: Runs untrusted CLI agent tasks inside rootless, read-only, network-disabled Docker containers pinned by SHA-256 image digest.
+- CLI Worker Runtime: Runs untrusted CLI agent tasks in non-root containers with a read-only root filesystem, a pinned image digest and networking disabled by default.

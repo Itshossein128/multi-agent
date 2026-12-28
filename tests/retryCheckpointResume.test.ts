@@ -8,6 +8,8 @@ import {
   type WorkflowDefinition,
 } from "@multi-agent/types";
 import { MemorySaver } from "@langchain/langgraph";
+import { randomUUID } from "node:crypto";
+import { runStudioMigrations } from "../src/studio/infrastructure/migrate";
 import { RunExecutor } from "../apps/server/src/runtime/runExecutor";
 import { InMemoryRunStore } from "../apps/server/src/runtime/runStore";
 import { RunApiService } from "../apps/server/src/api/runs/runApiService";
@@ -401,17 +403,15 @@ describe("checkpoint-resuming workflow retry", () => {
     const serverRequire = createRequire(path.join(process.cwd(), "apps/server/package.json"));
     const { PostgresSaver } = serverRequire("@langchain/langgraph-checkpoint-postgres") as {
       PostgresSaver: {
-        fromConnString: (url: string) => import("@langchain/langgraph").BaseCheckpointSaver & {
+        fromConnString: (url: string, options: { schema: string }) => import("@langchain/langgraph").BaseCheckpointSaver & {
           setup: () => Promise<void>;
-          deleteThread: (id: string) => Promise<void>;
           end: () => Promise<void>;
         };
       };
     };
-    const saver = PostgresSaver.fromConnString(pgUrl!);
-    await saver.setup();
-
-    const pool = new Pool({ connectionString: pgUrl! });
+    const schema = `retry_checkpoint_${randomUUID().replace(/-/g, "")}`;
+    const saver = PostgresSaver.fromConnString(pgUrl!, { schema });
+    const pool = new Pool({ connectionString: pgUrl!, options: `-c search_path=${schema},public` });
     const runStore = new PostgresRunStore(pool, { instanceId: "test-pg-resume", leaseRenewalIntervalMs: 0 });
 
     const pgPrincipal = {
@@ -457,10 +457,14 @@ describe("checkpoint-resuming workflow retry", () => {
       saver,
     );
 
-    const run1 = executor.start({ workflow, agents: [stage1Agent, stage2Agent, stage3Agent], input: { phase: "A.1" } }, undefined, pgPrincipal);
+    let run1: string | undefined;
     let run2: string | undefined;
     try {
-      await waitFor(() => runStore.get(run1)?.run.status === "failed");
+      await pool.query(`CREATE SCHEMA "${schema}"`);
+      await runStudioMigrations(pool);
+      await saver.setup();
+      run1 = executor.start({ workflow, agents: [stage1Agent, stage2Agent, stage3Agent], input: { phase: "A.1" } }, undefined, pgPrincipal);
+      await waitFor(() => runStore.get(run1!)?.run.status === "failed");
       run2 = await executor.retry(run1);
       await waitFor(() => runStore.get(run2!)?.run.status === "completed");
 
@@ -475,14 +479,15 @@ describe("checkpoint-resuming workflow retry", () => {
       );
       expect(events.rowCount).toBe(1);
     } finally {
-      await runStore.waitForPersistence(run1).catch(() => undefined);
+      if (run1) await runStore.waitForPersistence(run1).catch(() => undefined);
       if (run2) await runStore.waitForPersistence(run2).catch(() => undefined);
       await runStore.close();
-      await saver.deleteThread(run1).catch(() => undefined);
-      if (run2) await saver.deleteThread(run2).catch(() => undefined);
-      await pool.query("DELETE FROM studio_runs WHERE id = ANY($1)", [[run1, ...(run2 ? [run2] : [])]]).catch(() => undefined);
-      await pool.end();
       await saver.end();
+      try {
+        await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      } finally {
+        await pool.end();
+      }
     }
-  }, 15_000);
+  }, 60_000);
 });

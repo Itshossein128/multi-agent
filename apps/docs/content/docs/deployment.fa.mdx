@@ -15,3 +15,16 @@ order: 22
 ## ۲. استقرار Credential Broker، Vault و Container Worker
 
 در محیط Production متغیر CREDENTIAL_BROKER_FAIL_CLOSED=true، گواهی‌های mTLS، اتصال HashiCorp Vault و ایمیج پین‌شده‌ی کانتینر ورکر (@sha256) را تنظیم و راستی‌آزمایی کنید.
+
+```bash
+pnpm db:migrate
+node infrastructure/broker/migrate.cjs
+```
+
+برای فرمان اول `MEMORY_DATABASE_URL` و برای فرمان دوم `CREDENTIAL_BROKER_DATABASE_URL` مجزا را در محیط تنظیم کنید. در Broker مقادیر `CREDENTIAL_BROKER_VAULT_URL`، `CREDENTIAL_BROKER_VAULT_TOKEN` و `CREDENTIAL_BROKER_VAULT_MOUNT` را تنظیم و منابع مجوز و سهمیه را به `startBroker` متصل کنید. [شرایط اتصال مشتری](/fa/docs/credentials) را بررسی کنید.
+
+## ۳. وب، سرور و حذف سازمان
+
+سرور اجرا را در شبکهٔ خصوصی قرار دهید. `AUTH_SECRET` فقط برای وب و `INTERNAL_PRINCIPAL_SECRET` برای هر دو سرویس است. پیش از فعال کردن کار خودکار، [بودجه](/fa/docs/budgets-and-costs) را تعیین کنید.
+
+پیش از فعال کردن `ORG_DELETION_ENABLED`، برای Broker هویت جدا با دامنهٔ `tenants:purge` بسازید، `CREDENTIAL_BROKER_PURGE_TOKEN` را روی سرور بگذارید و مجوز فهرست و حذف فرادادهٔ مستأجر در Vault را بررسی کنید. ریشه‌های فضای کاری را در `STUDIO_WORKSPACE_STORAGE_ROOT` و `CLI_AGENT_WORKSPACE_ROOTS` ثبت کنید. بازیابی حذف معلق را با سازمان آزمایشی بسنجید.

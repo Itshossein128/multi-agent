@@ -43,7 +43,8 @@ On boot with a durable run store:
 1. Hydrate runs/events/approvals into the in-memory hot cache.
 2. For each `waiting_for_human` run with a workflow snapshot + Postgres checkpointer: restore pause maps and re-arm timeout approvals.
 3. Otherwise mark the wait as failed with a clear error.
-4. Any `queued` / `running` run interrupted mid-flight is marked failed (cannot safely continue without an active worker).
+4. Restore queued work to the scheduler when its snapshot is available. Missing snapshots cause a recovery failure.
+5. Mark interrupted running attempts failed once the execution lease expires. Inspect the last checkpoint and any external writes before resuming or retrying.
 
 ## Tests
 

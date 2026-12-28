@@ -26,6 +26,7 @@ import {
   type WorkflowNode,
 } from "@multi-agent/types";
 import type { AgentRuntime, TrustedCredentialPrincipal } from "../../../../src/agents/runtime";
+import { readTokenUsage } from "../../../../src/agents/runtime/tokenUsage";
 import type { ToolRuntime } from "../../../../src/tools";
 import type { MemoryAccessContext } from "../../../../src/memory/contracts";
 import type { StudioStore } from "../../../../src/studio/contracts";
@@ -117,10 +118,6 @@ async function collectWorkflowAgents(
     if (agent) byId.set(id, agent);
   }
   return [...byId.values()];
-}
-
-function finiteTokenCount(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 async function collectSubgraphAgents(
@@ -424,22 +421,7 @@ async function executeAgentTrial(
       const payload = payloadRecord(event.payload);
       if (event.type === "llm.completed") {
         const usage = payloadRecord(payload.usage ?? payload);
-        const promptTokens =
-          finiteTokenCount(usage.promptTokens) ??
-          finiteTokenCount(usage.prompt_tokens) ??
-          finiteTokenCount(usage.inputTokens) ??
-          finiteTokenCount(usage.input_tokens);
-        const completionTokens =
-          finiteTokenCount(usage.completionTokens) ??
-          finiteTokenCount(usage.completion_tokens) ??
-          finiteTokenCount(usage.outputTokens) ??
-          finiteTokenCount(usage.output_tokens);
-        const totalTokens =
-          finiteTokenCount(usage.totalTokens) ??
-          finiteTokenCount(usage.total_tokens) ??
-          (promptTokens !== undefined || completionTokens !== undefined
-            ? (promptTokens ?? 0) + (completionTokens ?? 0)
-            : undefined);
+        const { inputTokens: promptTokens, outputTokens: completionTokens, totalTokens } = readTokenUsage(usage);
         llmUsage = {
           model: typeof payload.model === "string" ? payload.model : undefined,
           promptTokens,

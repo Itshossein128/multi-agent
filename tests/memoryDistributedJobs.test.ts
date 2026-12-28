@@ -131,6 +131,7 @@ describePg("durable PostgreSQL memory jobs", () => {
       ADD COLUMN IF NOT EXISTS workflow_snapshot jsonb,
       ADD COLUMN IF NOT EXISTS agents_snapshot jsonb,
       ADD COLUMN IF NOT EXISTS tools_snapshot jsonb,
+      ADD COLUMN IF NOT EXISTS skills_snapshot jsonb,
       ADD COLUMN IF NOT EXISTS owner_id text`);
     const runId = `atomic-run-${randomUUID()}`, runAccess = access("atomic-run");
     const run = { id: runId, workflowId: "workflow", status: "running" as const, startedAt: "2026-01-01T00:00:00.000Z", metadata: {}, ownerId: runAccess.principalId, tenantId: runAccess.tenantId };

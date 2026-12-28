@@ -23,15 +23,23 @@ export default defineConfig({
   projects: [{ name: "chrome", use: { ...devices["Desktop Chrome"], ...(executablePath ? { launchOptions: { executablePath } } : { channel: "chrome" }) } }],
   webServer: externalBaseUrl ? [] : [
     {
-      command: `PORT=${e2eExecutionPort} pnpm --dir ../.. --filter server dev`,
+      command: "pnpm --dir ../.. --filter server dev",
+      env: {
+        PORT: e2eExecutionPort,
+        WEB_ORIGIN: e2eBaseUrl,
+        LOCAL_MODEL_ALLOWED_ORIGINS: `http://127.0.0.1:${process.env.E2E_MODEL_PORT ?? "11435"}`,
+      },
       url: `${e2eExecutionUrl}/health`,
       reuseExistingServer: false,
       timeout: 120_000,
     },
     {
-      command: `EXECUTION_SERVER_URL=${e2eExecutionUrl} pnpm exec next dev -p ${e2ePort}`,
+      command: `pnpm exec next ${process.env.E2E_USE_BUILD === "1" ? "start" : "dev"} -p ${e2ePort} -H 127.0.0.1`,
+      env: { EXECUTION_SERVER_URL: e2eExecutionUrl },
       url: `${e2eBaseUrl}/login`,
-      reuseExistingServer: true,
+      // An existing dev server may point at a different database. Reuse is
+      // explicit via E2E_BASE_URL so test writes stay in the selected stack.
+      reuseExistingServer: false,
       timeout: 120_000,
     },
   ],

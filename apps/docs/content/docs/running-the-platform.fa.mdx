@@ -10,14 +10,9 @@ Multi-Agent Studio از چندین حالت اجرا پشتیبانی می‌ک�
 
 <Overview items={[{"label":"اجرای پیشنهادی توسعه","value":"pnpm dev"},{"label":"اجرای بدون سایت Docs","value":"pnpm dev:all"},{"label":"Credential Broker مستقل","value":"پورت 8484 (src/broker/server.ts)"},{"label":"موتور CLI ریشه","value":"pnpm dev:cli -- start \"...\""}]} />
 
-```bash
-pnpm install --frozen-lockfile
-pnpm db:dev:up
-pnpm db:migrate
-pnpm dev
-```
-
 ## ۱. استک کامل محلی Studio (پیشنهادی)
+
+ابتدا [تنظیمات محیط و پیش‌نیازها](/fa/docs/getting-started) را بررسی کنید. برای مستندات و `pnpm dev` به Node.js نسخهٔ 22.15 یا بالاتر نیاز دارید.
 
 تایپ‌های مشترک را می‌سازد و وب (3060)، سرور اجرا (4000) و سایت مستندات (3070) را با هم اجرا می‌کند.
 
@@ -72,17 +67,17 @@ pnpm build:docs && pnpm start:docs
 pnpm db:dev:up
 pnpm db:migrate
 pnpm db:seed:dev
-# برای ریست کامل یا توقف:
-pnpm db:reset
 pnpm db:dev:down
 ```
+
+<Callout title="حذف دائمی داده‌ها">برای توقف عادی از `pnpm db:dev:down` استفاده کنید. `pnpm db:reset` به تأیید صریح نیاز دارد و داده‌های برنامه، ممیزی Broker و کپی‌های کاری را پاک می‌کند. ابتدا پردازش‌ها را متوقف و از دیتابیس و فایل‌ها نسخهٔ پشتیبان تهیه کنید. اسرار Vault باقی می‌مانند. دستورالعمل نگهداری در `docs/development.md` آمده است.</Callout>
 
 ## ۶. اجرای سرویس مستقل Credential Broker
 
 این سرویس به شکل پیش‌فرض روی پورت 8484 اجرا می‌شود و با pnpm dev بالا نمی‌آید. در محیط Production اتصال Vault، گواهی‌های mTLS و دیتابیس الزامی است.
 
 ```bash
-CREDENTIAL_BROKER_SERVICE_TOKENS=dev:local-dev-token \
+CREDENTIAL_BROKER_SERVICE_TOKENS="dev:<local-service-token>" \
 CREDENTIAL_BROKER_PORT=8484 \
 npx ts-node src/broker/server.ts
 
@@ -111,10 +106,13 @@ pnpm worker:image:build
 pnpm worker:image:smoke
 pnpm worker:e2e:multi-agent-workflow
 pnpm credentials:login-codex
+pnpm credentials:status-codex
 
 pnpm memory:backfill-embeddings
 pnpm memory:eval
 pnpm memory:benchmark
 pnpm verification:load
+pnpm verification:docker
+pnpm verification:real-tools
 pnpm --filter web test:e2e
 ```

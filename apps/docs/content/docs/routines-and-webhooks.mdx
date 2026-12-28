@@ -38,21 +38,26 @@ Open Webhooks (/o/\<orgSlug>/webhooks) from the Operations sidebar group and cli
 - Set Rate Limit (requests / min) between 1 and 1000 (default 60 req/min) and click Save Webhook Trigger.
 - Save your Signing Secret immediately: Studio displays the generated signingSecret once in a modal. Copy it to your password manager or webhook producer—it is never shown again in plaintext.
 
-## 4. Send HMAC-SHA256 signed requests and inspect Delivery Logs
+Before creating a trigger, configure a stable server-side `WEBHOOK_ENCRYPTION_KEY` of at least 32 characters. Keep this storage key separate from the signing secret issued to the sender.
 
-Each webhook card shows its inbound endpoint: POST /api/webhooks/triggers/\<triggerId>. Producers must sign the raw JSON request body with HMAC-SHA256 using the signing secret:
+## 4. Sign and verify a delivery
 
-- Rotate Secret (Key icon): Immediately invalidates the old signing secret and reveals a new one.
-- Delivery Log (Activity icon): Opens the audit log of inbound HTTP deliveries showing HTTP status code, ACCEPTED / REJECTED badge, duration in milliseconds, error reason, and payload summary keys.
+Sign the Unix timestamp in seconds, a literal dot and the exact JSON body bytes with HMAC-SHA256. A producer that signs the body alone needs a trusted adapter. Supply `WEBHOOK_SIGNING_SECRET` and `TRIGGER_ID` in the sender environment for this Bash example.
 
 ```bash
-# Example: Compute HMAC-SHA256 signature and trigger the webhook
 BODY='{"event":"pull_request.opened","pr":42}'
-SECRET="your-webhook-signing-secret"
-SIG=$(printf "%s" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | node -e '
+  const { createHmac } = require("node:crypto");
+  const body = require("node:fs").readFileSync(0);
+  console.log(createHmac("sha256", process.env.WEBHOOK_SIGNING_SECRET).update(body).digest("hex"));
+') || exit 1
 
-curl -X POST "http://localhost:4000/api/webhooks/triggers/<triggerId>" \
+curl -i "http://localhost:4000/api/webhooks/triggers/$TRIGGER_ID" \
   -H "Content-Type: application/json" \
-  -H "X-Hub-Signature-256: sha256=$SIG" \
-  -d "$BODY"
+  -H "X-Webhook-Timestamp: $TS" \
+  -H "X-Webhook-Signature: sha256=$SIG" \
+  --data-binary "$BODY"
 ```
+
+Check **Delivery Log** for the result. `202` means accepted for processing. Verify completion in [Runs](/docs/runs). For `401`, check the five-minute clock tolerance, current secret and exact bytes sent. `409` indicates a duplicate or replay, and `413` indicates a body over 1 MiB. **Rotate Secret** invalidates the previous signing secret.

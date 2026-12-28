@@ -6,7 +6,9 @@
 
 ## شروع سریع
 
-پیش‌نیازها: Node.js 20+، pnpm 10.17.0 و Docker برای PostgreSQL.
+برای اجرای کامل با `pnpm dev` به Node.js نسخهٔ 22.15 یا بالاتر، pnpm نسخهٔ 10.17.0 و Docker برای PostgreSQL نیاز دارید. برای اجرای Studio بدون مستندات، حداقل نسخهٔ Node.js برابر ۲۰ است و می‌توانید از `pnpm dev:all` استفاده کنید.
+
+پیش از مهاجرت، [تنظیمات محیط توسعه](docs/development.md) را برای وب، سرور و فرمان‌های ریشه آماده کنید.
 
 ```bash
 pnpm install --frozen-lockfile

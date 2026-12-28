@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createServer } from "node:http";
+import { once } from "node:events";
 
 /**
  * Detail-page browser journeys from docs/agent-detail-page.md "Remaining work"
@@ -57,7 +59,7 @@ async function createAgentViaUi(page: Page, name: string) {
   await page.getByRole("button", { name: "Edit agent" }).click();
   await page.getByRole("button", { name: "Configuration", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("System prompt").fill("Deterministic detail-page journey agent.");
+  await page.getByLabel("Base Role Prompt").fill("Deterministic detail-page journey agent.");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Agent saved." })).toBeVisible();
 }
@@ -185,7 +187,7 @@ test("repeated workflow usages are listed separately and Open in Graph focuses t
   await page.getByRole("button", { name: "Open in Graph" }).first().click();
   await expect(page).toHaveURL(new RegExp(`workflowId=.+&focusNode=agent-usage-a1`));
   await page.goto(page.url());
-  await expect(page.getByPlaceholder("Workflow name")).toHaveValue("Usage workflow one");
+  await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toHaveValue("Usage workflow one");
   await expect(page.getByText("4 nodes · 3 edges")).toBeVisible();
   await expect(page.getByText("The requested node no longer exists in this workflow.")).toHaveCount(0);
 });
@@ -273,37 +275,47 @@ test("Test Agent cancellation and retry work on deterministic local runs", async
   await createAgentViaUi(page, "Test cancel agent");
   const agentId = page.url().split("/").pop()!;
 
-  // Configure the saved agent as a deterministic local-model agent.
-  await page.evaluate(async (agentId) => {
-    const slug = location.pathname.match(/^\/o\/([^/]+)/)?.[1];
-    const agent = await fetch(`/api/o/${slug}/execution/studio/agents/${agentId}`)
-      .then((response) => response.json() as Promise<{ backend: { type: string; provider: string; model: string } }>);
-    const response = await fetch(`/api/o/${slug}/execution/studio/agents/${agentId}`, {
+  // Hold the first real HTTP call open until cancellation. A refused connection
+  // could fail before the click and leave the cancellation path untested.
+  const port = Number(process.env.E2E_MODEL_PORT ?? 11435);
+  let requests = 0;
+  let aborted = false;
+  const model = createServer((request, response) => {
+    if (request.method !== "POST" || request.url !== "/api/chat") {
+      response.writeHead(404).end();
+      return;
+    }
+    request.resume();
+    if (++requests === 1) {
+      response.on("close", () => { aborted = !response.writableEnded; });
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ message: { role: "assistant", content: "Retry succeeded" }, done: true }));
+  });
+  model.listen(port, "127.0.0.1");
+  await once(model, "listening");
+  try {
+    await studioRequest(page, `/agents/${agentId}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ backend: { type: "local", provider: "ollama", model: "deterministic-test-model", baseUrl: "http://127.0.0.1:9" } }),
+      body: JSON.stringify({ backend: { type: "local", provider: "ollama", model: "deterministic-test-model", baseUrl: `http://127.0.0.1:${port}` } }),
     });
-    if (!response.ok) throw new Error(`PATCH agent: ${response.status}`);
-    void agent;
-  }, agentId);
-
-  await page.goto(`/o/${orgSlug(page)}/org/agents/${agentId}`);
-  await page.getByRole("button", { name: "Test agent" }).first().click();
-  await page.getByRole("button", { name: "Test agent" }).last().click();
-  await expect(page.getByRole("status").filter({ hasText: /^Run: / })).toBeVisible({ timeout: 30_000 });
-
-  // Cancellation: the local ollama origin is not running, so the run fails fast;
-  // the panel must surface a retryable transport error rather than hanging.
-  const statusText = await page.getByRole("status").filter({ hasText: /^Run: / }).textContent();
-  if (statusText === "Run: running") {
+    await page.goto(`/o/${orgSlug(page)}/org/agents/${agentId}`);
+    await page.getByRole("button", { name: "Test agent" }).first().click();
+    const start = page.getByRole("button", { name: "Test agent" }).last();
+    const status = page.getByRole("status").filter({ hasText: /^Run: / });
+    await start.click();
+    await expect.poll(() => requests).toBe(1);
+    await expect(status).toHaveText("Run: running");
     await page.getByRole("button", { name: "Cancel test" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Run: cancelled" })).toBeVisible({ timeout: 30_000 });
-  } else {
-    await expect(page.getByRole("status").filter({ hasText: /^Run: (completed|failed|cancelled)$/ })).toBeVisible();
+    await expect(status).toHaveText("Run: cancelled");
+    await expect.poll(() => aborted).toBe(true);
+    await start.click();
+    await expect(status).toHaveText("Run: completed");
+    expect(requests).toBe(2);
+    await expect(page.getByLabel("Execution timeline")).toBeVisible();
+  } finally {
+    model.close();
+    model.closeAllConnections();
   }
-
-  // Retry after a transport error restores a terminal, inspectable state.
-  await page.getByRole("button", { name: "Test agent" }).last().click();
-  await expect(page.getByRole("status").filter({ hasText: /^Run: / })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByLabel("Execution timeline")).toBeVisible();
 });

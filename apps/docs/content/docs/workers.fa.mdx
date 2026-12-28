@@ -25,3 +25,5 @@ pnpm worker:e2e:multi-agent-workflow
 ## ۲. ساخت ایمیج و احراز هویت عامل‌های CLI
 
 با دستورات pnpm worker:image:build و pnpm worker:image:smoke ایمیج را بسازید و تست کنید و در صورت نیاز با pnpm credentials:login-codex فایل احراز هویت ایزوله را آماده نمایید.
+
+حالت محلی برای کد مورد اعتماد است. برای جداسازی حساب توسعه، `CLI_CODEX_AUTH_FILE` را به فایل حساب Worker بدهید. تحویل از فایل یا محیط فقط برای توسعه است. در محیط عملیاتی `CLI_CREDENTIAL_BROKER_ENABLED=true` و برای تحویل از طریق سرور `CREDENTIAL_BROKER_TRUSTED_SERVER_DELIVERY=true` را طبق [راهنمای استقرار](/fa/docs/deployment) تنظیم کنید.

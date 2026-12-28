@@ -12,6 +12,7 @@ import { studioFailure } from "../../tools/studioToolContracts";
 import { ToolPolicyError } from "../../tools/errors";
 import { buildThinkingLogs, noneThinkingLog, splitModelContent, thinkingFromAdditional, type ThinkingLogPayload } from "./thinkingText";
 import { boundText } from "./shortTermMemory";
+import { readTokenUsage } from "./tokenUsage";
 
 const MAX_REACT_SUMMARY_STEPS = 25;
 const MAX_REACT_SUMMARY_BYTES = 8192;
@@ -22,6 +23,7 @@ type ChatModelResult = {
   response_metadata?: Record<string, unknown>;
   additional_kwargs?: unknown;
   tool_calls?: ModelToolCallLike[];
+  invalid_tool_calls?: unknown[];
 };
 
 type ModelToolCallLike = {
@@ -219,7 +221,7 @@ export class ApiAgentExecutor implements AgentExecutor {
         }
       };
       let toolRounds = 0;
-      const usageState: AccumulatedUsageState = { sawUsage: false };
+      const usageState: AccumulatedUsageState = {};
       let lastFinish: unknown;
       let finalContent: unknown;
 
@@ -242,7 +244,13 @@ export class ApiAgentExecutor implements AgentExecutor {
         lastFinish = result.response_metadata?.finish_reason ?? result.response_metadata?.stop_reason;
         yield* noteThinking(result);
 
-        const toolCalls = extractToolCalls(result);
+        const toolCalls = extractToolCalls(result, toolRounds);
+        if (!toolCalls) {
+          const code = "INVALID_MODEL_TOOL_CALL";
+          const error = "The model returned an invalid tool call. No tools from this response were executed.";
+          yield baseEvent("agent.failed", input, { code, error, iteration: toolRounds + 1 });
+          throw new AgentExecutionFailedError(error, code);
+        }
         if (toolCalls.length === 0) {
           finalContent = answerFromModel(result);
           break;
@@ -262,7 +270,6 @@ export class ApiAgentExecutor implements AgentExecutor {
           );
         }
 
-        const iteration = toolRounds; // 0-based round index for payloads; research also accepts 1-based — use 0-based matching data-model
         const iterationDisplay = toolRounds + 1;
         const aiContent =
           typeof result.content === "string"
@@ -284,7 +291,7 @@ export class ApiAgentExecutor implements AgentExecutor {
           })
         );
 
-        for (const [callIndex, call] of toolCalls.entries()) {
+        for (const call of toolCalls) {
           assertNotAborted(input.signal);
           const known = studioToolDescriptor(call.name.startsWith("studio:") ? call.name : studioToolId(call.name));
           const legacyKnown: ToolRecord | undefined = (call.name === "studio_task_tool" || call.name === "studio:studio_task_tool")
@@ -304,7 +311,7 @@ export class ApiAgentExecutor implements AgentExecutor {
               }
             : undefined;
           const authorized = resolveAuthorizedTool(call.name, callableTools, callableToolIds) ?? known ?? legacyKnown;
-          const toolCallId = call.id || `call_${toolRounds}_${callIndex}_${call.name}`;
+          const toolCallId = call.id;
           const isReadSkill = authorized ? isBuiltInReadSkillTool(authorized.id) : false;
           const protectedTool = authorized ? isProtectedStudioTool(authorized) : call.name === "studio_task_tool";
           const requestedSlug =
@@ -353,7 +360,7 @@ export class ApiAgentExecutor implements AgentExecutor {
             // never blanket-approve mutating tools that still require approval.
             const output = await input.toolRuntime!.execute(
               authorized,
-              asRecord(call.args),
+              call.args,
               input.signal,
               {
                 ...toolContext,
@@ -385,7 +392,7 @@ export class ApiAgentExecutor implements AgentExecutor {
                 ? `[${iterationDisplay}] ${authorized.name} -> ${code ?? (failed ? "failed" : "ok")}`
                 : isReadSkill
                   ? `[${iterationDisplay}] read_skill(${requestedSlug ?? ""}) -> ${failed ? (code ?? "failed") : `ok v${String(skillMeta?.version ?? 1)}`}`
-                  : `[${iterationDisplay}] ${authorized.name}(${compactSummaryValue(sanitizedArgs, 180)}) -> ok: ${compactSummaryValue(sanitizedOutput, 360)}`,
+                  : `[${iterationDisplay}] ${authorized.name}(${compactSummaryValue(sanitizedArgs, 180)}) -> ${failed ? "failed" : "ok"}: ${compactSummaryValue(sanitizedOutput, 360)}`,
             );
             yield baseEvent(failed ? "tool.failed" : "tool.completed", input, {
               toolId: authorized.id,
@@ -395,7 +402,7 @@ export class ApiAgentExecutor implements AgentExecutor {
             });
             transcript.push(
               new ToolMessage({
-                content: protectedTool || isReadSkill ? JSON.stringify(output) : serializeToolObservation(output),
+                content: protectedTool || isReadSkill ? JSON.stringify(output) : serializeToolObservation(sanitizedOutput),
                 tool_call_id: toolCallId,
               })
             );
@@ -441,7 +448,7 @@ export class ApiAgentExecutor implements AgentExecutor {
             });
             transcript.push(
               new ToolMessage({
-                content: `Error executing tool "${authorized.name}": ${message.slice(0, 500)}`,
+                content: `Error executing tool "${authorized.name}": ${sanitizedError}`,
                 tool_call_id: toolCallId,
               })
             );
@@ -449,7 +456,6 @@ export class ApiAgentExecutor implements AgentExecutor {
         }
 
         toolRounds += 1;
-        void iteration;
       }
 
       const accumulatedUsage = finalizeAccumulatedUsage(usageState);
@@ -458,6 +464,7 @@ export class ApiAgentExecutor implements AgentExecutor {
         model: agent.backend.model,
         durationMs: Date.now() - startedAt,
         ...(accumulatedUsage ? { usage: accumulatedUsage } : {}),
+        ...(usageState.incomplete ? { usageIncomplete: true } : {}),
         ...(lastFinish !== undefined ? { finishReason: lastFinish } : {}),
         toolRounds,
       });
@@ -510,42 +517,41 @@ function resolveAuthorizedTool(
   return tool;
 }
 
-function extractToolCalls(result: ChatModelResult): Array<{ id: string; name: string; args: Record<string, unknown> }> {
-  const raw =
-    result.tool_calls ??
-    (result as { additional_kwargs?: { tool_calls?: ModelToolCallLike[] } }).additional_kwargs?.tool_calls ??
-    [];
-  if (!Array.isArray(raw) || raw.length === 0) return [];
+type ParsedToolCall = { id: string; name: string; args: Record<string, unknown> };
 
-  return raw.map((call, index) => {
-    const name =
-      (typeof call.name === "string" && call.name) ||
-      (typeof call.function?.name === "string" && call.function.name) ||
-      `unknown_${index}`;
-    let args: Record<string, unknown> = {};
-    if (call.args && typeof call.args === "object" && !Array.isArray(call.args)) {
-      args = call.args as Record<string, unknown>;
-    } else if (typeof call.function?.arguments === "string") {
+// Validate the whole response before any call can have side effects. An empty
+// list is a final answer, whereas null indicates an unusable provider response.
+function extractToolCalls(result: ChatModelResult, round: number): ParsedToolCall[] | null {
+  if (result.invalid_tool_calls?.length) return null;
+  const providerCalls = (result.additional_kwargs as { tool_calls?: ModelToolCallLike[] } | undefined)?.tool_calls;
+  // A partial parse must not silently drop calls or turn a tool request into a final answer.
+  if (result.tool_calls && providerCalls && result.tool_calls.length !== providerCalls.length) return null;
+  const raw = result.tool_calls ?? providerCalls ?? [];
+  if (!Array.isArray(raw)) return null;
+  const finish = result.response_metadata?.finish_reason ?? result.response_metadata?.stop_reason;
+  if (!raw.length && (finish === "tool_calls" || finish === "tool_use")) return null;
+  const calls: ParsedToolCall[] = [];
+  const ids = new Set<string>();
+  for (const [index, call] of raw.entries()) {
+    if (!call || typeof call !== "object") return null;
+    const name = call.name ?? call.function?.name;
+    if (typeof name !== "string" || !name.trim()) return null;
+    let args = call.args !== undefined ? call.args : call.function?.arguments;
+    if (typeof args === "string") {
       try {
-        const parsed = JSON.parse(call.function.arguments);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed;
+        args = JSON.parse(args);
       } catch {
-        args = { raw: call.function.arguments };
+        return null;
       }
-    } else if (call.function?.arguments && typeof call.function.arguments === "object") {
-      args = call.function.arguments as Record<string, unknown>;
     }
-    return {
-      id: typeof call.id === "string" && call.id ? call.id : `call_${index}_${name}`,
-      name,
-      args,
-    };
-  });
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
-  return {};
+    if (!args || typeof args !== "object" || Array.isArray(args)) return null;
+    // ToolRuntime caches by call ID. The same tool can receive new inputs in later rounds.
+    const id = typeof call.id === "string" && call.id.trim() ? call.id : `call_${round}_${index}_${name}`;
+    if (ids.has(id)) return null;
+    ids.add(id);
+    calls.push({ id, name, args: args as Record<string, unknown> });
+  }
+  return calls;
 }
 
 function thinkingLogsForModel(result: ChatModelResult): ThinkingLogPayload[] {
@@ -815,41 +821,23 @@ function loadLlmFactory(): LLMFactoryLike {
 }
 
 type AccumulatedUsageState = {
-  sawUsage: boolean;
+  incomplete?: boolean;
   inputTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
-  promptTokens?: number;
-  completionTokens?: number;
+  hasPromptAlias?: boolean;
+  hasCompletionAlias?: boolean;
 };
-
-function finiteTokenCount(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
 
 function accumulateUsage(
   state: AccumulatedUsageState,
   usage: Record<string, unknown> | undefined
 ): void {
-  if (!usage || typeof usage !== "object") return;
-  state.sawUsage = true;
-
-  const roundInput =
-    finiteTokenCount(usage.input_tokens) ??
-    finiteTokenCount(usage.inputTokens) ??
-    finiteTokenCount(usage.prompt_tokens) ??
-    finiteTokenCount(usage.promptTokens);
-  const roundOutput =
-    finiteTokenCount(usage.output_tokens) ??
-    finiteTokenCount(usage.outputTokens) ??
-    finiteTokenCount(usage.completion_tokens) ??
-    finiteTokenCount(usage.completionTokens);
-  const roundTotal =
-    finiteTokenCount(usage.total_tokens) ??
-    finiteTokenCount(usage.totalTokens) ??
-    (roundInput !== undefined || roundOutput !== undefined
-      ? (roundInput ?? 0) + (roundOutput ?? 0)
-      : undefined);
+  const { inputTokens: roundInput, outputTokens: roundOutput, totalTokens: roundTotal } = readTokenUsage(usage ?? {});
+  // An aggregate with both counts can still be missing an entire model invocation.
+  if (roundInput === undefined || roundOutput === undefined) state.incomplete = true;
+  if (usage?.prompt_tokens !== undefined) state.hasPromptAlias = true;
+  if (usage?.completion_tokens !== undefined) state.hasCompletionAlias = true;
 
   if (roundInput !== undefined) {
     state.inputTokens = (state.inputTokens ?? 0) + roundInput;
@@ -860,26 +848,16 @@ function accumulateUsage(
   if (roundTotal !== undefined) {
     state.totalTokens = (state.totalTokens ?? 0) + roundTotal;
   }
-
-  const promptTokens = finiteTokenCount(usage.prompt_tokens);
-  if (promptTokens !== undefined) {
-    state.promptTokens = (state.promptTokens ?? 0) + promptTokens;
-  }
-  const completionTokens = finiteTokenCount(usage.completion_tokens);
-  if (completionTokens !== undefined) {
-    state.completionTokens = (state.completionTokens ?? 0) + completionTokens;
-  }
 }
 
 function finalizeAccumulatedUsage(
   state: AccumulatedUsageState
 ): Record<string, unknown> | undefined {
-  if (!state.sawUsage) return undefined;
   const out: Record<string, unknown> = {};
   if (state.inputTokens !== undefined) out.input_tokens = state.inputTokens;
   if (state.outputTokens !== undefined) out.output_tokens = state.outputTokens;
   if (state.totalTokens !== undefined) out.total_tokens = state.totalTokens;
-  if (state.promptTokens !== undefined) out.prompt_tokens = state.promptTokens;
-  if (state.completionTokens !== undefined) out.completion_tokens = state.completionTokens;
+  if (state.hasPromptAlias && state.inputTokens !== undefined) out.prompt_tokens = state.inputTokens;
+  if (state.hasCompletionAlias && state.outputTokens !== undefined) out.completion_tokens = state.outputTokens;
   return Object.keys(out).length > 0 ? out : undefined;
 }

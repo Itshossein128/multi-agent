@@ -34,7 +34,7 @@ async function createWorkflow(page: Page, name: string) {
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/workflowId=wf-/);
-  await expect(page.getByPlaceholder("Workflow name")).toHaveValue(name);
+  await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toHaveValue(name);
 }
 
 test("registration establishes a session; sign-out protects routes; credentials sign back in", async ({ page }) => {
@@ -75,7 +75,7 @@ test("agent registry supports create, persisted configuration, duplicate, and de
   await page.getByRole("button", { name: "Configuration", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Browser configured agent");
   await page.getByLabel("Description / purpose").fill("Configured and persisted through the real browser UI.");
-  await page.getByLabel("System prompt").fill("Return deterministic test output only.");
+  await page.getByLabel("Base Role Prompt").fill("Return deterministic test output only.");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Agent saved.");
   await expect(page.getByRole("heading", { name: "Browser configured agent" })).toBeVisible();
@@ -105,7 +105,7 @@ test("workflow create/edit/validate persists and a local deterministic failure i
   await register(page, "workflow-lifecycle");
   await page.goto(`/o/${orgSlug(page)}/org`);
   await createWorkflow(page, "Browser lifecycle workflow");
-  await expect(page.getByPlaceholder("Workflow name")).toHaveValue("Browser lifecycle workflow");
+  await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toHaveValue("Browser lifecycle workflow");
 
   const fixture = await page.evaluate(async () => {
     const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
@@ -153,7 +153,7 @@ test("workflow create/edit/validate persists and a local deterministic failure i
   await page.reload();
   await expect(page.getByText("Workflow is valid")).toBeVisible();
   await expect(page.getByText("3 nodes · 2 edges")).toBeVisible();
-  await page.getByPlaceholder("Workflow name").fill("Browser lifecycle workflow edited");
+  await page.getByRole("textbox", { name: "Workflow name", exact: true }).fill("Browser lifecycle workflow edited");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/Saved ·/)).toBeVisible();
   const persistedName = await page.evaluate(async (workflowId) => {

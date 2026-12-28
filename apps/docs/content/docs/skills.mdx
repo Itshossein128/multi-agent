@@ -1,0 +1,37 @@
+---
+title: "Skills & workspace instructions"
+description: "Create reusable playbooks, limit them per step and verify which instructions reached the agent."
+source: "apps/web/src/components/skills/SkillDetail.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 9.5
+---
+
+Use the agent's system prompt for its role. Put a repeatable procedure in a skill. Keep repository conventions in the workspace so they follow the code.
+
+## Create a review skill
+
+1. Open **Skills Registry** at `/o/<orgSlug>/org/skills`. Filter by source, status or tag and search the existing descriptions. Built-in defaults are read-only.
+2. Create an organization skill named **Release review** with slug `release-review`. In the description, write “Use when reviewing a proposed release for missing verification.”
+3. In **Instructions**, enter a short Markdown procedure. For example, “List the changes. Match each change to a test result. Flag missing evidence and finish with one release recommendation.”
+4. Save the skill. Keep credentials out of instructions. Recommended tool IDs help the editor choose tools. They grant no permissions.
+
+## Attach and narrow the skill
+
+Edit the [agent](/docs/agents), open **Tools → Attached Skills**, select the skill and save. In the workflow, select the Agent node and set **Active skills**.
+
+| Setting | What the step receives |
+| --- | --- |
+| Inherit agent skills | The agent's attached set |
+| No skills for this step | An explicit empty list, `activeSkills: []` |
+| Subset of agent skills | Only the attached skills you select |
+
+For API agents in Auto or ReAct mode, Studio sends a compact catalog. The model can request a full playbook with `read_skill`. Check the node inspector for the lookup on the relevant attempt. Seeing a catalog entry alone cannot confirm the model read it. Single-turn, Local and CLI backends do not load Studio playbooks this way.
+
+Before removing a skill, check **Usage** for affected agents and workflow steps. **Detach & delete** removes references. An in-flight run keeps its saved skill version, including across an approval pause.
+
+## Inspect repository instructions
+
+Open the [workspace dashboard](/docs/projects-and-workspaces) and expand **Discovered Instructions & Repo Skills**. Review the repository, relative path, provider badges and warnings. Discovery recognizes `AGENTS.md`, `CLAUDE.md`, supported rules and `SKILL.md` files under `.agents/skills`, `.claude/skills` and `.grok/skills`. A discovered file stays separate from the registry.
+
+For an API or Local step, enable **Include workspace AGENTS.md** only after reviewing the files. Studio resolves the task workspace first, then the node workspace, then the agent root. It redacts and limits the combined text to 32 KB. Check for an unbound workspace or truncation warnings if instructions are missing. CLI agents rely on their provider's native file discovery.

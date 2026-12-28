@@ -27,7 +27,7 @@ CREDENTIAL_BROKER_DATABASE_URL="postgresql://..." node infrastructure/broker/mig
 
 In production, the execution server refuses to start without a valid HTTPS/mTLS Credential Broker:
 
-- Configure HashiCorp Vault KV v2 (CREDENTIAL_BROKER_VAULT_ADDR, CREDENTIAL_BROKER_VAULT_TOKEN, CREDENTIAL_BROKER_VAULT_MOUNT).
+- Configure HashiCorp Vault KV v2 (CREDENTIAL_BROKER_VAULT_URL, CREDENTIAL_BROKER_VAULT_TOKEN, CREDENTIAL_BROKER_VAULT_MOUNT).
 - Wire your deployment's AuthorizationSource and QuotaUsageSource into startBroker() (the standalone broker defaults to deny-all until wired).
 - Configure TLS/mTLS server certificates on the broker and client certificates on the execution server.
 - Set CREDENTIAL_BROKER_FAIL_CLOSED=true and CREDENTIAL_BROKER_TRUSTED_SERVER_DELIVERY=true (if using server-mediated CLI worker credentials).
@@ -45,5 +45,9 @@ If any agents use the CLI backend in production, isolate them with container mod
 Verify network topology and secrets between apps/web and apps/server:
 
 - Place apps/server on an internal private network reachable only by the apps/web BFF (and an ingress proxy for /api/webhooks/triggers/:id if using external webhooks).
-- Set a strong random AUTH_SECRET in apps/web and matching BFF principal signing credentials between apps/web and apps/server.
+- Set a strong random AUTH_SECRET in apps/web and matching `INTERNAL_PRINCIPAL_SECRET` values between apps/web and apps/server.
 - Configure company and project Cost Budgets (/o/\<orgSlug>/budgets) before enabling autonomous routines or external webhooks.
+
+## 5. Verify organization cleanup
+
+Before enabling `ORG_DELETION_ENABLED`, provision a separate broker identity scoped to `tenants:purge`. Configure `CREDENTIAL_BROKER_PURGE_TOKEN` on the server and grant the broker list and delete access to the tenant's Vault metadata. Register managed workspace roots with `STUDIO_WORKSPACE_STORAGE_ROOT` and `CLI_AGENT_WORKSPACE_ROOTS`. Verify [pending deletion recovery](/docs/account-and-workspace) using a disposable organization. See `docs/organization-lifecycle.md` for the full release checks.

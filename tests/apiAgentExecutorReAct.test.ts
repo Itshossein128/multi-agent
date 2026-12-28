@@ -2,6 +2,7 @@ import { createAgentRecord, createToolRecord, type ToolRecord } from "@multi-age
 import { ApiAgentExecutor } from "../src/agents/runtime/apiAgentExecutor";
 import { AgentExecutionFailedError } from "../src/agents/runtime/errors";
 import { AGENT_TOOL_LIMIT_EXCEEDED } from "../src/agents/runtime/reactSettings";
+import { ToolRuntime } from "../src/tools/toolRuntime";
 import type { AgentExecutionEvent, AgentExecutionInput } from "../src/agents/runtime/types";
 
 type ScriptedResponse = {
@@ -77,6 +78,90 @@ function baseInput(overrides: Partial<AgentExecutionInput> & { tools?: ToolRecor
     ...rest,
   };
 }
+
+describe("ReAct provider response handling", () => {
+  function scriptedExecutor(...responses: Array<{ content: string; [key: string]: unknown }>) {
+    const invoke = jest.fn(async (_messages: unknown[]) => responses.shift() ?? { content: "done" });
+    const model = { invoke, bindTools: jest.fn() };
+    model.bindTools.mockReturnValue(model);
+    return { invoke, executor: new ApiAgentExecutor(() => ({ getModel: () => model })) };
+  }
+
+  test("two calls without provider IDs receive distinct cached results and matching observations", async () => {
+    const { executor, invoke } = scriptedExecutor(
+      { content: "", tool_calls: [{ name: "lookup", args: { q: "first" } }] },
+      { content: "", tool_calls: [{ name: "lookup", args: { q: "second" } }] },
+    );
+    const execute = jest.fn(async ({ input }: { input: Record<string, unknown> }) => ({ found: input.q }));
+    const toolRuntime = new ToolRuntime(5000, false, { create: () => ({ execute }) });
+    const { error, events } = await collect(executor, baseInput({ toolRuntime }));
+    expect(error).toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(2);
+    const observations = invoke.mock.calls[2][0].filter((m): m is { tool_call_id: string; content: string } =>
+      typeof m === "object" && m !== null && "tool_call_id" in m);
+    expect(observations.map(m => JSON.parse(m.content))).toEqual([{ found: "first" }, { found: "second" }]);
+    const ids = events.filter(e => e.type === "tool.started").map(e => (e.payload as { toolCallId: string }).toolCallId);
+    expect(new Set(ids).size).toBe(2);
+    expect(observations.map(m => m.tool_call_id)).toEqual(ids);
+  });
+
+  const valid = { name: "lookup", id: "valid", args: { q: "one" } };
+  test.each([
+    ["provider parse failure", { tool_calls: [], invalid_tool_calls: [{ args: "private-fragment" }] }],
+    ["mixed valid and invalid calls", { tool_calls: [valid], invalid_tool_calls: [{ args: "private-fragment" }] }],
+    ["broken JSON", { additional_kwargs: { tool_calls: [{ function: { name: "lookup", arguments: "{private-fragment" } }] } }],
+    ["empty parsed list with malformed raw calls", { tool_calls: [], additional_kwargs: { tool_calls: [{ function: { name: "lookup", arguments: "[" } }] } }],
+    ["missing calls after tool finish", { tool_calls: [], response_metadata: { finish_reason: "tool_calls" } }],
+    ["missing arguments", { tool_calls: [{ name: "lookup" }] }],
+    ["array arguments", { tool_calls: [valid, { name: "lookup", args: ["private-fragment"] }] }],
+    ["null arguments", { tool_calls: [{ name: "lookup", args: null }] }],
+    ["duplicate IDs", { tool_calls: [valid, { ...valid, args: { q: "two" } }] }],
+  ] as const)("rejects %s before executing any part of the batch", async (_case, response) => {
+    const { executor } = scriptedExecutor({ content: "", ...response });
+    const execute = jest.fn(async () => ({ ok: true }));
+    const { error, events } = await collect(executor, baseInput({ toolRuntime: { execute } }));
+    expect(execute).not.toHaveBeenCalled();
+    expect(error).toMatchObject({ code: "INVALID_MODEL_TOOL_CALL" });
+    expect(events.filter(e => e.type === "agent.failed")).toHaveLength(1);
+    expect(events.some(e => e.type === "agent.completed")).toBe(false);
+    expect(JSON.stringify(events)).not.toContain("private-fragment");
+  });
+
+  test("accepts a raw function call with object JSON and preserves the provider ID", async () => {
+    const { executor } = scriptedExecutor({
+      content: "", additional_kwargs: { tool_calls: [{ id: "abc", function: { name: "lookup", arguments: '{"q":"ok"}' } }] },
+    });
+    const execute = jest.fn(async () => ({ ok: true }));
+    const { events, error } = await collect(executor, baseInput({ toolRuntime: { execute } }));
+    expect(error).toBeUndefined();
+    expect(execute).toHaveBeenCalledWith(expect.anything(), { q: "ok" }, undefined, expect.anything());
+    expect(events.find(e => e.type === "tool.completed")?.payload).toMatchObject({ toolCallId: "abc" });
+  });
+
+  test("redacts a recoverable tool error in the next model input as well as events", async () => {
+    const { executor, invoke } = scriptedExecutor({ content: "", tool_calls: [valid] });
+    const execute = jest.fn(async () => { throw new Error("lookup failed: password=private-fragment"); });
+    const { events, error } = await collect(executor, baseInput({ toolRuntime: { execute } }));
+    expect(error).toBeUndefined();
+    expect(JSON.stringify(events)).not.toContain("private-fragment");
+    const transcript = JSON.stringify(invoke.mock.calls[1][0]);
+    expect(transcript).toContain("lookup failed");
+    expect(transcript).not.toContain("private-fragment");
+  });
+
+  test("the conversation summary records a structured tool failure as failed", async () => {
+    const { executor, invoke } = scriptedExecutor({ content: "", tool_calls: [valid] });
+    const execute = jest.fn(async () => ({ ok: false, error: { code: "NOT_FOUND", message: "password=private-fragment" } }));
+    const { events, error } = await collect(executor, baseInput({ toolRuntime: { execute } }));
+    expect(error).toBeUndefined();
+    expect(events.find(e => e.type === "agent.completed")?.payload).toMatchObject({
+      toolSummary: expect.stringContaining("-> failed"),
+    });
+    const transcript = JSON.stringify(invoke.mock.calls[1][0]);
+    expect(transcript).toContain("NOT_FOUND");
+    expect(transcript).not.toContain("private-fragment");
+  });
+});
 
 describe("ApiAgentExecutor ReAct — US1 single-tool", () => {
   test("happy path: bindTools, one execute, nested events, final depends on tool", async () => {
@@ -337,12 +422,12 @@ describe("ApiAgentExecutor ReAct — US3 inspector payloads", () => {
     });
   });
 
-  test("secret-like values are redacted from tool event payloads", async () => {
+  test("secret-like values are redacted from tool events and observations", async () => {
     const tool = createToolRecord({ name: "lookup" });
     tool.id = "tool_lookup";
     tool.impact = "read-only";
     const secret = "sk-plantedsecrettoken123456";
-    const { model } = createScriptedModel([
+    const { model, invokeCalls } = createScriptedModel([
       {
         tool_calls: [{ id: "s1", name: "lookup", args: { apiKey: secret, q: "ok" } }],
         content: "",
@@ -362,6 +447,9 @@ describe("ApiAgentExecutor ReAct — US3 inspector payloads", () => {
     const blob = JSON.stringify(events.filter((e) => e.type.startsWith("tool.")));
     expect(blob).not.toContain(secret);
     expect(blob).toContain("[redacted]");
+    const observation = invokeCalls[1].find((item): item is { content: string } =>
+      typeof item === "object" && item !== null && "tool_call_id" in item);
+    expect(JSON.parse(observation!.content)).toEqual({ bearer: "[redacted]", data: "safe" });
   });
 });
 

@@ -1,7 +1,7 @@
 ---
 title: "Persistence & restart recovery"
 description: "Understand what survives a server restart and how queued or paused runs recover from snapshots."
-source: "docs/phase-9-persistence.md"
+source: "apps/server/src/runtime/recovery.ts"
 status: "Current"
 group: "Operate Studio"
 order: 18
@@ -21,7 +21,7 @@ When STUDIO_STORE=postgres and MEMORY_DATABASE_URL are configured, the following
 
 ## 2. Immutable Run Snapshots
 
-When a run starts, the execution server captures a frozen snapshot of the WorkflowDefinition, referenced Agent records, and Tool records.
+When a run starts, the execution server captures a frozen snapshot of the WorkflowDefinition, referenced agents, tools and skills.
 
 - Editing a workflow or agent later in the UI does not corrupt or alter an already-running or historical run.
 - Replay and canvas inspection always read the snapshot recorded for that specific runId.
@@ -30,6 +30,7 @@ When a run starts, the execution server captures a frozen snapshot of the Workfl
 
 Understanding recovery boundaries helps operators manage deployments safely:
 
-- Queued runs: Re-queued and recovered from their durable snapshots on startup.
-- Waiting for human approvals: The paused LangGraph checkpoint and Approval record live in PostgreSQL. Even if the server restarts while waiting for a human, clicking Approve or Reject after restart resumes the run from the checkpoint without repeating prior LLM calls.
-- Process-local resources: Active SSE browser streams, in-flight child processes, and in-memory rate limit counters are process-local. Browser clients automatically reconnect SSE streams.
+- **Queued** runs return to the scheduler when their snapshot is available. Missing snapshots cause recovery to fail.
+- **Waiting for human** runs require a checkpointer and workflow and agent snapshots. The server restores paused context and re-arms approval timers. Missing recovery data causes a visible failure.
+- **Running** attempts interrupted by a crash are marked failed once their execution lease expires. Inspect the [last recorded step](/docs/testing-and-replay) and any external writes before resuming or retrying.
+- Active browser streams and worker processes do not survive a server restart. Reconnect and verify the recorded state.

@@ -10,6 +10,8 @@ order: 3
 
 <Overview items={[{"label":"زمان مورد نیاز","value":"حدود ۱۰ دقیقه"},{"label":"گام ۱ و ۲","value":"پروژه و Agent (/projects و /org/agents)"},{"label":"گام ۳","value":"ویرایشگر گراف (/o/<slug>/org)"},{"label":"گام ۴ و ۵","value":"اجرای Task و تایید Run (/tasks و /runs)"}]} />
 
+**آزمایش بدون کلید مدل** — در **New workflow → Start with** گزینهٔ **Remember the last request** را انتخاب کنید. با **Fill fields** یک درخواست غیرحساس بدهید و **Run** را بزنید. بار اول `previous` برابر `null` است. در **New Run** با ورودی دوم، `previous` ورودی اول و `current` ورودی تازه است. برای مثال زیر به یک بک‌اند فعال و مجوز تأیید نیاز دارید.
+
 ## گام ۱: ساخت یک پروژه (Project)
 
 تمامی Taskها در Studio به یک پروژه متصل می‌شوند.
@@ -24,7 +26,7 @@ Agentها رکوردهای اجرایی قابل استفاده‌ی مجدد د
 
 - از منوی سمت چپ در بخش Orchestration وارد Org (/o/\<orgSlug>/org) شوید و از پالت سمت چپ یا صفحه‌ی /o/\<orgSlug>/org/agents دکمه‌ی Create agent را بزنید.
 - در صفحه‌ی جزئیات Agent روی Edit agent کلیک کنید، در تب Configuration نام آن را Architecture Reviewer بگذارید و در System prompt دستورالعمل پایه را بنویسید.
-- به تب Backend بروید، نوع بک‌اند را روی API و Provider را روی openai (یا anthropic / google / local) قرار دهید و روی Save کلیک کنید.
+- در **Backend** نوع API و یک ارائه‌دهنده و مدل تنظیم‌شده را انتخاب کنید. برای سرور مدل محلی از نوع Local استفاده کنید. سپس **Save** را بزنید.
 - به تب Test بروید و با ورودی نمونه‌ی JSON روی دکمه‌ی Test agent کلیک کنید تا از صحت اتصال کلید API خود مطمئن شوید.
 
 ## گام ۳: طراحی گراف در Workflow Editor
@@ -34,8 +36,8 @@ Agentها رکوردهای اجرایی قابل استفاده‌ی مجدد د
 - روی ← Back to Graph Editor کلیک کنید تا به بوم طراحی (/o/\<orgSlug>/org) برگردید.
 - در نوار بالای صفحه روی New workflow کلیک کنید، نام آن را Architecture Review Pipeline بگذارید، الگوی Linear Pipeline را انتخاب و Create را بزنید.
 - از پالت سمت چپ به ترتیب یک گره Input، عامل Architecture Reviewer، یک گره Approval (تایید انسانی) و یک گره Output به بوم اضافه کنید.
-- گره‌ها را به ترتیب به هم وصل کنید: Input → Architecture Reviewer → Approval → Output.
-- یال (Edge) خروجی از Approval به سمت Output را انتخاب کنید و در پنل سمت راست (Properties) نوع یال را Conditional و مقدار Branch Key را برابر approved قرار دهید.
+- از Input به Architecture Reviewer و از آن به Approval وصل شوید.
+- در گره Approval پیام «آیا این طرح آماده است؟» را وارد کنید. از دستگیرهٔ `approved` به Output وصل شوید. در این تمرین فقط خواندنی، دستگیره‌های `rejected` و `needs_clarification` را نیز به همان Output وصل کنید تا هر تصمیم به پایان اجرا برسد.
 - در نوار ابزار بالا روی Validate کلیک کنید تا مطمئن شوید خطایی وجود ندارد و سپس با Ctrl+S گراف را ذخیره کنید.
 
 ## گام ۴: اجرای مستقیم روی بوم زنده یا از طریق بورد Task

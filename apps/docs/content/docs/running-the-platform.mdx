@@ -10,14 +10,9 @@ Multi-Agent Studio can run as a full local web stack, individual microservices, 
 
 <Overview items={[{"label":"Recommended Dev Command","value":"pnpm dev"},{"label":"Studio Without Docs","value":"pnpm dev:all"},{"label":"Standalone Broker","value":"Port 8484 (src/broker/server.ts)"},{"label":"Root CLI Engine","value":"pnpm dev:cli -- start \"...\""}]} />
 
-```bash
-pnpm install --frozen-lockfile
-pnpm db:dev:up
-pnpm db:migrate
-pnpm dev
-```
-
 ## 1. Full local Studio stack (recommended)
+
+Follow [environment setup](/docs/getting-started) first. Use Node.js 22.15+ for the docs site and `pnpm dev`.
 
 Builds shared workspace types (@multi-agent/types), then launches the Next.js Web app (port 3060), Hono Execution Server (port 4000), and Docs app (port 3070) in parallel.
 
@@ -70,25 +65,24 @@ Manage the local PostgreSQL 16 (pgvector) container and schemas with these root 
 
 - pnpm db:dev:up — starts the Docker Compose PostgreSQL service on 127.0.0.1:55432.
 - pnpm db:migrate — runs infrastructure/memory/migrate.cjs and infrastructure/studio/migrate.cjs.
-- pnpm db:seed:dev — seeds development fixtures for quick testing.
-- pnpm db:reset — resets the local database cleanly.
+- pnpm db:seed:dev — creates a non-production development user, organization and owner membership.
 - pnpm db:dev:down — stops and removes the local database container.
 
 ```bash
 pnpm db:dev:up
 pnpm db:migrate
 pnpm db:seed:dev
-# To reset or stop:
-pnpm db:reset
 pnpm db:dev:down
 ```
+
+<Callout title="Destructive maintenance">Use `pnpm db:dev:down` for routine shutdown. The separate `pnpm db:reset` command requires explicit confirmation and destroys application data, broker audit rows and workspace copies. Stop workers and back up the database and filesystem first. Vault entries survive reset. Follow the maintenance runbook in `docs/development.md`.</Callout>
 
 ## 6. Standalone Credential Broker
 
 The Credential Broker issues short-lived, single-use credential leases (default port 8484). It is not started by pnpm dev. Without CREDENTIAL_BROKER_DATABASE_URL it uses in-memory stores; in production it uses PostgreSQL, HashiCorp Vault, and mTLS.
 
 ```bash
-CREDENTIAL_BROKER_SERVICE_TOKENS=dev:local-dev-token \
+CREDENTIAL_BROKER_SERVICE_TOKENS="dev:<local-service-token>" \
 CREDENTIAL_BROKER_PORT=8484 \
 npx ts-node src/broker/server.ts
 

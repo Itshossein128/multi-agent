@@ -46,6 +46,12 @@ export async function proxyExecutionWith(request: Request, path: string, deps: {
     const upstream = await deps.fetchImpl(url, init);
     return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
   } catch (error) {
+    // Next.js aborts the request when the browser leaves before headers arrive.
+    // Only classify cancellations originating from this client as disconnects.
+    if (request.signal.aborted && (error === request.signal.reason ||
+      (error instanceof Error && (error.name === "AbortError" || error.name === "ResponseAborted")))) {
+      return new Response(null, { status: 499 });
+    }
     const code = (error as { cause?: { code?: string }; code?: string } | null)?.cause?.code
       ?? (error as { code?: string } | null)?.code;
     const unreachable = code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "ENOTFOUND"

@@ -29,6 +29,15 @@ export interface ModelCredentialOptions {
   apiKey?: string;
 }
 
+function requireApiKey(provider: string, credential: string | undefined, ...envNames: string[]): string {
+  // Only an absent lease permits fallback to the server environment.
+  const key = credential === undefined
+    ? envNames.map(name => process.env[name]?.trim()).find(Boolean)
+    : credential.trim();
+  if (!key) throw new Error(`${provider} API key is not configured. Configure a provider credential on the server.`);
+  return key;
+}
+
 export class GoogleProvider implements LLMProvider {
   constructor(private readonly modelOverride?: string, private readonly settings: AgentModelSettings = {}, private readonly credential?: string) { }
 
@@ -36,7 +45,7 @@ export class GoogleProvider implements LLMProvider {
     const modelName = this.modelOverride || process.env.LLM_MODEL || 'gemini-3.6-flash';
     return new ChatGoogleGenerativeAI({
       model: modelName,
-      apiKey: this.credential || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || 'mock-key',
+      apiKey: requireApiKey('Google', this.credential, 'GEMINI_API_KEY', 'GOOGLE_API_KEY'),
       temperature: this.settings.temperature,
       topP: this.settings.topP,
       maxOutputTokens: this.settings.maxTokens,
@@ -51,7 +60,7 @@ export class AnthropicProvider implements LLMProvider {
     const modelName = this.modelOverride || process.env.LLM_MODEL || 'claude-3-5-sonnet-20241022';
     return new ChatAnthropic({
       modelName,
-      apiKey: this.credential || process.env.ANTHROPIC_API_KEY || 'mock-key',
+      apiKey: requireApiKey('Anthropic', this.credential, 'ANTHROPIC_API_KEY'),
       temperature: this.settings.temperature,
       topP: this.settings.topP,
       maxTokens: this.settings.maxTokens ?? 4096,
@@ -73,7 +82,7 @@ export class OpenAIProvider implements LLMProvider {
     }
     return new ChatOpenAI({
       modelName,
-      openAIApiKey: this.credential || process.env.OPENAI_API_KEY || 'mock-key',
+      openAIApiKey: requireApiKey('OpenAI', this.credential, 'OPENAI_API_KEY'),
       reasoningEffort,
       temperature: this.settings.temperature,
       topP: this.settings.topP,

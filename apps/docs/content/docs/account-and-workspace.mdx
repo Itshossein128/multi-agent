@@ -52,4 +52,6 @@ Only an organization owner can permanently delete an organization:
 
 - Scroll to the Danger Zone at the bottom of /o/\<orgSlug>/settings.
 - Type the exact organization name to confirm and click Delete this organization.
-- Studio purges all associated projects, workspaces, workflows, tasks, runs, memories, and broker state.
+- Check the result before treating deletion as complete.
+
+A `503` response means required cleanup services are missing and deletion has not started. A `202 pending` response means access is blocked and cleanup will retry, including after a restart. Repair the dependency and check for completion. `200 completed` confirms deletion. Broker audit history is retained. See [deployment prerequisites](/docs/deployment).

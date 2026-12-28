@@ -1,6 +1,6 @@
 import { AgentGraphEngine } from '../src/agents/core/graphEngine';
 import { CLIHumanAdapter } from '../src/adapters/humanAdapter';
-import { getLLM } from '../src/agents/core/llmFactory';
+import { getLLM, LLMFactory } from '../src/agents/core/llmFactory';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 
 describe('Multi-Agent Graph Engine & LLM Factory', () => {
@@ -13,14 +13,30 @@ describe('Multi-Agent Graph Engine & LLM Factory', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     delete process.env.AUTO_ANSWER;
     delete process.env.LLM_PROVIDER;
     delete process.env.LLM_MODEL;
   });
 
+  test.each(['openai', 'anthropic', 'gemini', 'google'])(
+    'refuses to create a %s client with no usable credential',
+    (provider) => {
+      jest.replaceProperty(process, 'env', {
+        ...process.env, OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '  ', GEMINI_API_KEY: '', GOOGLE_API_KEY: '',
+      });
+      expect(() => new LLMFactory().getModel(provider)).toThrow(/API key is not configured/);
+    },
+  );
+
+  test('an empty leased key cannot silently select a server credential', () => {
+    jest.replaceProperty(process, 'env', { ...process.env, OPENAI_API_KEY: 'test-server-key' });
+    expect(() => new LLMFactory().getModel('openai', { apiKey: ' ' })).toThrow(/API key is not configured/);
+  });
+
   test('LLM Factory returns ChatGoogleGenerativeAI when provider is gemini', () => {
     process.env.LLM_PROVIDER = 'gemini';
-    process.env.GEMINI_API_KEY = 'test-gemini-key';
+    jest.replaceProperty(process, 'env', { ...process.env, GEMINI_API_KEY: 'test-gemini-key' });
     const llm = getLLM();
     expect(llm).toBeInstanceOf(ChatGoogleGenerativeAI);
   });

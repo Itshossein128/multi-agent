@@ -1,7 +1,7 @@
 ---
 title: "Getting started"
 description: "Install prerequisites, configure environment files, start the stack and complete onboarding."
-source: "README.md"
+source: "docs/development.md"
 status: "Current"
 group: "Start here"
 order: 1
@@ -10,18 +10,11 @@ Welcome to Multi-Agent Studio. This step-by-step guide walks you through install
 
 <Overview items={[{"label":"Studio Web UI","value":"http://localhost:3060"},{"label":"Execution Server","value":"http://localhost:4000"},{"label":"Documentation Site","value":"http://localhost:3070"},{"label":"Local PostgreSQL","value":"127.0.0.1:55432 (pgvector/pg16)"}]} />
 
-```bash
-pnpm install --frozen-lockfile
-pnpm db:dev:up
-pnpm db:migrate
-pnpm dev
-```
-
 ## 1. Prerequisites
 
 Make sure the following tools are installed on your machine before cloning and running the workspace:
 
-- Node.js 20+ (LTS recommended) and pnpm 10.17.0 (corepack enable).
+- Use Node.js 22.15+ for `pnpm dev` or the docs site and pnpm 10.17.0. Studio without docs requires Node.js 20+.
 - Docker Desktop or Docker Engine (used to run the local PostgreSQL 16 + pgvector database container, or to run isolated container CLI workers).
 - Git (required for repository management and workspace checkouts).
 - At least one AI provider API key (OpenAI, Anthropic, or Google Gemini) or a local model server (Ollama / LM Studio) if you want live LLM completions.
@@ -38,18 +31,21 @@ Multi-Agent Studio separates browser control-plane configuration from execution-
 ```bash
 # apps/web/.env.local
 AUTH_SECRET="replace-with-32-byte-random-secret"
+INTERNAL_PRINCIPAL_SECRET="replace-with-the-same-long-random-secret-in-web-and-server"
 MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
 EXECUTION_SERVER_URL="http://localhost:4000"
-NEXT_PUBLIC_ORG_MEMORY_SCOPE="true"
 
 # apps/server/.env
 PORT=4000
+INTERNAL_PRINCIPAL_SECRET="replace-with-the-same-long-random-secret-in-web-and-server"
 STUDIO_STORE="postgres"
 MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
-OPENAI_API_KEY="sk-..."
+# OPENAI_API_KEY="sk-..."
 ```
 
-<Callout>In local development, you can also run pnpm db:seed:dev after migrating to populate sample development data.</Callout>
+Generate two independent values by running `openssl rand -base64 32` twice. Use one for the web-only `AUTH_SECRET` and the other for `INTERNAL_PRINCIPAL_SECRET` on both services. Keep secrets out of `NEXT_PUBLIC_` variables.
+
+The migration command runs from the repository root. Supply the same `MEMORY_DATABASE_URL` in your shell or root `.env` file. For docs alone, install dependencies and run `pnpm dev:docs` without starting the database.
 
 ## 3. Start PostgreSQL, run migrations, and launch Studio
 
@@ -86,4 +82,4 @@ pnpm --filter web build
 pnpm build:docs
 ```
 
-<Callout title="Ready for your first agentic run?">Continue to Your first workflow for a guided 10-minute walkthrough that creates a project, registers an agent, builds a visual graph, and executes a task.</Callout>
+Continue to [your first workflow](/docs/first-workflow) or see [other ways to run the platform](/docs/running-the-platform).

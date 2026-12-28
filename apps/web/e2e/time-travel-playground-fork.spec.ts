@@ -41,7 +41,7 @@ async function setup(page: Page) {
   }, "PUT");
   expect(saved.nodes?.map((item: { id: string }) => item.id)).toEqual(["input-e2e", "tool-e2e", "cond-e2e", "output-e2e"]);
   await page.goto(`/o/${slug}/org?workflowId=${workflow.id}`);
-  await expect(page.getByPlaceholder("Workflow name")).toHaveValue(workflow.name);
+  await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toHaveValue(workflow.name);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.locator('[data-id="cond-e2e"]')).toBeVisible();
   return { slug, workflowId: workflow.id };

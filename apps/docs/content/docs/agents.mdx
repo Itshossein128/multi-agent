@@ -38,6 +38,8 @@ Open the Backend tab (while in Edit mode) to choose one of the 5 supported backe
 - Process: Runs a server-allowlisted command/binary with line-separated Arguments and an optional Workspace root directory.
 - Webhook: Calls an external HTTPS agent service via POST or PUT, protected by anti-SSRF allowlists and authenticated via a Credential Broker alias.
 
+For API, CLI and Local backends, inspect the model catalog and supported **Reasoning effort** values. **Refresh** requests fresh discovery. A **Live** result comes from discovery. If Studio falls back to a curated list, you can enter a supported value manually. Save and use **Test agent** to verify access.
+
 ## 4. Set Execution Policy guardrails (Backend tab)
 
 Below the backend settings on the Backend tab, configure the Execution policy for the agent:
@@ -65,3 +67,5 @@ Use the remaining tabs on the Agent Detail page to complete your agent setup:
 - Memory tab: Enable run memory, select the memory scope (agent, workflow, project, user), and choose the retrieval/storage mode.
 - Workflows & Executions tabs: Inspect every workflow graph that uses this agent and review past runs.
 - Test tab: Enter a sample JSON object (e.g. \{ "input": "Summarize our auth architecture" \}) and click Test agent. Studio executes a real run on the server and streams the output and event timeline live.
+
+Use **Tools → Attached Skills** to assign [reusable playbooks](/docs/skills). In API Auto or ReAct mode, an agent can load them on demand.

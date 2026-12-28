@@ -7,6 +7,7 @@ export function SourceRef({
   label: string;
   linkLabel: string;
 }) {
+  const ref = process.env.DOCS_SOURCE_REF || "develop";
   return (
     <p className="not-prose mt-4 flex flex-wrap items-center gap-2 text-xs text-fd-muted-foreground">
       <span>
@@ -14,7 +15,7 @@ export function SourceRef({
       </span>
       <a
         className="text-fd-primary underline-offset-4 hover:underline"
-        href={`https://github.com/Itshossein128/multi-agent/blob/main/${path}`}
+        href={`https://github.com/Itshossein128/multi-agent/blob/${encodeURIComponent(ref)}/${path}`}
         rel="noreferrer"
         target="_blank"
       >

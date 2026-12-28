@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Inter, Vazirmatn } from "next/font/google";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import { i18nProvider } from "fumadocs-ui/i18n";
 import { translations } from "@/lib/layout.shared";
+import { i18n } from "@/lib/i18n";
 import "../global.css";
 
 const inter = Inter({
@@ -24,6 +26,7 @@ export const metadata: Metadata = {
 
 export default async function Layout({ params, children }: LayoutProps<"/[lang]">) {
   const { lang } = await params;
+  if (!i18n.languages.some((locale) => locale === lang)) notFound();
   const dir = lang === "fa" ? "rtl" : "ltr";
   const font = lang === "fa" ? vazirmatn : inter;
 

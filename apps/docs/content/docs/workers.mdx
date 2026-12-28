@@ -55,3 +55,5 @@ pnpm worker:e2e:codex-auth-file
 pnpm worker:e2e:claude-auth-file
 pnpm worker:e2e:multi-agent-workflow
 ```
+
+For a separate development account, point `CLI_CODEX_AUTH_FILE` at the isolated worker file. File and environment delivery are development adapters. In production, set `CLI_CREDENTIAL_BROKER_ENABLED=true` and explicitly allow server-mediated delivery with `CREDENTIAL_BROKER_TRUSTED_SERVER_DELIVERY=true`. See the [deployment checklist](/docs/deployment).

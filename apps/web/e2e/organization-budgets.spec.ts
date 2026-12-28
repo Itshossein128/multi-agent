@@ -20,6 +20,8 @@ test("organization goals and budgets work through the authenticated browser prox
 
   await page.goto(`/o/${slug}/organization`);
   await expect(page.getByRole("heading", { name: "Organization and goals" })).toBeVisible();
+  const listView = page.getByRole("tab", { name: "List / Form View" });
+  await listView.click();
   await page.getByLabel(/role$/).selectOption("ceo");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByLabel(/role$/)).toHaveValue("ceo");
@@ -28,6 +30,7 @@ test("organization goals and budgets work through the authenticated browser prox
   await page.getByRole("button", { name: "Create goal" }).click();
   await expect(page.getByRole("article").filter({ hasText: "Launch plan" })).toBeVisible();
   await page.reload();
+  await listView.click();
   await expect(page.getByRole("article").filter({ hasText: "Launch plan" })).toBeVisible();
 
   await page.goto(`/o/${slug}/budgets`);

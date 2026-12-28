@@ -18,9 +18,9 @@
 2. راه‌های اجرا (Studio، CLI، broker، worker، build تولیدی)
 3. اولین workflow از Agent تا Run
 4. مفاهیم Organization، Project، Workspace، Agent، Workflow، Task و Run
-5. ساخت Agent و طراحی Workflow
+5. ساخت Agent، مهارت‌های رجیستری و دستورهای فضای کاری، طراحی Workflow با الگو یا Workflow Architect
 6. مدیریت Task (پیوند به یک workspace و یک یا چند project) و مشاهده‌ی Run
-7. Tools، Approvals و Memory
+7. Tools، Approvals و Memory، آزمون گام، بازپخش و Fork، گفت‌وگو با عامل و پاسخ به ابهام‌ها
 8. هدف‌های سازمانی و تفویض، Routines زمان‌بندی‌شده، Webhooks ورودی و سقف بودجه (Budgets)
 9. Persistence، Worker و Credential Broker
 10. فهرست/داشبورد Project و Workspace در Studio (جدا از package import/export در `/studio/workspace`)
@@ -30,6 +30,8 @@
 
 ## مستندات عملیاتی و قابلیت‌ها
 
+- [چرخهٔ عمر سازمان و بازیابی حذف](organization-lifecycle.md)
+- [اتصال BookStack با MCP](bookstack-mcp-workflow.md)
 - [صفحه‌ی Agent و تنظیمات](agent-detail-page.md)
 - [Tool registry و اجرای ابزار](phase-6-tools.md)
 - [Memory backend و policy](phase-6-memory.md)

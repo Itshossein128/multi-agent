@@ -42,10 +42,9 @@ export async function registerOnly(page: Page): Promise<void> {
 export function meanColorChannel(color: string): number {
   const rgb = color.match(/rgba?\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)/);
   if (rgb) return (Number(rgb[1]) + Number(rgb[2]) + Number(rgb[3])) / 3;
-  const oklch = color.match(/oklch\(\s*([\d.]+)%/);
-  if (oklch) return (Number(oklch[1]) / 100) * 255;
-  const oklab = color.match(/oklab\(\s*([\d.]+)/);
-  if (oklab) return Number(oklab[1]) * 255;
+  // Browsers serialize OKLCH and OKLab lightness as either a fraction or a percentage.
+  const ok = color.match(/^ok(?:lch|lab)\(\s*([\d.]+)(%?)\s/);
+  if (ok) return (Number(ok[1]) / (ok[2] ? 100 : 1)) * 255;
   const lab = color.match(/\blab\(\s*([\d.]+)/);
   if (lab) return (Number(lab[1]) / 100) * 255;
   throw new Error(`Could not parse color: ${color}`);

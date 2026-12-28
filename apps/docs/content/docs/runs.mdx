@@ -42,3 +42,7 @@ Use the run header actions and failure classification to operate reliably:
 - Cancel: Available while a run is queued, running, or waiting_for_human.
 - Retry run: Available when a run is failed or cancelled; spawns a fresh run attempt from the workflow.
 - Classify failures first: Before clicking retry, check the timeline to see whether the failure was caused by input validation, RBAC/policy, budget cap, provider rate limit, tool error, or human rejection.
+
+## Investigate a decision
+
+[Replay a specific attempt](/docs/testing-and-replay) to inspect its input and route. Use [Agent conversations](/docs/agent-conversations) to ask the agent a follow-up or find the right control for a pending question. Check for external writes before launching a retry or fork.

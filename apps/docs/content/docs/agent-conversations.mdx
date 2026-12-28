@@ -1,0 +1,36 @@
+---
+title: "Agent conversations & clarification"
+description: "Ask about a particular agent call, answer a blocked task or resolve an approval."
+source: "apps/web/src/components/runs/AgentConversationsSection.tsx"
+status: "Current"
+group: "Operate Studio"
+order: 17.4
+---
+
+## Choose the right action
+
+| Situation | Where to respond | What happens |
+| --- | --- | --- |
+| You want to ask how an agent reached its conclusion | **Agent conversations** on the run | Adds an exchange to the selected conversation |
+| An agent returned `needs_human` with questions | **Clarification required** on the task | Submits answers for the pending continuation |
+| A reviewer must decide on an operation | [Approval panel](/docs/tools-and-approvals) on the run or Live canvas | Records the authorized decision and applies the configured route |
+
+## Follow up with one agent
+
+Open `/o/<orgSlug>/runs/<runId>` and expand **Agent conversations**. Match the agent, turn, branch or item to the output you want to discuss. In a multi-agent run, check the **Final output** indicator when available.
+
+The run initiator, an organization admin or an owner can send messages. Ask a focused question such as “Which input led you to flag the release?” If a workflow call is still using the session, your message waits in the queue. Review queued exchanges before sending again. Cancelling the parent run does not cancel separate user exchanges.
+
+A follow-up can invoke the provider, use permitted tools and require approval. It preserves the original run events. A later workflow turn that reuses the same session may see the exchange.
+
+## Recover an unavailable session
+
+Check the availability message and verify the agent still exists and uses the same provider. If offered, choose **Start new conversation with Run context** and confirm. This creates a fresh conversation with the available run context. It cannot restore a lost provider session.
+
+Operators should apply `pnpm db:migrate`, including migration `029_agent_conversations.sql`. The server setting `CONVERSATION_SESSION_RETENTION_DAYS` defaults to 30. After a restart, inspect interrupted exchanges for external effects before resending.
+
+## Answer a task's questions
+
+Open the linked [task](/docs/tasks), read the questions and provide each required answer. Choose **Submit answers** once and check the linked run status. A paused run can resume from its checkpoint. For older completed runs with recognizable questions, Studio may offer an explicit follow-up run. If no questions can be extracted, review the original output before deciding how to continue.
+
+Integrations use `GET` and `POST` on `/runs/:runId/clarification` or `/studio/tasks/:id/clarification` through the authenticated execution proxy. Approval decisions use the separate `POST /runs/:runId/approvals/:approvalId/resolve` route.

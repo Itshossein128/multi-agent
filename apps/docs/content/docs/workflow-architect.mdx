@@ -1,0 +1,31 @@
+---
+title: "Workflow Architect & starters"
+description: "Turn a description into a proposed graph, review the roles and decide which agents to reuse."
+source: "apps/web/src/components/workflow/WorkflowArchitectPanel.tsx"
+status: "Current"
+group: "Build with Studio"
+order: 10.3
+---
+
+Open **New workflow** in [Design mode](/docs/workflows). If you know the topology, choose an archetype and a template under **Start with**. Assign an enabled agent to each role or use **Create new agent** in the dialog. For a graph based on a written brief, use **Describe a Workflow**.
+
+## Generate a proposal
+
+Give the workflow a name and describe the input, responsibilities, handoffs and stopping point in at least 10 characters. For example,
+
+> Review a release plan. Have a tester and a documentation reviewer work in parallel, combine their findings into one report, then ask a human to approve it.
+
+Choose an archetype or leave the choice automatic. Keep confidential data and credentials out of the brief. If a generator is available, automatic mode can send the brief to a model. Select **Use deterministic pattern scaffolding only** to avoid a model call during generation.
+
+Select **Generate Scaffold**. The review shows the model used or the deterministic pattern selected. If no generator is available or a model draft fails validation, review the fallback explanation and check the proposed graph against your original brief.
+
+## Review before creating
+
+1. Check **Proposed Topology** for the parallel reviews, join and approval gate. Read validation messages and verify that the final output follows the intended path.
+2. In **Role-to-Agent Bindings**, choose **Use existing** for an enabled organization agent or **Create new** to edit the proposed name and system prompt. Check the backend, credentials and permitted tools before running any newly created agent.
+3. Check the workflow name and number of new agents. Cancel to discard the proposal. **Create Workflow** saves the workflow with a fresh ID and the approved new agents together. Generation alone saves neither.
+4. In Design, inspect the connections and set the approval message. For a cyclic Autonomous Swarm, set **Termination branch** to a Condition branch that leaves the loop. Validate, save and [test a step](/docs/testing-and-replay) before running the full workflow.
+
+## Edit a shared agent safely
+
+Open the linked agent from an Agent node. Check the shared usage warning before saving changes to the registry. For a different prompt on this node, use **Step Instructions**. If the step needs its own reusable definition, clone the agent for this step, give the copy a distinct name and verify the binding before saving the graph.

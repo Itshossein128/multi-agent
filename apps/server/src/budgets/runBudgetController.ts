@@ -1,5 +1,6 @@
 import type { BudgetStore, BudgetScope } from "./budgetStore";
 import type { AgentExecutionEvent } from "../../../../src/agents/runtime";
+import { readTokenUsage } from "../../../../src/agents/runtime/tokenUsage";
 
 interface Rate { input: number; output: number }
 function rates(): Record<string, Rate> {
@@ -13,11 +14,6 @@ function rates(): Record<string, Rate> {
     }
     return result;
   } catch { return {}; }
-}
-function number(value: unknown): number { return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0; }
-function tokens(usage: Record<string, unknown>, ...keys: string[]): number {
-  for (const key of keys) if (number(usage[key]) > 0) return number(usage[key]);
-  return 0;
 }
 
 /** Charges actual token usage when a rate is configured; otherwise charges the full reservation conservatively. */
@@ -61,11 +57,19 @@ export class RunBudgetController {
     if (event.type !== "llm.completed") return;
     const payload = event.payload && typeof event.payload === "object" ? event.payload as Record<string, unknown> : {};
     const usage = payload.usage && typeof payload.usage === "object" ? payload.usage as Record<string, unknown> : {};
-    const input = tokens(usage, "input_tokens", "inputTokens", "prompt_tokens", "promptTokens");
-    const output = tokens(usage, "output_tokens", "outputTokens", "completion_tokens", "completionTokens");
+    const { inputTokens, outputTokens } = readTokenUsage(usage);
+    const incomplete = payload.usageIncomplete === true || inputTokens === undefined || outputTokens === undefined;
+    const input = inputTokens ?? 0;
+    const output = outputTokens ?? 0;
     const rate = rates()[`${String(payload.provider ?? "").toLowerCase()}:${String(payload.model ?? "")}`];
     const previous = this.usage.get(runId) ?? { cost: 0, known: false, unknown: false, input: 0, output: 0 };
-    this.usage.set(runId, { cost: previous.cost + (rate ? (input * rate.input + output * rate.output) / 1_000_000 : 0), known: previous.known || Boolean(rate && (input || output)), unknown: previous.unknown || !rate || !(input || output), input: previous.input + input, output: previous.output + output });
+    this.usage.set(runId, {
+      cost: previous.cost + (rate ? (input * rate.input + output * rate.output) / 1_000_000 : 0),
+      known: previous.known || Boolean(rate && (input || output)),
+      unknown: previous.unknown || !rate || incomplete || !(input || output),
+      input: previous.input + input,
+      output: previous.output + output,
+    });
   }
   async settle(runId: string, overrideCost?: number): Promise<{ cost: number; input: number; output: number; estimated: boolean }> {
     const usage = this.usage.get(runId);

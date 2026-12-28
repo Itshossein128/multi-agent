@@ -8,7 +8,7 @@ order: 21
 ---
 A complete reference for contributors and self-hosted operators working inside the Multi-Agent Studio monorepo: repository structure, environment variables, database migrations, and test suites.
 
-<Overview items={[{"label":"Package Manager","value":"pnpm@10.17.0"},{"label":"Typecheck","value":"npx tsc --noEmit && pnpm typecheck:tests"},{"label":"Unit & Integration Tests","value":"pnpm test --runInBand"},{"label":"Graphify Update","value":"graphify update ."}]} />
+<Overview items={[{"label":"Package Manager","value":"pnpm@10.17.0"},{"label":"Typecheck","value":"npx tsc --noEmit && pnpm typecheck:tests"},{"label":"Unit & Integration Tests","value":"pnpm test --runInBand"},{"label":"Docs","value":"pnpm lint:docs && pnpm build:docs"}]} />
 
 ```bash
 pnpm test --runInBand
@@ -32,33 +32,13 @@ Understanding where each boundary lives in the repository:
 
 ## 2. Key environment variables catalog
 
-Keep apps/server/.env and apps/web/.env.local aligned during local development:
+Use the [local configuration example](/docs/getting-started) and the root `.env.example` catalog. Root database scripts need `MEMORY_DATABASE_URL` in the shell or root `.env`. Apply `pnpm db:migrate` before starting Studio. The [broker](/docs/credentials) uses a separate database and migration.
 
-```bash
-# Database & Persistence
-MEMORY_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory"
-STUDIO_STORE="postgres"
-
-# Web Auth & BFF (apps/web/.env.local)
-AUTH_SECRET="your-32-char-secret"
-EXECUTION_SERVER_URL="http://localhost:4000"
-NEXT_PUBLIC_ORG_MEMORY_SCOPE="true"
-NEXT_PUBLIC_ORG_DELETION_ENABLED="true"
-
-# LLM Providers (apps/server/.env)
-OPENAI_API_KEY="sk-..."
-ANTHROPIC_API_KEY="sk-ant-..."
-GOOGLE_API_KEY="AIza..."
-
-# CLI Workers (apps/server/.env)
-CLI_WORKER_MODE="local" # or "container"
-CLI_AGENT_ALLOWED_EXECUTABLES="/usr/local/bin/codex,/usr/local/bin/claude"
-
-# Credential Broker (optional locally, required in prod)
-CREDENTIAL_BROKER_URL="https://broker.internal:8484"
-CREDENTIAL_BROKER_TOKEN="service-token"
-CREDENTIAL_BROKER_FAIL_CLOSED="true"
-```
+| Location | Settings |
+| --- | --- |
+| Both services | Same `MEMORY_DATABASE_URL` and `INTERNAL_PRINCIPAL_SECRET` |
+| `apps/web/.env.local` | `AUTH_SECRET`, `EXECUTION_SERVER_URL`, public UI flags |
+| `apps/server/.env` | `STUDIO_STORE=postgres`, provider and worker settings, `CREDENTIAL_BROKER_SERVICE_TOKEN` when using the broker |
 
 ## 3. Running tests and verification suites
 
@@ -71,9 +51,8 @@ pnpm test --runInBand
 # Run a single test file
 pnpm test -- tests/workflowArchetype.test.ts
 
-# Run PostgreSQL broker persistence tests
-MEMORY_TEST_DATABASE_URL="postgresql://studio_memory:studio_memory_local@127.0.0.1:55432/studio_memory" \
-  pnpm test -- tests/brokerPersistence.test.ts
+# Set MEMORY_TEST_DATABASE_URL to a disposable PostgreSQL database first
+pnpm test --runInBand tests/brokerPersistence.test.ts
 
 # Typecheck root, tests, and apps
 npx tsc --noEmit
@@ -83,3 +62,9 @@ pnpm --filter web build
 pnpm build:docs
 git diff --check
 ```
+
+Browser tests use `pnpm --filter web test:e2e` and require the web app, execution server and PostgreSQL.
+
+## 4. Update the docs
+
+Add both `.mdx` and `.fa.mdx` under `apps/docs/content/docs`. Match each page's group and order to `meta.json` and `meta.fa.json`. Use Node.js 22.15+ for `pnpm dev:docs`, `pnpm lint:docs` and `pnpm build:docs`. Source links default to `develop`. Set `DOCS_SOURCE_REF` to a commit at build time for a versioned release.

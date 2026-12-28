@@ -43,6 +43,14 @@ describe("cost budgets", () => {
       controller.record("run-1", { type: "llm.completed", timestamp: new Date().toISOString(), payload: { provider: "test", model: "model", usage: { input_tokens: 1000, output_tokens: 500 } } });
       expect((await controller.settle("run-1")).cost).toBeCloseTo(0.004);
       expect((await controller.settle("run-2")).estimated).toBe(true);
+      for (const [id, usage, estimated] of [
+        ["zero-output", { promptTokens: 1000, completionTokens: 0 }, false],
+        ["missing-output", { input_tokens: 1000 }, true],
+        ["invalid-output", { input_tokens: 1000, output_tokens: -1 }, true],
+      ] as const) {
+        controller.record(id, { type: "llm.completed", timestamp: nowIso(), payload: { provider: "test", model: "model", usage } });
+        expect(await controller.settle(id)).toEqual({ input: 1000, output: 0, cost: 0.002, estimated });
+      }
     } finally {
       if (original === undefined) delete process.env.MODEL_PRICING_USD_PER_MILLION_JSON;
       else process.env.MODEL_PRICING_USD_PER_MILLION_JSON = original;

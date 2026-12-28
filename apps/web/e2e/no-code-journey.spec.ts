@@ -43,7 +43,7 @@ test.describe("No-code workflows", () => {
     await page.getByRole("button", { name: "Edit agent", exact: true }).click();
     await page.getByRole("button", { name: "Configuration", exact: true }).click();
     await page.getByLabel("Name", { exact: true }).fill("Studio writer");
-    await page.getByLabel(/System prompt/).fill("Write a concise draft in the language of the request.");
+    await page.getByLabel("Base Role Prompt").fill("Write a concise draft in the language of the request.");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Agent saved.", { exact: true }).first()).toBeVisible();
     await page.goto(`/o/${org}/org`);

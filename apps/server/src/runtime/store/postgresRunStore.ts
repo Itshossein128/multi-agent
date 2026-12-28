@@ -262,17 +262,27 @@ export class PostgresRunStore implements RunStoreContract {
   /** Read authoritative status for cross-replica budget recovery. */
   async getDurableStatus(runId: string, tenantId?: string): Promise<RunStatus | undefined> {
     if (tenantId && !scopedDbClient(this.pool)) return withOrganization(this.pool, tenantId, "service", () => this.getDurableStatus(runId));
-    const result = await this.query("SELECT status FROM studio_runs WHERE id = $1", [runId]);
+    const scope = currentOrganizationScope();
+    if (tenantId && scope && tenantId !== scope.organizationId) return undefined;
+    const result = await this.query(
+      "SELECT status FROM studio_runs WHERE id = $1 AND ($2::text IS NULL OR tenant_id = $2)",
+      [runId, scope?.organizationId ?? null],
+    );
     return result.rows[0]?.status as RunStatus | undefined;
   }
 
   async hydrate(): Promise<void> {
-    if (!currentOrganizationScope() && this.options.recoveryPool) {
+    const scope = currentOrganizationScope();
+    if (!scope && this.options.recoveryPool) {
       const tenants = await this.options.recoveryPool.query("SELECT tenant_id FROM studio_recovery_organizations()");
       for (const row of tenants.rows) await withOrganization(this.pool, String(row.tenant_id), "service", () => this.hydrate());
       return;
     }
-    const runs = await this.query("SELECT * FROM studio_runs ORDER BY started_at ASC");
+    // Startup enumerates organizations even when the database role bypasses RLS.
+    // Loading every row in each pass would register the same dispatch twice.
+    const runs = scope
+      ? await this.query("SELECT * FROM studio_runs WHERE tenant_id = $1 ORDER BY started_at ASC", [scope.organizationId])
+      : await this.query("SELECT * FROM studio_runs ORDER BY started_at ASC");
     if (runs.rows.length > 0) {
       this.hasLeaseColumns = Object.prototype.hasOwnProperty.call(runs.rows[0], "execution_owner_id");
     }
@@ -830,12 +840,13 @@ export class PostgresRunStore implements RunStoreContract {
           WHERE id IN (
             SELECT id FROM studio_runs
              WHERE status = ANY($3::text[])
+               AND ($4::text IS NULL OR tenant_id = $4)
                AND (execution_lease_expires_at IS NULL OR execution_lease_expires_at <= now())
              ORDER BY started_at ASC
              FOR UPDATE SKIP LOCKED
           )
           RETURNING id, status, server_initiated, initiator_kind, workflow_id, task_id, workflow_snapshot, agents_snapshot, tools_snapshot, skills_snapshot, input, output, result, metadata, paused_context, memory_access, owner_id, tenant_id, started_at, completed_at`,
-        [ownerId, leaseDurationMs, statuses]
+        [ownerId, leaseDurationMs, statuses, scope?.organizationId ?? null]
       );
       await client.query("COMMIT");
       this.hasLeaseColumns = true;

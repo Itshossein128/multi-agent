@@ -23,3 +23,13 @@ pnpm build:docs
 ## ۲. اجرای تست‌ها و بررسی کیفیت کد
 
 پیش از ثبت تغییرات، تست‌های Jest، تایپ‌چک و Build بسته‌ها را اجرا کنید.
+
+## ۳. تنظیم محیط و مهاجرت
+
+طبق [راهنمای نصب](/fa/docs/getting-started)، `MEMORY_DATABASE_URL` و `INTERNAL_PRINCIPAL_SECRET` را در وب و سرور هماهنگ کنید. `AUTH_SECRET` و `EXECUTION_SERVER_URL` در `apps/web/.env.local` و `STUDIO_STORE=postgres` و تنظیمات Worker و Broker در `apps/server/.env` قرار می‌گیرند. برای `pnpm db:migrate` نشانی پایگاه داده باید در محیط ترمینال یا `.env` ریشه باشد.
+
+برای تست پایگاه داده، `MEMORY_TEST_DATABASE_URL` را به دیتابیس آزمایشی مستقل متصل و `pnpm test --runInBand tests/brokerPersistence.test.ts` را اجرا کنید. تست مرورگر `pnpm --filter web test:e2e` به وب، سرور و PostgreSQL نیاز دارد.
+
+## ۴. به‌روزرسانی مستندات
+
+برای هر راهنما در `apps/docs/content/docs` نسخه‌های `.mdx` و `.fa.mdx` را بسازید. ترتیب، گروه و مسیر منبع را با `meta.json` و `meta.fa.json` هماهنگ کنید. با Node.js نسخهٔ 22.15 یا بالاتر `pnpm dev:docs`، `pnpm lint:docs` و `pnpm build:docs` را اجرا کنید. شاخهٔ پیش‌فرض پیوند منبع `develop` است. هنگام ساخت می‌توانید `DOCS_SOURCE_REF` را روی شناسهٔ کامیت تنظیم کنید.

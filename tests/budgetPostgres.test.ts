@@ -34,6 +34,18 @@ describeDb("PostgreSQL budget admission", () => {
     expect(budget.reservedUsd).toBe(0);
     expect((await store.alerts("tenant-a")).filter(alert => alert.level === "threshold")).toHaveLength(1);
   });
+  it("enumerates each outstanding reservation once across organizations during startup", async () => {
+    const store = new PostgresBudgetStore(pool, pool);
+    const tenants = ["recovery-a", "recovery-b"];
+    for (const tenantId of tenants) {
+      await store.setBudget({ tenantId, scope: "company", scopeId: tenantId, limitUsd: 2, thresholdPercent: 80 });
+      await store.reserve(`run-${tenantId}`, tenantId, [{ scope: "company", scopeId: tenantId }], 1);
+    }
+    const open = await store.openReservations();
+    expect(open.sort((a, b) => a.tenantId.localeCompare(b.tenantId))).toEqual(
+      tenants.map(tenantId => ({ runId: `run-${tenantId}`, tenantId })),
+    );
+  });
   it("persists tenant-scoped reporting lines and goals", async () => {
     const store = new PostgresOrganizationStore(pool);
     await store.saveReportingLine({ tenantId: "tenant-a", agentId: "ceo", managerAgentId: null, role: "ceo" });

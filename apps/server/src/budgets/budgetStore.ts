@@ -198,13 +198,17 @@ export class PostgresBudgetStore implements BudgetStore {
   }
 
   async openReservations(): Promise<{runId:string;tenantId:string}[]> {
-    if (!currentOrganizationScope() && this.recoveryPool) {
+    const scope = currentOrganizationScope();
+    if (!scope && this.recoveryPool) {
       const tenants = await this.recoveryPool.query("SELECT tenant_id FROM studio_recovery_organizations()");
       const reservations: {runId:string;tenantId:string}[] = [];
       for (const row of tenants.rows) reservations.push(...await withOrganization(this.pool, String(row.tenant_id), "service", () => this.openReservations()));
       return reservations;
     }
-    const result = await this.query("SELECT run_id,tenant_id FROM studio_budget_reservations WHERE settled_at IS NULL", []);
+    const result = await this.query(
+      "SELECT run_id,tenant_id FROM studio_budget_reservations WHERE settled_at IS NULL AND ($1::text IS NULL OR tenant_id = $1)",
+      [scope?.organizationId ?? null],
+    );
     return result.rows.map(row => ({runId: String(row.run_id),tenantId: String(row.tenant_id)}));
   }
 }

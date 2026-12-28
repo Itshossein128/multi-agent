@@ -21,23 +21,21 @@ Studio separates ephemeral execution state from durable knowledge:
 
 Every long-term memory belongs to an explicit Namespace (\{ scope, id \}) and has a specific Kind:
 
-- Scopes: agent (private to one agent ID), workflow (shared across runs of a workflow ID), project (shared across a project ID), user (scoped to a user ID), and organization (tenant-wide when NEXT_PUBLIC_ORG_MEMORY_SCOPE=true).
+- Scopes: agent (private to one agent ID), workflow (shared across runs of a workflow ID), project (shared across a project ID), user (scoped to a user ID), and organization (tenant-wide when ORG_MEMORY_SCOPE=true and NEXT_PUBLIC_ORG_MEMORY_SCOPE=true).
 - semantic: Facts, domain concepts, architectural decisions, and reference knowledge.
 - episodic: Timestamped summaries of past run outcomes, incidents, and interactions.
 - procedural: Reusable how-to playbooks, successful tool sequences, and workflow recipes.
 
-## 3. Browse and search in the Memory Explorer
+## 3. Search and curate agent memory
 
-Open /o/\<orgSlug>/org/memory (from the Org workflow studio or directly by URL):
+Under **Namespace scope**, choose an agent, workflow or project from the list. Organization and account come from the current session. **List recent** returns up to 50 entries. For recall across the selected namespace, enter a question and choose **Search**. Use **Kind filter** to narrow results. Expand a record to inspect its source.
 
-- Bearer token (optional): Leave blank to use your current organization session credentials, or paste a manual token override.
-- Namespace scope & Namespace ID: Pick the scope (e.g. agent or organization) and enter the corresponding ID (when scope is organization, Studio auto-fills your organization ID).
-- Kind filter: Filter by All kinds, semantic, episodic, or procedural.
-- List recent vs. Search: Click List recent to browse the latest 50 memories in that namespace, or enter a query in Search text and click Search to run relevance-scored vector recall.
+Owners and admins can choose **Add memory**, select a kind and fill **Memory content**. Include the outcome and lesson for an experience, or when to apply a procedure and its steps. Select **Save memory**. **Edit** preserves the kind. If another user has changed the record, refresh and review the new version before saving again. **Delete** requires confirmation.
 
-## 4. Inspect provenance and delete stale memories
+In **Agent memory**, enable long-term memory and the desired kind. Configure **Readable scopes** and **Write scope** independently. The executing account still needs permission.
 
-Every memory record preserves full provenance so you always know where a piece of knowledge came from:
+## 4. Store an exact key with a Memory node
 
-- Click any memory row in the Results list to expand its full JSON payload, including subject, content, importance score, status, and source metadata (agentId, runId, workflowId).
-- Click Delete to remove an outdated or incorrect memory. Note: deleting organization-scoped memories requires an owner or admin role (members and viewers see a Read-only badge).
+Run **New workflow → Start with → Remember the last request** twice with different inputs and compare `previous` with `current`. **Short term** lasts for the run, **Shared** is available to agents in that run, and **Long term** persists by organization, run owner, workflow and key.
+
+**Read** returns `{"found":false}` for a missing key. **Write** returns the new value and **Read / Write** returns both the old and new values. Persistent values are capped at 64 KB. Once the node succeeds, cancelling a later step leaves that write in place.

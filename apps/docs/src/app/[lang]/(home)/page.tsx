@@ -5,7 +5,7 @@ import { localePath } from "@/lib/i18n";
 
 const copy = {
   en: {
-    pill: "Complete User Tutorial · 24 Guides",
+    pill: "Studio guides",
     title: "Master Multi-Agent Studio",
     titleAccent: "from first install to production.",
     intro:
@@ -30,7 +30,7 @@ const copy = {
     pathTitle: "Follow the 6-stage curriculum from zero to autonomous operations.",
     pathLink: "Hands-on walkthrough",
     directoryEyebrow: "COMPLETE DOCUMENTATION DIRECTORY",
-    directoryTitle: "Every feature, screen and operational boundary explained.",
+    directoryTitle: "Browse guides by topic.",
     architectureLink: "View architecture",
     steps: [
       {
@@ -72,7 +72,7 @@ const copy = {
     ],
   },
   fa: {
-    pill: "آموزش جامع کاربری · ۲۴ راهنمای گام‌به‌گام",
+    pill: "راهنماهای Studio",
     title: "تسلط کامل بر Multi-Agent Studio",
     titleAccent: "از نصب اولیه تا عملیات Production.",
     intro:
@@ -97,7 +97,7 @@ const copy = {
     pathTitle: "در ۶ مرحله از نصب اولیه به اجرای خودکار و سازمانی برسید.",
     pathLink: "آموزش عملی اولین گراف",
     directoryEyebrow: "فهرست کامل مستندات و آموزش‌ها",
-    directoryTitle: "تمامی صفحات، قابلیت‌ها و مرزهای عملیاتی پلتفرم در یک نگاه.",
+    directoryTitle: "راهنماها را بر اساس موضوع مرور کنید.",
     architectureLink: "مشاهده‌ی معماری",
     steps: [
       {
@@ -156,7 +156,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <section className="grid gap-8 md:grid-cols-[1.1fr_0.9fr] md:items-center">
         <div>
           <p className="mb-4 inline-flex rounded-full border bg-fd-card px-3 py-1 text-xs font-medium text-fd-muted-foreground">
-            {t.pill}
+            {t.pill} · {pages.length.toLocaleString(locale)}
           </p>
           <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">
             {t.title}

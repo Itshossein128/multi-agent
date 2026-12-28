@@ -1,0 +1,40 @@
+---
+title: "Step tests, replay & checkpoint forks"
+description: "Diagnose a connection, test one saved step or launch a new run from a captured attempt."
+source: "apps/web/src/components/workflow/playground/StepPlaygroundDrawer.tsx"
+status: "Current"
+group: "Operate Studio"
+order: 17.2
+---
+
+| What you want to do | Control | Effect |
+| --- | --- | --- |
+| Understand a past decision | Time-travel replay | Reads recorded events |
+| Try a sample input | Test This Step | Executes one saved step, outside Runs History |
+| Continue from an earlier step | Fork from this step | Starts a separate run using the latest saved settings |
+
+## Check the data flow in Design
+
+Turn on the data flow overlay to trace memory and shared sessions. Select a node to highlight its relationships. Select a mismatch indicator on an edge or open the issue from validation to compare the upstream output and downstream input contracts. A required field absent from a closed output schema is an error. An optional field can produce a warning. Without schemas there may be no comparison.
+
+On an Agent node, preview the context to check step instructions, available skills and session history. The size estimate is for planning. Use recorded provider usage for the actual call.
+
+## Try a step with sample data
+
+1. Select a Condition node and click **Test This Step**. If the editor has unsaved changes, choose **Save Workflow First** or **Run with Last Saved Settings**. A new node needs to be saved first.
+2. Enter text or JSON, or choose **Load input from recent run**. Inspect the redacted input before reusing it. For a condition that reads `branch` and has a `pass` route, try `{"branch":"pass"}`.
+3. Click **Run trial**. Check the selected branch, fallback indicator, output and contract diagnostics. Test a step inside a parallel branch because split and join nodes cannot run independently.
+
+<Callout title="Live effects">Read the effects before selecting **Confirm & Run Live Trial**. Provider calls can cost money, tools can change external systems and subgraphs can run multiple steps. A trial leaves no ordinary run history entry.</Callout>
+
+## Replay one attempt
+
+Open a [run](/docs/runs) and switch between **Graph** and **List**, or use **Open on canvas**. Drag the replay slider, select a timeline event or use the arrow keys while the replay toolbar has focus. Select the node and choose the matching **Attempt** for a loop or retry. Compare the recorded input, tool calls and output. Missing evidence may reflect retention or an older run.
+
+Pausing playback leaves server execution running. Jump to the end to see the latest events. **Exit Live** returns to the editable draft. Use **Cancel** to stop an active run.
+
+## Fork from a checkpoint
+
+Select the intended attempt in the node inspector and choose **Fork from this step**. Review the parent run ID, captured input and latest saved workflow settings. Keep the captured state or select **Override entry payload** and enter JSON matching the input contract.
+
+**Launch fork** executes from the selected step and can repeat downstream writes. Confirm that repeating them is safe. The **Forked from Run** link returns to the original history. If the checkpoint expired, is missing or no longer matches the topology, test the step separately or restart from the beginning after reviewing side effects.

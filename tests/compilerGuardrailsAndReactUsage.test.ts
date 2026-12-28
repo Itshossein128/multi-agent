@@ -59,7 +59,7 @@ describe("ApiAgentExecutor multi-round ReAct token accumulation", () => {
       {
         content: "",
         tool_calls: [{ id: "tc2", name: "lookup", args: { q: "step-2" } }],
-        usage_metadata: { input_tokens: 240, output_tokens: 45, total_tokens: 285 },
+        usage_metadata: { prompt_tokens: 240, completion_tokens: 45, total_tokens: 285 },
         response_metadata: { finish_reason: "tool_calls" },
       },
       {
@@ -92,6 +92,7 @@ describe("ApiAgentExecutor multi-round ReAct token accumulation", () => {
 
     const completed = events.find((event) => event.type === "llm.completed");
     expect(completed).toBeDefined();
+    expect(completed?.payload).not.toHaveProperty("usageIncomplete", true);
     expect(completed?.payload).toMatchObject({
       provider: "openai",
       model: "gpt-4o",
@@ -101,11 +102,13 @@ describe("ApiAgentExecutor multi-round ReAct token accumulation", () => {
         input_tokens: 720,
         output_tokens: 160,
         total_tokens: 880,
+        prompt_tokens: 720,
+        completion_tokens: 160,
       },
     });
   });
 
-  test("accumulates prompt_tokens/completion_tokens across ReAct rounds and feeds RunBudgetController accurately", async () => {
+  test("preserves known tokens but charges the reservation when a ReAct round omitted usage", async () => {
     const prevPricing = process.env.MODEL_PRICING_USD_PER_MILLION_JSON;
     process.env.MODEL_PRICING_USD_PER_MILLION_JSON = JSON.stringify({
       "openai:gpt-4o": { input: 2.5, output: 10 },
@@ -160,6 +163,7 @@ describe("ApiAgentExecutor multi-round ReAct token accumulation", () => {
       const completed = events.find((event) => event.type === "llm.completed")!;
       expect(completed.payload).toMatchObject({
         toolRounds: 2,
+        usageIncomplete: true,
         usage: {
           input_tokens: 3000,
           output_tokens: 500,
@@ -174,9 +178,19 @@ describe("ApiAgentExecutor multi-round ReAct token accumulation", () => {
       const settled = await budgetController.settle("run_usage_2");
       expect(settled.input).toBe(3000);
       expect(settled.output).toBe(500);
-      expect(settled.estimated).toBe(false);
+      expect(settled.estimated).toBe(true);
       // (3000 * 2.5 + 500 * 10) / 1_000_000 = 0.0125
       expect(settled.cost).toBeCloseTo(0.0125, 8);
+
+      const store = new InMemoryBudgetStore();
+      const guarded = new RunBudgetController(store);
+      const reserved = guarded.reservationUsd;
+      await store.setBudget({ tenantId: "t", scope: "company", scopeId: "t", limitUsd: reserved, thresholdPercent: 80 });
+      expect(await guarded.admitInvocation("first", "t", agent.id, [])).toBe(true);
+      guarded.record("first", completed);
+      const expectedCost = Math.max(reserved, 0.0125);
+      expect(await guarded.settle("first")).toMatchObject({ input: 3000, output: 500, estimated: true, cost: expectedCost });
+      expect((await store.list("t"))[0]).toMatchObject({ spentUsd: expectedCost, reservedUsd: 0 });
     } finally {
       if (prevPricing === undefined) delete process.env.MODEL_PRICING_USD_PER_MILLION_JSON;
       else process.env.MODEL_PRICING_USD_PER_MILLION_JSON = prevPricing;

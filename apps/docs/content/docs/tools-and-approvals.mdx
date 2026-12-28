@@ -8,7 +8,7 @@ order: 12
 ---
 Tools give your agents governed access to external APIs, databases, search, and functions. Human Approval Gates ensure high-impact decisions pause cleanly for operator review before execution continues.
 
-<Overview items={[{"label":"Tool Registry","value":"/o/<orgSlug>/org/tools"},{"label":"Tool Detail & Test","value":"/o/<orgSlug>/org/tools/<toolId>"},{"label":"Impact Levels","value":"low · medium · high · critical"},{"label":"Approval Branches","value":"approved · rejected"}]} />
+<Overview items={[{"label":"Tool Registry","value":"/o/<orgSlug>/org/tools"},{"label":"Tool Detail & Test","value":"/o/<orgSlug>/org/tools/<toolId>"},{"label":"Impact Levels","value":"read-only · write · external · high-impact"},{"label":"Approval Branches","value":"approved · rejected · needs_clarification"}]} />
 
 ## 1. Register and configure a Tool
 
@@ -16,7 +16,7 @@ Open the Tool Registry (/o/\<orgSlug>/org/tools) or click Tool in the Workflow E
 
 - Click Create tool to open its Tool Detail page (/o/\<orgSlug>/org/tools/\<toolId>).
 - Click Edit tool and open the Configuration tab.
-- Set Name, Category, Impact / permission level (low, medium, high, critical), and Description.
+- Set Name, Category, Impact / permission level (read-only, write, external, high-impact), and Description.
 - Provide the Configuration JSON and Metadata JSON (no raw secrets allowed—use server credential aliases).
 - On the Overview tab, inspect the Input Schema and Output Schema contracts.
 
@@ -40,7 +40,15 @@ Studio supports two ways to invoke a registered tool:
 When an operation has high impact (e.g. deploying code, modifying production records, or approving a budget), place an Approval node in your workflow:
 
 - Add an Approval node from the palette and connect incoming work to it.
-- Draw two outgoing edges from the Approval node, set both to Edge Type = Conditional, and set their Branch Keys to approved and rejected.
+- Set **Approval Message**. Draw from the labeled `approved`, `rejected` and optional `needs_clarification` handles to the intended destinations. Each handle sets the conditional branch key.
 - When a run reaches the Approval node, LangGraph checkpoints the state and transitions the run to waiting_for_human.
 - Operators can review the bounded proposal and click Approve or Reject either in the Run Detail page (/o/\<orgSlug>/runs/\<runId>) or directly in the Live Approval Banner on the workflow canvas.
 - Resuming from an approval gate continues from the saved checkpoint without re-running upstream LLM calls.
+
+Only authorized reviewers can act. For a list of questions from an agent, use [clarification answers](/docs/agent-conversations).
+
+## Connect a managed MCP tool
+
+1. On the execution server, enable `mcp` in `WORKFLOW_SUPPORTED_TOOL_CATEGORIES`. For a `local` alias, configure `TOOL_MCP_LOCAL_URL`, credentials, `TOOL_MCP_LOCAL_TENANTS` and `TOOL_MCP_LOCAL_TOOLS`. A desktop stdio server is not automatically available in Studio.
+2. In the registry select MCP and set `{"server":"local","tool":"lookup","resultMode":"structured"}`. The outgoing value comes from `structuredContent`. For writes, set impact to `write` and explicitly allow the operation in `TOOL_MCP_LOCAL_WRITE_TOOLS`.
+3. In the Tool node select **Upstream node results** to receive `nodeResults` keyed by node ID. Only executed branches contribute. Leave the selection empty for normal input. An Agent node adds selected results to its prompt alongside normal input.

@@ -428,7 +428,8 @@ export class PostgresConversationStore implements ConversationStoreContract {
   }
 
   async hydrate(): Promise<void> {
-    if (!currentOrganizationScope() && this.options.recoveryPool) {
+    const scope = currentOrganizationScope();
+    if (!scope && this.options.recoveryPool) {
       const tenants = await this.options.recoveryPool.query("SELECT tenant_id FROM studio_recovery_organizations()");
       for (const row of tenants.rows) {
         await withOrganization(this.pool, String(row.tenant_id), "service", () => this.hydrate());
@@ -436,9 +437,9 @@ export class PostgresConversationStore implements ConversationStoreContract {
       return;
     }
 
-    const conversations = await this.query(
-      "SELECT * FROM studio_agent_conversations ORDER BY created_at ASC",
-    );
+    const conversations = scope
+      ? await this.query("SELECT * FROM studio_agent_conversations WHERE tenant_id = $1 ORDER BY created_at ASC", [scope.organizationId])
+      : await this.query("SELECT * FROM studio_agent_conversations ORDER BY created_at ASC");
     for (const row of conversations.rows) {
       const conversation = conversationFromRow(row);
       const exchanges = (await this.query(

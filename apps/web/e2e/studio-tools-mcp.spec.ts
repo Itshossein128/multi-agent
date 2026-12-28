@@ -70,7 +70,9 @@ test("P2 separate agents with the same name replay idempotently, start unassigne
   const api = `/api/o/${slug}`;
   const agentName = "Studio reviewer";
   const create = (key: string) => page.request.post(`${api}/execution/studio/agents`, {
-    headers: { "Idempotency-Key": key }, data: { name: agentName },
+    headers: { "Idempotency-Key": key },
+    // Saving an assignment may dispatch a run. Keep this identity test off live providers.
+    data: { name: agentName, backend: { type: "local", provider: "ollama", model: "e2e-reviewer", baseUrl: "http://127.0.0.1:9" } },
   });
   const first = await create("first-reviewer");
   const firstReplay = await create("first-reviewer");

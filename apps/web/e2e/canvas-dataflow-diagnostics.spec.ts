@@ -124,7 +124,7 @@ test("Dataflow & State overlay, edge contract diagnostics, Status Bar focus, and
   await expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
 
   // Toggle overlay via Shift+D and verify legend & overlay layer
-  await page.getByPlaceholder("Workflow name").blur();
+  await page.getByRole("textbox", { name: "Workflow name", exact: true }).blur();
   await page.locator(".react-flow").click({ position: { x: 12, y: 12 }, force: true });
   await page.keyboard.press("Shift+D");
   await expect(toggleBtn).toHaveAttribute("aria-pressed", "true");

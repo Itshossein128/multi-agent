@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { runStudioMigrations } from "../src/studio/infrastructure/migrate";
+import { withOrganization } from "../src/studio/infrastructure/withOrganization";
 import { PostgresRunStore } from "../apps/server/src/runtime/store/postgresRunStore";
 import { RunExecutor } from "../apps/server/src/runtime/runExecutor";
 import { OfflineTestAgentExecutor } from "../src/agents/runtime/offlineTestAgentExecutor";
@@ -444,5 +445,40 @@ describePg("PostgreSQL Multi-Instance Run Recovery & Lease Management", () => {
 
     storeB.close();
     storeC.close();
+  });
+
+  test("startup restores each organization's dispatch exactly once even without database row filtering", async () => {
+    const store = new PostgresRunStore(pool, { recoveryPool: pool, leaseRenewalIntervalMs: 0 });
+    const key = randomUUID();
+    const tenants = ["restart-a", "restart-b"];
+    for (const tenant of tenants) {
+      await pool.query(
+        `INSERT INTO studio_runs (id, workflow_id, status, started_at, metadata, tenant_id)
+         VALUES ($1, $2, 'completed', now(), $3::jsonb, $4)`,
+        [`run-${tenant}`, workflow.id, JSON.stringify({ triggerDispatchKey: key }), tenant],
+      );
+    }
+    await store.hydrate();
+    for (const tenant of tenants) {
+      expect(store.findByTriggerDispatchKey(key, tenant)?.run.id).toBe(`run-${tenant}`);
+    }
+  });
+
+  test("scoped recovery reads and claims only its own orphaned runs", async () => {
+    const store = new PostgresRunStore(pool, { leaseRenewalIntervalMs: 0 });
+    for (const tenant of ["claim-a", "claim-b"]) {
+      await pool.query(
+        `INSERT INTO studio_runs (id, workflow_id, status, started_at, metadata, tenant_id)
+         VALUES ($1, $2, 'queued', now(), '{}'::jsonb, $3)`,
+        [`run-${tenant}`, workflow.id, tenant],
+      );
+    }
+    await withOrganization(pool, "claim-a", "service", async () => {
+      await store.hydrate();
+      expect(store.list().map(run => run.id)).toEqual(["run-claim-a"]);
+      expect(await store.getDurableStatus("run-claim-b")).toBeUndefined();
+      expect(await store.claimOrphanedRuns()).toEqual([{ id: "run-claim-a", status: "queued" }]);
+    });
+    expect((await pool.query("SELECT execution_owner_id FROM studio_runs WHERE id='run-claim-b'")).rows[0].execution_owner_id).toBeNull();
   });
 });

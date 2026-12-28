@@ -10,6 +10,8 @@ Follow this hands-on tutorial to go from a fresh installation to a complete, mul
 
 <Overview items={[{"label":"Time Required","value":"~10 minutes"},{"label":"Step 1–2","value":"Project & Agent (/o/<slug>/projects, /org/agents)"},{"label":"Step 3","value":"Visual Graph (/o/<slug>/org)"},{"label":"Step 4–5","value":"Task & Run (/o/<slug>/tasks, /runs)"}]} />
 
+**Try Studio without a model key.** Choose **New workflow → Start with → Remember the last request**. Enter a non-sensitive request with **Fill fields** and select **Run**. Expect `previous` to be `null`. Use **New Run** with a second request. Check that `previous` contains the first request and `current` contains the second. The review tutorial below needs a working agent backend and an authorized reviewer.
+
 ## Step 1: Create a Project
 
 Every task in Studio belongs to a project (and optionally a project workspace).
@@ -25,7 +27,7 @@ Agents are reusable execution configurations stored in your organization's Agent
 - In the left sidebar under Orchestration, click Org (/o/\<orgSlug>/org), or navigate directly to /o/\<orgSlug>/org/agents.
 - In the left Node Palette of the workflow editor (or on the Agent Registry page), click Create agent.
 - On the Agent Detail page, click Edit agent, switch to the Configuration tab, set Name to Architecture Reviewer, and enter a System Prompt (e.g. 'You are a senior software architect. Summarize the design and highlight risks in 3 bullet points.').
-- Switch to the Backend tab: choose Backend type = API, Provider = openai (or anthropic / google / local), and enter a model name (or leave blank for runtime default).
+- On **Backend**, choose API and a configured provider and model. For a local model server, select the Local backend.
 - Click Save at the top right.
 - Switch to the Test tab, keep the sample JSON input \{ "input": "Say hello in one sentence." \}, and click Test agent to verify your backend credentials work before building a graph.
 
@@ -36,8 +38,8 @@ Now connect your agent into an executable LangGraph workflow.
 - Click ← Back to Graph Editor (/o/\<orgSlug>/org).
 - In the top bar, click New workflow, name it Architecture Review Pipeline, keep the Linear Pipeline archetype selected, and click Create.
 - From the left Node Palette, add an Input node, your Architecture Reviewer agent (under Agents), an Approval node (Human Approval), and an Output node.
-- Drag handles on the canvas to connect: Input → Architecture Reviewer → Approval → Output.
-- Select the edge from Approval to Output: in the right Properties Panel, set Edge Type = Conditional and Branch Key = approved.
+- Connect Input to Architecture Reviewer, then connect the reviewer to Approval.
+- Give the Approval node a message such as “Is this plan ready?” Connect its `approved` handle to Output. For this read-only exercise, connect the `rejected` and `needs_clarification` handles to the same Output so every decision ends the run.
 - Select the Architecture Reviewer node on the canvas: in the right Properties Panel, add Step Instructions such as 'Review the user requirement and propose an implementation plan.'
 - Click Validate in the toolbar to confirm 0 errors, then press Ctrl+S (or Cmd+S) to save.
 
@@ -57,4 +59,4 @@ When execution reaches your Approval node, LangGraph checkpoints the state and p
 - The workflow resumes from the exact checkpoint without re-running the LLM call, traverses the approved edge to the Output node, and marks the run completed!
 - Click any node on the Live Canvas (or inspect the Event Timeline on the Run page) to read the exact inputs, outputs, latency, and token usage.
 
-<Callout title="What to explore next">Now that you have completed a linear pipeline, check out Design visual workflows to learn about Hierarchical Supervisor, Evaluator-Optimizer, and Autonomous Swarm archetypes.</Callout>
+Explore [visual workflows](/docs/workflows) or [replay the run](/docs/testing-and-replay) to inspect the decision.

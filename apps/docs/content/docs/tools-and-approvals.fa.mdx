@@ -8,7 +8,7 @@ order: 12
 ---
 ابزارها قابلیت‌های ثبت‌شده و تحت کنترل سرور هستند و درگاه‌های Approval امکان توقف ایمن اجرای گراف برای تصمیم‌گیری اپراتور انسانی را فراهم می‌کنند.
 
-<Overview items={[{"label":"لیست ابزارها","value":"/o/<orgSlug>/org/tools"},{"label":"جزئیات و تست ابزار","value":"/o/<orgSlug>/org/tools/<toolId>"},{"label":"سطوح اثرگذاری","value":"low · medium · high · critical"},{"label":"شاخه‌های خروجی تایید","value":"approved · rejected"}]} />
+<Overview items={[{"label":"لیست ابزارها","value":"/o/<orgSlug>/org/tools"},{"label":"جزئیات و تست ابزار","value":"/o/<orgSlug>/org/tools/<toolId>"},{"label":"سطوح اثرگذاری","value":"read-only · write · external · high-impact"},{"label":"شاخه‌های خروجی تایید","value":"approved · rejected · needs_clarification"}]} />
 
 ## ۱. ثبت، تنظیم و تست ابزار در Tool Registry
 
@@ -22,6 +22,16 @@ order: 12
 
 برای متوقف کردن گردش‌کار پیش از اقدامات حساس:
 
-- یک گره Approval به گراف اضافه کنید و دو یال خروجی از نوع Conditional با کلیدهای شاخه‌ی approved و rejected از آن به گره‌های بعدی بکشید.
+- پیام **Approval Message** را بنویسید. از دستگیره‌های `approved`، `rejected` و در صورت نیاز `needs_clarification` به مقصدهای مناسب وصل شوید. هر دستگیره کلید شرطی یال را تعیین می‌کند.
 - وقتی اجرا به این گره می‌رسد، وضعیت Run به waiting_for_human تغییر می‌کند.
 - اپراتور در صفحه‌ی Run (/o/\<orgSlug>/runs/\<runId>) یا مستقیماً روی بوم زنده پیشنهاد را بررسی کرده و Approve یا Reject را می‌زند تا اجرا دقیقاً از همان نقطه‌ی Checkpoint ادامه یابد.
+
+فقط بازبین مجاز می‌تواند تصمیم بگیرد. برای فهرست پرسش‌های عامل از [پاسخ به ابهام‌ها](/fa/docs/agent-conversations) استفاده کنید.
+
+## اتصال ابزار مدیریت‌شدهٔ MCP
+
+۱. در سرور اجرا `mcp` را در `WORKFLOW_SUPPORTED_TOOL_CATEGORIES` فعال کنید. برای نام مستعار `local`، متغیرهای `TOOL_MCP_LOCAL_URL`، `TOOL_MCP_LOCAL_TENANTS` و `TOOL_MCP_LOCAL_TOOLS` و اعتبارنامه را تنظیم کنید. اتصال stdio دسکتاپ خودکار به Studio منتقل نمی‌شود.
+
+۲. در رجیستری MCP را انتخاب و `{"server":"local","tool":"lookup","resultMode":"structured"}` را وارد کنید. خروجی از `structuredContent` می‌آید. برای نوشتن، اثر را `write` بگذارید و عملیات را در `TOOL_MCP_LOCAL_WRITE_TOOLS` مجاز کنید.
+
+۳. در گره Tool با **Upstream node results** خروجی‌های پیشین را به شکل `nodeResults` با کلید شناسهٔ گره دریافت کنید. فقط شاخه‌های اجراشده مشارکت دارند. فهرست خالی ورودی عادی را حفظ می‌کند. در گره Agent این نتایج به همراه ورودی معمول به پیام اضافه می‌شوند.

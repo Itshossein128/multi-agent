@@ -297,6 +297,13 @@ describePostgres("agent conversation PostgreSQL persistence (T044)", () => {
 
       reader.close();
     });
+
+    await withOrganization(pool, otherTenantId, "service", async () => {
+      const reader = new PostgresConversationStore(pool);
+      await reader.hydrate();
+      expect(reader.getConversation(conversationId)).toBeUndefined();
+      reader.close();
+    });
   });
 
   it("enforces RLS tenant isolation for conversation rows under studio_app", async () => {

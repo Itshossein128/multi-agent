@@ -30,7 +30,7 @@ async function setup(page: Page, failing = false) {
     updatedAt: new Date().toISOString(),
   }, "PUT");
   await page.goto(`/o/${slug}/org?workflowId=${workflow.id}`);
-  await expect(page.getByPlaceholder("Workflow name")).toHaveValue(workflow.name);
+  await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toHaveValue(workflow.name);
   return { slug, workflowId: workflow.id, workflowName: workflow.name };
 }
 
@@ -84,7 +84,7 @@ test("run, inspect, approve, reload, bookmark and exit preserve the canvas exper
   await expect(tray).toBeVisible();
   await page.getByRole("button", { name: "Exit Live", exact: true }).click();
   await expect(page).not.toHaveURL(/runId=/);
-  await expect(page.getByPlaceholder("Workflow name")).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toBeEnabled();
   await expect(canvas).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -109,7 +109,7 @@ test("Cancel remains server-owned and failed Retry attaches the new run", async 
   expect(updated.ok()).toBe(true);
   await page.getByRole("button", { name: "Exit Live", exact: true }).click();
   await page.goto(`/o/${slug}/org?workflowId=${workflowId}`);
-  await expect(page.getByPlaceholder("Workflow name")).toHaveValue(workflowName);
+  await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toHaveValue(workflowName);
   await expect(page.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
   const first = await start(page);
   await expect(tray.getByRole("status").filter({ hasText: /^failed$/ })).toBeVisible();

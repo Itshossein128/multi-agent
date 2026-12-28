@@ -57,6 +57,28 @@ test("BFF exposes SSE chunks before the upstream stream completes and propagates
   upstreamController.enqueue(new TextEncoder().encode("data: two\n\n")); upstreamController.close(); expect(new TextDecoder().decode((await reader.read()).value)).toContain("two");
 });
 
+test("BFF treats a browser disconnect before upstream headers as a cancelled request", async () => {
+  const controller = new AbortController();
+  const request = new Request("http://web/api/execution/runs", { signal: controller.signal });
+  const disconnect = Object.assign(new Error("client disconnected"), { name: "ResponseAborted" });
+  const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    controller.abort(disconnect);
+    init?.signal?.throwIfAborted();
+    throw new Error("Missing request signal");
+  });
+  const response = await proxyExecutionWith(request, "/runs", bffDeps({ fetchImpl: asFetch(fetchImpl) }));
+  expect(response.status).toBe(499);
+  expect(response.body).toBeNull();
+});
+
+test("BFF does not misclassify an upstream abort as a browser disconnect", async () => {
+  const upstreamError = new DOMException("upstream aborted", "AbortError");
+  const fetchImpl = jest.fn().mockRejectedValue(upstreamError);
+  await expect(proxyExecutionWith(
+    new Request("http://web/api/execution/runs"), "/runs", bffDeps({ fetchImpl: asFetch(fetchImpl) }),
+  )).rejects.toBe(upstreamError);
+});
+
 test("BFF returns 503 when the execution server is unreachable", async () => {
   const fetchSpy = jest.fn(async () => {
     const error = new TypeError("fetch failed");

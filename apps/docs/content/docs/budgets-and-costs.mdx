@@ -10,13 +10,11 @@ Prevent runaway token bills before they happen. The Cost Budgets page (/o/\<orgS
 
 <Overview items={[{"label":"UI Route","value":"/o/<orgSlug>/budgets"},{"label":"Sidebar Location","value":"Operations → Budgets"},{"label":"Budget Scopes","value":"Company · Agent · Project"},{"label":"Enforcement","value":"Pre-execution reservation (Fail-closed)"}]} />
 
-## 1. How pre-execution budget reservation works
+## 1. Reservation and settlement
 
-Unlike passive analytics dashboards that only report overspending after the fact, Multi-Agent Studio enforces budgets proactively:
+Before each agent invocation, the server reserves `BUDGET_RUN_RESERVATION_USD` (default USD 1) against applicable company, agent and task-linked project budgets. Direct runs without a project association use company and agent caps. If spent funds plus open reservations plus the new reservation exceed any limit, `BUDGET_EXCEEDED` stops the call before it reaches the provider.
 
-- Before an agent step executes, BudgetService estimates the invocation cost and reserves that amount (reservedUsd) against all applicable budgets (Company, Agent, and Project).
-- If spentUsd + reservedUsd + estimatedCost would exceed limitUsd on any matching budget scope, the invocation is blocked before calling the LLM provider.
-- When the step finishes, the reservation is released and replaced with the actual spentUsd calculated from provider token usage.
+Configure input and output rates per million tokens in `MODEL_PRICING_USD_PER_MILLION_JSON`, keyed by `provider:model`. The server settles a budgeted call against reported usage and configured rates. Missing usage or pricing consumes the full reservation. A provider can bill more than the reservation for one call, so size it for the most expensive expected call.
 
 ## 2. Configure a Company, Agent, or Project budget
 
