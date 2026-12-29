@@ -13,6 +13,9 @@ import { RunApiService } from "./runs/runApiService";
 import { ConversationApiService } from "./runs/conversationApiService";
 import { streamConversationEvents } from "./runs/conversationEventStream";
 import { toExchangeView } from "../runtime/conversation/contracts";
+import type { TopicQueueCommand } from "@multi-agent/types";
+import type { PgPool } from "../../../../src/memory/infrastructure";
+import { TopicQueueWorker } from "../triggers/topicQueueWorker";
 
 type RunVariables = PrincipalVariables;
 
@@ -22,6 +25,7 @@ export function createRunsRouter(
   studioStore?: StudioStore,
   resolvePrincipal: PrincipalResolver = resolveRequestPrincipal,
   conversationService?: ConversationApiService,
+  queuePools?: { pool: PgPool; discovery: PgPool },
 ) {
   const app = new Hono<{ Variables: RunVariables }>();
   const service = new RunApiService(executor, resolveMemoryAccess, studioStore, resolvePrincipal);
@@ -29,6 +33,21 @@ export function createRunsRouter(
   app.use("*", async (c, next) => { const principal = await service.principalFor(c.req.raw); if (principal) c.set("principal", principal); await next(); });
   if (studioStore) app.use("*", requireOrganizationContext(studioStore, "/runs"));
   app.onError(respondWithApiError);
+
+  const topicQueues = studioStore && queuePools
+    ? new TopicQueueWorker(queuePools.pool, queuePools.discovery, studioStore, service)
+    : undefined;
+  if (topicQueues) app.get("/topic-queues/:workflowId", async c => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await topicQueues.access(c.get("principal"), c.req.param("workflowId")));
+  });
+  if (topicQueues) app.post("/topic-queues/:workflowId", async c => {
+    const command = await c.req.json<TopicQueueCommand>().catch(() => null);
+    if (!command || !["preview", "start", "pause", "resume"].includes(command.action)) {
+      return c.json({ error: "Invalid topic queue command." }, 400);
+    }
+    return c.json(await topicQueues.access(c.get("principal"), c.req.param("workflowId"), command), 202);
+  });
 
   app.post("/agent-test", async (c) => c.json({ runId: await service.startAgentTest(await c.req.json<AgentTestRequest>(), c.req.raw, c.get("principal")) }, 202));
   app.get("/step-trial/recent-input", async (c) => c.json(await service.getStepTrialRecentInput(c.req.query("workflowId") || "", c.req.query("nodeId") || "", c.get("principal"))));
@@ -156,5 +175,5 @@ export function createRunsRouter(
     });
   }
 
-  return { app, executor };
+  return { app, executor, topicQueues };
 }

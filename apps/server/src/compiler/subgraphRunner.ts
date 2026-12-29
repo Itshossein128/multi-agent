@@ -137,19 +137,22 @@ export function createStudioSubgraphRunner(deps: SubgraphRunnerDeps): NonNullabl
     }
     const savedChildPendingHuman = subgraphPendingHumans.get(childRunId) ?? baseOptions?.pendingHuman;
     const mappedInput = applyInputMappings(args.input, args.inputMappings);
+    const conversationRunId = baseOptions?.conversationRunId ?? baseOptions?.runId;
+    const subgraphPath = [...(baseOptions?.subgraphPath ?? []), args.parentNodeId];
     const childCompileOptions: CompileOptions = {
       ...baseOptions,
       workflowId: child.id,
       tools: tools ?? baseOptions?.tools,
       skills: deps.skills ?? baseOptions?.skills,
       nestingDepth: args.nestingDepth,
-      subgraphPath: [...(baseOptions?.subgraphPath ?? []), args.parentNodeId],
+      subgraphPath,
+      conversationRunId,
       signal: args.signal ?? baseOptions?.signal,
       pendingHuman: savedChildPendingHuman,
       // Nested graphs may themselves contain subgraphs.
       subgraphRunner: createStudioSubgraphRunner({
         ...deps,
-        baseOptions: { ...baseOptions, workflowId: child.id, runId: childRunId },
+        baseOptions: { ...baseOptions, workflowId: child.id, runId: childRunId, conversationRunId, subgraphPath },
       }),
       // Isolated checkpointer thread identity for nested run while preserving checkpointing.
       runId: childRunId,
@@ -173,15 +176,19 @@ export function createStudioSubgraphRunner(deps: SubgraphRunnerDeps): NonNullabl
             ...(args.shortTermHistories ? { shortTermHistories: args.shortTermHistories } : {}),
           };
     let result: Record<string, unknown>;
+    // LangGraph inherits the parent's configurable saver during nested calls.
+    // Only the parent has a database run row. Pin both reads and writes to
+    // the same per-child saver used for interrupt/resume above.
+    const childConfig = { configurable: { thread_id: childRunId, __pregel_checkpointer: childCheckpointer } };
     try {
-      result = await graph.invoke(invokePayload, { configurable: { thread_id: childRunId } });
+      result = await graph.invoke(invokePayload, childConfig);
     } catch (err) {
       if (childCompileOptions.pendingHuman) {
         subgraphPendingHumans.set(childRunId, childCompileOptions.pendingHuman);
       }
       throw err;
     }
-    const childState = await graph.getState({ configurable: { thread_id: childRunId } });
+    const childState = await graph.getState(childConfig);
     if (Array.isArray(childState?.next) && childState.next.length > 0 && childCompileOptions.pendingHuman) {
       subgraphPendingHumans.set(childRunId, childCompileOptions.pendingHuman);
       const childPh = childCompileOptions.pendingHuman;

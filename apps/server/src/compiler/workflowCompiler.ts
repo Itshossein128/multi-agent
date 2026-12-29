@@ -252,6 +252,8 @@ export interface CompileOptions {
   }) => Promise<unknown>;
   /** Feature 024: optional per-workflow agent conversation capture. */
   conversationCoordinator?: ConversationCoordinator;
+  /** Persist conversations against the real run, not a nested checkpoint thread. */
+  conversationRunId?: string;
   /** Nested subgraph labels for conversation attribution (innermost last). */
   subgraphPath?: string[];
 }
@@ -2482,6 +2484,7 @@ async function runWorkflowAgentNode(
     agent,
     {
       runId: meta.runId,
+      conversationRunId: options.conversationRunId,
       nodeId: meta.nodeId,
       workflowId: meta.workflowId,
       sessionMode: meta.sessionMode,

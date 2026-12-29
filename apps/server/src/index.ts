@@ -380,7 +380,10 @@ async function main() {
 
   app.route("/dashboard", createDashboardRouter(runStore, studio.store, executor, undefined, budgetStore));
   app.route("/memories", createMemoriesRouter(memory.service, resolveMemoryAccess, studio.store));
-  app.route("/runs", createRunsRouter(executor, resolveMemoryAccess, studio.store, resolveRequestPrincipal, conversationApi).app);
+  const runs = createRunsRouter(executor, resolveMemoryAccess, studio.store, resolveRequestPrincipal, conversationApi,
+    studio.pool && recoveryPool ? { pool: studio.pool, discovery: recoveryPool } : undefined);
+  app.route("/runs", runs.app);
+  runs.topicQueues?.start();
   app.route("/tools", createToolsRouter(undefined, studio.store));
 
   const port = Number(process.env.PORT ?? 4000);
@@ -413,6 +416,7 @@ async function main() {
     outboxProcessor?.stop();
     heartbeatScheduler?.stop();
     routineScheduler?.stop();
+    runs.topicQueues?.stop();
     stopConversationRetentionPruner();
     if ("close" in conversationStore && typeof conversationStore.close === "function") {
       conversationStore.close();

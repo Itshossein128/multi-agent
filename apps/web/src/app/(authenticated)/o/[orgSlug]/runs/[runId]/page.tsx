@@ -35,6 +35,7 @@ import { useRunCheckpoints } from "@/hooks/useRunCheckpoints";
 import { runService } from "@/services/runService";
 import { Button } from "@/components/ui/button";
 import { ExecutionTimeline } from "@/components/runs/ExecutionTimeline";
+import { DocumentationRunContext } from "@/components/runs/DocumentationRunContext";
 import { RunExecutionGraph } from "@/components/runs/RunExecutionGraph";
 import { ForkLineageBadge } from "@/components/runs/ForkLineageBadge";
 import { TimeTravelScrubber } from "@/components/workflow/live/TimeTravelScrubber";
@@ -810,6 +811,10 @@ export default function RunPage({ params }: { params: Promise<{ runId: string }>
         );
       })()}
 
+      {run?.workflowId === "wf-pga-modules-documentation" && (
+        <DocumentationRunContext input={run.input} output={run.output}
+          workflowUrl={orgUrl("/org?workflowId=wf-pga-modules-topic")} />
+      )}
       {deliveryOutcome && hasAttentionDelivery && (
         <RunDeliveryOutcomeBanner outcome={deliveryOutcome} executionStatus={run?.status} />
       )}

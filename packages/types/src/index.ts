@@ -6,6 +6,7 @@
  */
 
 export * from "./memory";
+export type { TopicQueueState, TopicQueueCommand } from "./topicQueue";
 export * from "./toolConfiguration";
 export * from "./approval";
 export * from "./schemaValidation";

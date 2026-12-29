@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { RunInputFields } from "./RunInputFields";
+import { TopicQueue } from "./TopicQueue";
 import { checkRunInput, readFields } from "@/lib/workflow/inputFields";
 import { runService } from "@/services/runService";
 import {
@@ -281,6 +282,9 @@ function WorkflowToolbar({ session, inputFormatConfig }: ToolbarProps & {
               setExpandedEditor(false);
             }}
           />
+        )}
+        {inputSchema?.title === "Studio topic queue v1" && !live && (
+          <TopicQueue key={definition.id} workflowId={definition.id} disabled={isDirty || isSaving || hasErrors || loadState !== "ready"} />
         )}
         <div ref={popoverRef} className="relative flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
           {inputFormatConfig.acceptedFormats === "both" ? (

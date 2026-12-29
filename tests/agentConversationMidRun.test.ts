@@ -41,6 +41,26 @@ function conversationInput(conversationId: string) {
 }
 
 describe("agent conversation mid-run steering (T030)", () => {
+  it("persists nested conversations and exchanges on the parent run with isolated child sessions", async () => {
+    const agent = createAgentRecord({ name: "Worker", backend: { type: "cli", provider: "codex" } });
+    const store = new InMemoryConversationStore();
+    const coordinator = new ConversationCoordinator({ store });
+    for (const index of [0, 1, 0]) {
+      const child = `workers:item:${index}`;
+      await executeWorkflowAgentWithCapture(coordinator,
+        { tenantId: "org-a", nodeName: "writer", subgraphPath: [child] }, agent,
+        { runId: `run-parent:sub:${child}`, conversationRunId: "run-parent", workflowId: "worker",
+          nodeId: "writer", sessionMode: "node", sessionKey: "writer", carrier: {} },
+        {}, async () => "done");
+    }
+    const conversations = store.listByRun("run-parent", "org-a");
+    expect(conversations).toHaveLength(2);
+    expect(conversations.map(c => store.listExchanges(c.id).length).sort()).toEqual([1, 2]);
+    for (const conversation of conversations) {
+      expect(store.listExchanges(conversation.id).every(e => e.runId === "run-parent")).toBe(true);
+    }
+  });
+
   it("waits for the active user turn before a reused workflow turn and hands off its updated session", async () => {
     const agent = createAgentRecord({ name: "Worker", backend: { type: "cli", provider: "codex" } });
     const studio = new InMemoryStudioStore();

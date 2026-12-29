@@ -209,6 +209,7 @@ export async function executeWorkflowAgentWithCapture<T>(
   agent: AgentRecord,
   input: {
     runId: string;
+    conversationRunId?: string;
     nodeId: string;
     workflowId: string;
     sessionMode?: import("@multi-agent/types").AgentSessionMode;
@@ -227,16 +228,22 @@ export async function executeWorkflowAgentWithCapture<T>(
   const tenantId = attribution.tenantId.trim();
   const sessionMode = input.sessionMode ?? "stateless";
   const reusedSession = sessionMode === "node" || sessionMode === "shared";
+  const persistedRunId = input.conversationRunId ?? input.runId;
+  // Sibling workflows may use the same node/session key. Keep provider and
+  // short-term-history keys local to the child, scope only the stored lookup.
+  const storedSessionKey = input.sessionKey && persistedRunId !== input.runId
+    ? JSON.stringify([input.runId, input.sessionKey])
+    : input.sessionKey;
 
   let conversation = await coordinator.ensureWorkflowConversation({
     id: uid("conv"),
     tenantId,
-    runId: input.runId,
+    runId: persistedRunId,
     agentId: agent.id,
     agentName: agent.name,
     nodeId: input.nodeId,
     nodeName: attribution.nodeName,
-    sessionKey: input.sessionKey,
+    sessionKey: storedSessionKey,
     sessionMode,
     backendType: agent.backend.type as StoredAgentConversation["backendType"],
     provider: providerFor(agent),
@@ -263,7 +270,7 @@ export async function executeWorkflowAgentWithCapture<T>(
   if (reusedSession) {
     exchange = await coordinator.acquireWorkflowTurn(conversation.id, {
       tenantId,
-      runId: input.runId,
+      runId: persistedRunId,
       message,
       messageTruncated,
       workflowInvocationId: `${input.nodeId}:${nowIso()}`,
@@ -276,7 +283,7 @@ export async function executeWorkflowAgentWithCapture<T>(
     exchange = await coordinator.recordWorkflowExchange({
       tenantId,
       conversationId: conversation.id,
-      runId: input.runId,
+      runId: persistedRunId,
       message,
       messageTruncated,
       workflowInvocationId: `${input.nodeId}:${nowIso()}`,

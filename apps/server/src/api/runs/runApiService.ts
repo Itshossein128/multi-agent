@@ -85,7 +85,7 @@ export class RunApiService {
     return runId;
   }
 
-  async startRun(body: Partial<RunCreateRequest>, request: Request, principal?: RequestPrincipal) {
+  async startRun(body: Partial<RunCreateRequest>, request: Request | undefined, principal?: RequestPrincipal) {
     if (!principal) throw new ApiError(401, "Authentication required.");
     if (!body.workflow || !Array.isArray(body.workflow.nodes) || !Array.isArray(body.workflow.edges) || !Array.isArray(body.agents)) {
       throw new ApiError(400, "workflow, agents, nodes, and edges are required");
@@ -115,8 +115,9 @@ export class RunApiService {
       body = { ...body, metadata };
     }
     const needsMemory = this.hasLongTermMemory(agents);
-    let access = needsMemory ? await this.resolveMemoryAccess(request) : null;
-    const isBearerMemoryToken = Boolean(request.headers.get("Authorization")?.startsWith("Bearer "));
+    // Background dispatch derives grants from the freshly authorized user.
+    let access = needsMemory && request ? await this.resolveMemoryAccess(request) : null;
+    const isBearerMemoryToken = Boolean(request?.headers.get("Authorization")?.startsWith("Bearer "));
     if (needsMemory && principal && !isBearerMemoryToken) {
       let merged = access
         ? this.mergeDerivedNamespaces(access, deriveMemoryAccessFromPrincipal(principal, { workflowId: workflow.id }))

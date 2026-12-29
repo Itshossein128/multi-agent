@@ -12,6 +12,8 @@ import {
   type WorkflowDefinition,
 } from "@multi-agent/types";
 import { randomUUID } from "node:crypto";
+import { MemorySaver } from "@langchain/langgraph";
+import { createStudioSubgraphRunner } from "../apps/server/src/compiler/subgraphRunner";
 import { RunExecutor } from "../apps/server/src/runtime/runExecutor";
 import { RunStore } from "../apps/server/src/runtime/runStore";
 import { compileWorkflow } from "../apps/server/src/compiler/workflowCompiler";
@@ -61,6 +63,32 @@ function linearAgentWorkflow(contract?: NodeContract) {
 }
 
 describe("runtime boundary validation", () => {
+  it("keeps fan-out child checkpoints out of the parent run store", async () => {
+    const { workflow: child, agent } = linearAgentWorkflow();
+    const studioStore = new InMemoryStudioStore();
+    jest.spyOn(studioStore, "getWorkflow").mockResolvedValue(child);
+    const input = createNode("input", { x: 0, y: 0 });
+    const workers = createNode("dynamic_fanout", { x: 1, y: 0 }, {
+      workflowId: child.id, itemsField: "topics", maxConcurrency: 1,
+    });
+    const output = createNode("output", { x: 2, y: 0 });
+    const parent = { ...createEmptyDefinition("queue"), nodes: [input, workers, output],
+      edges: [createEdge({source: input.id, target: workers.id}), createEdge({source: workers.id, target: output.id})] };
+    const checkpointer = new MemorySaver();
+    const writes = jest.spyOn(checkpointer, "put");
+    const baseOptions = { runId: "run-queue", workflowId: parent.id, checkpointer, runtime: fakeRuntime(() => "done") };
+    const compiled = compileWorkflow(parent, [agent], {
+      ...baseOptions, subgraphRunner: createStudioSubgraphRunner({
+        studioStore, principal: await principal(), agents: [agent], baseOptions,
+      }),
+    });
+    const result = await compiled.graph.invoke({input: {topics: ["first", "second"]}},
+      { configurable: { thread_id: baseOptions.runId } });
+    expect(result.output).toMatchObject({ succeeded: 2, failed: 0 });
+    expect(writes).toHaveBeenCalled();
+    expect(new Set(writes.mock.calls.map(([config]) => config.configurable?.thread_id))).toEqual(new Set(["run-queue"]));
+  });
+
   test("agent output violating the declared contract fails the run as a validation failure", async () => {
     const store = new RunStore();
     const executor = new RunExecutor(store, fakeRuntime(() => ({ ok: "yes-but-not-boolean" })));

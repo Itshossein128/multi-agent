@@ -1,6 +1,7 @@
 import type { AgentRecord, ApprovalDecision, ApprovalRequest, ClarificationPackage, ClarificationSubmitResponse, ForkRunRequest, ForkRunResponse, Run, RunCheckpointsResponse, RunEvent, RunCreateRequest, RunCreateResponse, RunStatus, StepTrialRecentInputResponse, StepTrialRequest, StepTrialResponse, WorkflowDefinition } from "@multi-agent/types";
 import { executionApiBase, scopedApiPath } from "@/lib/orgRoute";
 import { requestJson } from "./requestJson";
+import type { TopicQueueCommand, TopicQueueState } from "@multi-agent/types";
 
 const TASKS_API_URL = "/api/tasks";
 
@@ -31,6 +32,11 @@ function toQuery(filters: RunListQuery = {}): string {
 }
 
 export const runService = {
+  topicQueue(workflowId: string, command?: TopicQueueCommand) {
+    return request<TopicQueueState | null>(`/runs/topic-queues/${encodeURIComponent(workflowId)}`, command
+      ? { method: "POST", body: JSON.stringify(command) }
+      : { cache: "no-store" });
+  },
   testAgent(agent: AgentRecord, input: Record<string, unknown>) {
     return request<RunCreateResponse>("/runs/agent-test", { method: "POST", body: JSON.stringify({ agent, input }) });
   },
